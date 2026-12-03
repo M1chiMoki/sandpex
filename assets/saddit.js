@@ -1,8 +1,8 @@
-import {renderProfile,topUsers,suggested,peopleDirectory} from './social.js?v=57';
-import {richEditor,formattedPost} from './rich-editor.js?v=57';
-import {styleText} from './preferences.js?v=57';
-import {albumEditor} from './media-editor.js?v=57';
-import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openAccount,requireProfile,requireDB,rpc,query,dateText,statusBadge,profileLabel,avatar,getProfiles,mediaGrid,loadNews,safeError,copyLink,openReport,getStats,enterToSend,glyph,iconAction,editTextDialog,attachContext,copyText} from './common.js?v=57';
+import {renderProfile,topUsers,suggested,peopleDirectory} from './social.js?v=58';
+import {richEditor,formattedPost} from './rich-editor.js?v=58';
+import {styleText} from './preferences.js?v=58';
+import {albumEditor} from './media-editor.js?v=58';
+import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openAccount,requireProfile,requireDB,rpc,query,dateText,statusBadge,profileLabel,avatar,getProfiles,mediaGrid,loadNews,safeError,copyLink,openReport,getStats,enterToSend,glyph,iconAction,editTextDialog,attachContext,copyText} from './common.js?v=58';
 const feed=$('feed'),more=$('more'),sort=$('sort'),search=$('feed-search'),info=$('filter-info');
 const params=new URLSearchParams(location.search);
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

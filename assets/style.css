@@ -389,3 +389,17 @@ body[data-page=messages] .social-main{max-width:1530px;padding-top:16px;gap:12px
 .news-archive-list .news-item:first-child{padding-top:1px}
 .news-archive-list .news-item strong{font-size:15px;line-height:1.45}
 .news-archive-list .news-item .item-text{font-size:14px;color:var(--ink);line-height:1.55}
+
+/* On phones, a selected conversation opens as its own view. */
+.private-messenger .chat-back{display:none}
+@media(max-width:850px){
+ body[data-page=messages] .private-messenger{min-height:0;grid-template-columns:minmax(0,1fr)}
+ .private-messenger:not(.chat-open) .messenger-chat{display:none}
+ .private-messenger.chat-open .messenger-side{display:none}
+ .private-messenger .messenger-side{border-bottom:0}
+ .private-messenger .conversation-list{max-height:calc(100dvh - 220px);min-height:120px}
+ .private-messenger .messenger-chat{height:max(420px,calc(100dvh - 245px));max-width:100%;min-width:0}
+ .private-messenger .message-heading{gap:8px;flex-wrap:wrap}
+ .private-messenger .chat-back{display:grid;place-items:center;min-width:38px;min-height:38px;width:38px;height:38px;padding:8px;flex:none}
+ .private-messenger .chat-back .glyph{width:20px;height:20px}
+}

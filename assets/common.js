@@ -1,6 +1,6 @@
-import {initEvents,setEventAdmin,refreshEventNews} from './events.js?v=57';
+import {initEvents,setEventAdmin,refreshEventNews} from './events.js?v=58';
 import { CONFIG } from './config.js';
-import { preference,styleText } from './preferences.js?v=57';
+import { preference,styleText } from './preferences.js?v=58';
 
 export const $=(id)=>document.getElementById(id);
 export function el(tag, attrs={}, ...children){
@@ -298,7 +298,7 @@ export async function loadNews(target){
  if(heading){heading.disabled=true;heading.onclick=null}
  if(versionBadge)versionBadge.hidden=true;
  try{
-  const response=await fetch('news.json?v=57');if(!response.ok)throw Error();
+  const response=await fetch('news.json?v=58');if(!response.ok)throw Error();
   const data=await response.json();if(!Array.isArray(data))throw Error();
   const rows=sortReleases(data.filter(n=>n&&typeof n==='object')),version=releaseVersion(rows[0]?.version);
   const recent=el('div',{class:'news-recent'},rows.length?rows.slice(0,3).map(renderRelease):el('p',{class:'muted smalltext'},'Пока нет обновлений'));
@@ -440,7 +440,7 @@ export function installHeader(){
 }
 // Shared context actions: right click, keyboard or a deliberate touch hold.
 let activeContextMenu=null;
-function closeContextMenu(){
+export function closeContextMenu(){
  if(!activeContextMenu)return;
  try{activeContextMenu.hidePopover()}catch{}
  activeContextMenu.remove();activeContextMenu=null;
@@ -478,9 +478,10 @@ export function attachContext(node,actions){
  let timer=0,origin=null,held=false;
  const stop=()=>{clearTimeout(timer);timer=0;origin=null};
  const belongs=e=>e.target?.closest?.('[data-context-target]')===node&&!isEditable(e.target);
+ const ownControl=e=>{const control=e.target.closest('button,summary,label,[role="button"]');return !control||control===node||control.matches('.pin-preview,.item-text button')};
  const show=(x,y)=>node.isConnected&&openContextMenu(x,y,actions(),node);
  node.addEventListener('contextmenu',e=>{
-  if(!belongs(e))return;
+  if(!belongs(e)||!ownControl(e))return;
   e.preventDefault();e.stopPropagation();const touchHold=!!origin||e.pointerType==='touch'||e.pointerType==='pen';stop();
   if(held&&activeContextMenu)return;
   if(show(e.clientX,e.clientY)&&touchHold)held=true;
@@ -488,16 +489,14 @@ export function attachContext(node,actions){
  node.addEventListener('pointerdown',e=>{
   if(!belongs(e))return;
   stop();held=false;
-  if((e.pointerType!=='touch'&&e.pointerType!=='pen')||!e.isPrimary||e.button!==0)return;
-  const control=e.target.closest('button,summary,label');
-  if(control&&control!==node&&!control.matches('.pin-preview,.item-text button'))return;
+  if((e.pointerType!=='touch'&&e.pointerType!=='pen')||e.isPrimary===false||e.button>0||!ownControl(e))return;
   origin={x:e.clientX,y:e.clientY,id:e.pointerId};
   timer=setTimeout(()=>{if(origin){held=show(origin.x,origin.y)}stop()},500);
  });
  node.addEventListener('pointermove',e=>{if(origin&&e.pointerId===origin.id&&Math.hypot(e.clientX-origin.x,e.clientY-origin.y)>12)stop()});
  for(const type of ['pointerup','pointercancel','pointerleave'])node.addEventListener(type,stop);
- node.addEventListener('click',e=>{if(belongs(e)&&held){e.preventDefault();e.stopImmediatePropagation();held=false}},true);
- node.addEventListener('keydown',e=>{if(belongs(e)&&(e.key==='ContextMenu'||e.shiftKey&&e.key==='F10')){e.preventDefault();e.stopPropagation();const r=node.getBoundingClientRect();show(r.left+12,r.top+12)}});
+ node.addEventListener('click',e=>{if(belongs(e)&&ownControl(e)&&held){e.preventDefault();e.stopImmediatePropagation();held=false}},true);
+ node.addEventListener('keydown',e=>{if(belongs(e)&&ownControl(e)&&(e.key==='ContextMenu'||e.shiftKey&&e.key==='F10')){e.preventDefault();e.stopPropagation();const r=node.getBoundingClientRect();show(r.left+12,r.top+12)}});
  return node;
 }
 export async function copyText(value,isLink=false){
