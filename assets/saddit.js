@@ -1,8 +1,8 @@
-import {renderProfile,topUsers,suggested} from './social.js?v=5';
-import {richEditor,formattedPost} from './rich-editor.js?v=5';
-import {styleText} from './preferences.js?v=5';
-import {albumEditor} from './media-editor.js?v=5';
-import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openAccount,requireProfile,requireDB,rpc,query,dateText,statusBadge,profileLabel,avatar,getProfiles,mediaGrid,loadNews,safeError,copyLink,openReport,getStats} from './common.js?v=5';
+import {renderProfile,topUsers,suggested} from './social.js?v=52';
+import {richEditor,formattedPost} from './rich-editor.js?v=52';
+import {styleText} from './preferences.js?v=52';
+import {albumEditor} from './media-editor.js?v=52';
+import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openAccount,requireProfile,requireDB,rpc,query,dateText,statusBadge,profileLabel,avatar,getProfiles,mediaGrid,loadNews,safeError,copyLink,openReport,getStats,enterToSend} from './common.js?v=52';
 const feed=$('feed'),more=$('more'),sort=$('sort'),search=$('feed-search'),info=$('filter-info');
 const params=new URLSearchParams(location.search);
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -41,7 +41,7 @@ function textComposer({placeholder,label,onSend,max=2000}){
  const send=el('button',{type:'submit',class:'btn primary'},'Отправить');
  const f=el('form',{class:'form-grid'},input.row,send);
  f.addEventListener('submit',e=>{e.preventDefault();working(send,async()=>{if(!requireProfile())return;const text=input.input.value.trim();if(!text)throw Error('Напишите сообщение');await onSend(text);input.input.value=''})});
- return f
+ enterToSend(input.input,f,send);return f
 }
 async function likedSet(table,col,ids){
  if(!state.profile||!ids.length)return new Set();
@@ -74,7 +74,7 @@ async function commentsPanel(post){
     const actions=el('div',{class:'comment-actions'},likeButton('comment',c.id,c.like_count,likes.has(c.id)));
     if(c.depth<8)actions.append(btn('Ответить',()=>{if(!requireProfile())return;box.querySelector(':scope > .replybox')?.remove();const reply=el('div',{class:'replybox'},textComposer({label:'Ответ на комментарий',placeholder:'@ник - упомянуть игрока; #тема - хэштег',onSend:async text=>{await rpc('add_comment',{p_post:post.id,p_parent:c.id,p_body:text});await refresh();await loadFeed(true)}}),btn('Отмена',()=>reply.remove(),'ghost',true));box.insertBefore(reply,actions.nextSibling)},'ghost',true));
     actions.append(btn('Ссылка',()=>copyLink(urlFor(post.id,c.id)),'ghost',true));if(state.profile&&state.profile.id!==c.author_id)actions.append(btn('Пожаловаться',()=>openReport('Жалоба на комментарий к '+post.title,c.id),'ghost',true));
-    if(state.staff)actions.append(btn('Удалить ветку',async()=>{if(confirm('Удалить комментарий и его ответы?'))await working(actions.lastElementChild,async()=>{await rpc('remove_comment',{p_id:c.id});await refresh();await loadFeed(true)})},'danger',true));
+    if(state.staff){const remove=btn('Удалить ветку',()=>working(remove,async()=>{const reason=prompt('Причина удаления комментария и ответов');if(!reason||reason.trim().length<3)return;await rpc('moderate_comment',{p_id:c.id,p_reason:reason});await refresh();await loadFeed(true)}),'danger',true);actions.append(remove)}
     box.append(actions);for(const child of children.get(c.id)||[])box.append(card(child,next));return box
    };
    if(!comments.length)commentList.append(empty('Будьте первым, кто оставит комментарий'));
@@ -90,13 +90,12 @@ async function card(post,profiles,liked){
  const p=profiles[post.author_id];
  const header=el('div',{class:'post-head'},avatar(p),el('div',{class:'post-meta'},profileLabel(p),el('div',{class:'muted smalltext'},dateText(post.created_at)+(post.edited_at?' · ред.':''))),post.pinned?el('span',{class:'tag gold'},'◆ Закреплено'):null,post.status!=='approved'?statusBadge(post.status):null);
  const n=el('article',{class:'post-card',id:'post-'+post.id},header,el('h2',{},post.title));
- if(post.body)n.append(formattedPost(post,txt=>richText(txt,profiles)));
- if(post.media_paths?.length)n.append(await mediaGrid(post.media_paths));
+ const grid=await mediaGrid(post.media_paths);if(post.body)n.append(formattedPost(post,txt=>richText(txt,profiles),grid));if(grid.children.length)n.append(grid);
  if(post.status==='approved'){
   const actions=el('div',{class:'row'},likeButton('post',post.id,post.like_count,liked),btn('◉ '+post.comment_count+' · Обсудить',()=>commentsPanel(post),'secondary',true),btn('↗ Поделиться',()=>copyLink(urlFor(post.id)),'ghost',true));
   if(state.staff){
    const pin=btn(post.pinned?'Открепить':'Закрепить',()=>working(pin,async()=>{await rpc('set_post_pin',{p_id:post.id,p_pinned:!post.pinned});await loadFeed(true)}),'ghost',true);
-   const del=btn('Скрыть пост',()=>{if(confirm('Снять публикацию с общего доступа?'))working(del,async()=>{await rpc('remove_post',{p_id:post.id});await loadFeed(true)})},'danger',true);
+   const del=btn('Удалить из ленты',()=>working(del,async()=>{const reason=prompt('Причина удаления поста из общей ленты');if(!reason||reason.trim().length<3)return;await rpc('moderate_post',{p_id:post.id,p_reason:reason});await loadFeed(true)}),'danger',true);
    actions.append(pin,del)
   }
   n.append(actions)
@@ -154,40 +153,34 @@ async function loadFeed(reset=false){
  finally{if(m===generation)loading=false}
 }
 const mimeExt={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif','video/mp4':'mp4','video/webm':'webm','video/quicktime':'mov'};
-function editPost(post){
+const extMime=Object.fromEntries(Object.entries(mimeExt).map(([k,v])=>[v,k]));
+const isLegend=()=>state.profile?.verified&&state.profile?.legend&&!state.profile?.restricted;
+async function setupLimit(album,label){try{const max=Number(await rpc('memory_limit'));if(max>0){album.setVideoLimit(max);label.textContent='До 15 фото (15 МБ каждое) и 2 видео ('+Math.floor(max/1048576)+' МБ каждое).'+(max<209715200?' Лимит видео зависит от тарифа хранилища.':'')}}catch{label.textContent='До 15 фото по 15 МБ и 2 видео по 25 МБ.'}}
+async function existingMedia(paths){if(!paths?.length)return [];const {data,error}=await state.db.storage.from('memories').createSignedUrls(paths,1800);if(error)throw error;return paths.map((path,i)=>{const entry=data.find(r=>r.path===path),ext=path.split('.').at(-1).toLowerCase();if(!entry?.signedUrl)throw Error('Не удалось получить вложение '+(i+1));return {path,name:'Вложение '+(i+1)+'.'+ext,type:extMime[ext]||'image/jpeg',url:entry.signedUrl}})}
+async function uploadAlbum(items,progress,created){const paths=[];for(const [i,item] of items.entries()){if(item.path){paths.push(item.path);continue}progress.textContent='Загрузка '+(i+1)+' из '+items.length+'…';const file=item.file,path=state.user.id+'/'+crypto.randomUUID()+'.'+mimeExt[file.type];const {error}=await state.db.storage.from('memories').upload(path,file,{contentType:file.type,upsert:false,cacheControl:'60'});if(error)throw error;created.push(path);paths.push(path)}return paths}
+function postForm(post=null){
  if(!requireProfile())return;
- const {body,dialog:d,close}=dialog('Редактировать пост'),title=field('Название','input',{required:true,maxlength:160,value:post.title}),text=richEditor(post.body||'',post.formatting||[]);
- const attach=field('Новые вложения (до 4)','input',{type:'file',multiple:true,accept:Object.keys(mimeExt).join(',')}),album=albumEditor(attach.input);let mediaChanged=false;
- const editor=el('div',{class:'stack',hidden:true},attach.row,album.element);
- const load=btn('Редактировать вложения',()=>working(load,async()=>{const files=[];for(const path of post.media_paths||[]){const {data,error}=await state.db.storage.from('memories').createSignedUrl(path,600);if(error)throw error;const response=await fetch(data.signedUrl);if(!response.ok)throw Error('Не удалось получить вложение');const blob=await response.blob();files.push(new File([blob],path.split('/').pop(),{type:blob.type}))}album.setFiles(files);mediaChanged=true;editor.hidden=false;load.hidden=true}),'secondary');
- const save=el('button',{class:'btn primary',type:'submit'},'Отправить изменения'),f=el('form',{class:'form-grid'},notice('Изменения снова отправляются на модерацию.','error'),title.row,text.row,load,editor,save);
- f.onsubmit=e=>{e.preventDefault();working(save,async()=>{if(!mediaChanged)await rpc('edit_post_v4',{p_id:post.id,p_title:title.input.value,p_body:text.input.value,p_media:null,p_format:text.runs()});else{const files=await album.files(),paths=[];for(const file of files)if(!mimeExt[file.type]||file.size>26214400)throw Error('Поддерживаются фото и видео до 25 МБ');try{for(const file of files){const path=state.user.id+'/'+crypto.randomUUID()+'.'+mimeExt[file.type];const {error}=await state.db.storage.from('memories').upload(path,file,{contentType:file.type,upsert:false});if(error)throw error;paths.push(path)}await rpc('edit_post_v4',{p_id:post.id,p_title:title.input.value,p_body:text.input.value,p_media:paths,p_format:text.runs()})}catch(e){if(paths.length)await state.db.storage.from('memories').remove(paths);throw e}if(post.media_paths?.length)await state.db.storage.from('memories').remove(post.media_paths)}close();sort.value='mine';await loadFeed(true)})};d.addEventListener('close',album.dispose,{once:true});body.append(f)
-}
-function compose(){
- if(!requireProfile())return;
- const {body,dialog:d,close}=dialog('Новый пост');
- const title=field('Заголовок','input',{required:true,maxlength:160,placeholder:'Что ты помнишь о SandPex?'});
- const text=richEditor();
- const attach=field('Скриншоты / видеоролики (до 4 файлов по 25 МБ)','input',{type:'file',multiple:true,accept:Object.keys(mimeExt).join(',')});
- const progress=el('div',{class:'muted smalltext',role:'status'});
- const submit=el('button',{type:'submit',class:'btn primary'},'Отправить на модерацию');
- const album=albumEditor(attach.input);d.addEventListener('close',album.dispose,{once:true});const f=el('form',{class:'form-grid'},title.row,text.row,attach.row,album.element,progress,submit);
+ const {body,dialog:d,close}=dialog(post?'Редактировать пост':'Новый пост'),title=field('Заголовок','input',{required:true,maxlength:160,placeholder:'Что ты помнишь о SandPex?',value:post?.title||''}),text=richEditor(post?.body||'',post?.formatting||[]);
+ const attach=field('Добавить фотографии и видео','input',{type:'file',multiple:true,accept:Object.keys(mimeExt).join(',')}),limitText=el('p',{class:'muted smalltext'},'Проверяем лимиты хранилища…'),album=albumEditor(attach.input),progress=el('div',{class:'muted smalltext',role:'status'}),legend=isLegend()&&post?.status!=='rejected',submit=el('button',{class:'btn primary',type:'submit'},post?'Сохранить изменения':legend?'Опубликовать':'Отправить на модерацию');
+ const f=el('form',{class:'form-grid'},title.row,text.row,attach.row,limitText,album.element,progress,submit);
+ body.append(notice(legend?'У твоего профиля двойная галочка: пост можно опубликовать сразу.':'Новые публикации проходят модерацию. Не публикуй личные данные без разрешения.',legend?'':'error'),f);
+ d.addEventListener('close',album.dispose,{once:true});setupLimit(album,limitText);
+ // Existing attachments load as signed previews; files are not reuploaded on text-only edits.
+ if(post){submit.disabled=true;attach.input.disabled=true;existingMedia(post.media_paths).then(items=>{if(!d.isConnected)return;album.setExisting(items);if(/\[\[photo:/.test(post.body||''))album.setMode('special');text.bindAlbum(album);submit.disabled=false;attach.input.disabled=false}).catch(err=>{progress.textContent=safeError(err);progress.classList.add('error')})}else{text.bindAlbum(album)}
  f.addEventListener('submit',e=>{e.preventDefault();working(submit,async()=>{
-  if(!state.profile)throw Error('Сначала войдите в аккаунт');
-  const files=await album.files();if(files.length>4)throw Error('Можно прикрепить не более четырёх файлов');
-  for(const f of files){if(!mimeExt[f.type]||f.size>26214400)throw Error('Разрешены изображения и видео до 25 МБ')}
-  if(!title.input.value.trim()||(!text.input.value.trim()&&!files.length))throw Error('Добавьте текст или вложение');
-  const paths=[];
-  try{for(const [i,file] of files.entries()){
-   progress.textContent='Загрузка '+(i+1)+' из '+files.length+'…';
-   const path=state.user.id+'/'+crypto.randomUUID()+'.'+mimeExt[file.type];
-   const {error}=await state.db.storage.from('memories').upload(path,file,{contentType:file.type,upsert:false,cacheControl:'60'});if(error)throw error;paths.push(path)
-  }
-  progress.textContent='Отправка заявки…';
-  await rpc('submit_post_v4',{p_title:title.input.value,p_body:text.input.value,p_media:paths,p_format:text.runs()});}catch(err){if(paths.length)await state.db.storage.from('memories').remove(paths);throw err;}album.dispose();close();toast('Пост отправлен на модерацию');sort.value='mine';onlyPost=null;onlyProfile=null;search.value='';await loadFeed(true)
+  if(!state.profile)throw Error('Сначала войди в аккаунт');const items=await album.files(),bodyText=text.input.value,format=text.runs(),headline=title.input.value;
+  if(!headline.trim()||(!bodyText.trim()&&!items.length))throw Error('Добавь текст или вложение');
+  const created=[];let paths,changed=false;
+  try{paths=await uploadAlbum(items,progress,created);changed=!!post&&JSON.stringify(paths)!==JSON.stringify(post.media_paths||[]);progress.textContent='Сохранение…';
+   if(post)await rpc('edit_post_v4',{p_id:post.id,p_title:headline,p_body:bodyText,p_media:changed?paths:null,p_format:format});
+   else await rpc('submit_post_v4',{p_title:headline,p_body:bodyText,p_media:paths,p_format:format});
+  }catch(err){if(created.length)await state.db.storage.from('memories').remove(created);throw err}
+  if(post&&changed){const unused=(post.media_paths||[]).filter(path=>!paths.includes(path));if(unused.length)await state.db.storage.from('memories').remove(unused)}
+  close();toast(legend?'Пост сохранён':'Пост отправлен на модерацию');sort.value=legend?'new':'mine';if(!post){onlyPost=null;onlyProfile=null;search.value=''}await loadFeed(true)
  })});
- body.append(notice('Пост появится в ленте только после одобрения. Не публикуйте личные данные и чужие материалы без разрешения.','error'),f)
 }
+function editPost(post){postForm(post)}
+function compose(){postForm()}
 $('compose').onclick=compose;sort.onchange=()=>{onlyPost=null;if(!ownMode&&sort.value==='mine')onlyProfile=null;loadFeed(true)};
 search.oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>{onlyPost=null;loadFeed(true)},250)};
 more.onclick=()=>loadFeed(false);
