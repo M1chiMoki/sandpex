@@ -276,3 +276,83 @@ body[data-page=messages] .social-main{max-width:1530px;padding-top:16px;gap:12px
 @media(max-width:440px){.nav-home{font-size:0;padding:5px}.nav-home .glyph{width:19px;height:19px}.image-viewer-stage{height:68dvh}}
 
 @media(max-width:440px){.nav-home{font-size:10px;padding:4px;gap:3px}.nav-home .glyph{width:15px;height:15px}}
+
+/* Saddit 5.5: mobile profile spacing and read-only moderation messenger */
+@media(max-width:850px){
+ .profile-body{padding-top:14px;gap:16px}
+ .profile-identity{display:grid;grid-template-columns:78px minmax(0,1fr);align-items:center;gap:12px;margin-top:0}
+ .profile-identity .avatar{width:78px;height:78px;align-self:center;flex:none}
+ .profile-identity .profile-title{padding:5px 0 2px;min-width:0}
+ .profile-title h2{line-height:1.35;font-size:clamp(18px,4.7vw,22px);margin-bottom:4px}
+ .profile-title .smalltext{line-height:1.45}
+ .profile-title>.textlink{display:inline-block;margin-top:3px}
+ .profile-identity>.btn{grid-column:2;justify-self:start;align-self:start;margin:0}
+}
+@media(max-width:350px){.profile-identity{grid-template-columns:62px minmax(0,1fr);gap:10px}.profile-identity .avatar{width:62px;height:62px}.profile-title h2{font-size:17px}}
+.audit-messenger{grid-template-columns:minmax(265px,335px) minmax(0,1fr)!important;align-items:stretch}
+.audit-side{display:flex;flex-direction:column;gap:14px;padding:17px!important}
+.audit-options{min-width:0;border:1px solid var(--line);border-radius:13px;background:var(--card)}
+.audit-options summary{display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;padding:14px;font-weight:700;list-style:none}
+.audit-options summary::-webkit-details-marker{display:none}
+.audit-options summary .glyph{width:16px;height:16px;rotate:-90deg;transition:rotate .15s}
+.audit-options[open] summary .glyph{rotate:90deg}
+.audit-form-content{display:grid;gap:10px;padding:0 12px 14px}
+.audit-form-content>p{margin:0}
+.audit-form{gap:12px}
+.audit-form .field textarea{min-height:110px}
+.audit-user-picker{position:relative;min-width:0}
+.audit-suggestions{position:absolute;z-index:25;top:calc(100% + 4px);left:0;right:0;background:var(--card);border:1px solid var(--line);box-shadow:0 8px 26px #0003;border-radius:11px;padding:5px;max-height:250px;overflow:auto}
+.audit-suggestions[hidden]{display:none}
+.audit-user-choice{display:flex;align-items:center;gap:9px;border:0;background:transparent;color:var(--ink);text-align:left;padding:7px 8px;border-radius:7px;width:100%;font-size:13px;font-weight:650}
+.audit-user-choice:hover,.audit-user-choice:focus-visible{background:var(--surface-soft)}
+.audit-user-choice .avatar{width:30px;height:30px;font-size:10px}
+.audit-policy{display:flex;align-items:flex-start;gap:10px;line-height:1.45;padding:11px;border:1px solid var(--line);border-radius:12px;color:var(--muted)}
+.audit-policy small{display:block;margin-top:4px;font-size:11px}
+.audit-policy .ui-icon{flex:none}
+.audit-viewer{min-width:0;overflow:hidden;height:clamp(510px,calc(100dvh - 190px),950px)!important}
+.audit-heading{gap:12px;justify-content:space-between;flex-wrap:wrap;padding:16px 19px!important;flex:none}
+.audit-header-placeholder{display:flex;gap:10px;align-items:center;color:var(--muted)}
+.audit-readonly{display:inline-flex;align-items:center;gap:5px;font-weight:650;font-size:11px;color:var(--muted);background:var(--surface-soft);border-radius:20px;padding:6px 9px;white-space:nowrap;flex:none}
+.audit-readonly .ui-icon{width:14px;height:14px}
+.audit-participants{display:flex;align-items:center;gap:14px;flex-wrap:wrap;min-width:0}
+.audit-participant{display:flex;align-items:center;gap:8px;min-width:0}
+.audit-participant .avatar{width:37px;height:37px;flex:none;font-size:13px}
+.audit-participant-info{display:grid;min-width:0;gap:2px}
+.audit-participant-info .profile-label{font-size:13px}
+.audit-participant-info small{font-size:11px}
+.audit-between{color:var(--muted);font-size:19px}
+.audit-search-bar{display:flex;align-items:center;gap:10px;padding:9px 16px;border-bottom:1px solid var(--line);flex:none}
+.audit-search-bar[hidden]{display:none}
+.audit-search-bar .search{flex:1;min-width:0;padding:8px}
+.audit-count{white-space:nowrap;font-size:11px}
+.audit-thread{min-height:0!important;gap:10px;padding:20px 24px!important;overflow:auto}
+.audit-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:100%;text-align:center;padding:20px}
+.audit-empty>.glyph{width:47px;height:47px;color:var(--muted);opacity:.7}
+.audit-empty h3,.audit-empty p{margin:0}
+.audit-message{display:flex;align-items:flex-end;gap:8px;max-width:88%;align-self:flex-start;min-width:0}
+.audit-message.right{align-self:flex-end;flex-direction:row-reverse}
+.audit-message>.avatar{width:31px;height:31px;flex:none;font-size:11px}
+.audit-bubble.chatline{max-width:100%;min-width:0;cursor:default;margin:0;line-height:1.45}
+.audit-sender{font-weight:700;color:var(--pink);font-size:11px;margin-bottom:3px}
+.audit-message.right .audit-sender{color:var(--ink);opacity:.73}
+.audit-bubble .message-text{white-space:pre-wrap;overflow-wrap:anywhere}
+.audit-bubble .chat-meta{margin-top:3px}
+.audit-bubble .chat-meta .glyph{width:16px;height:16px}
+.audit-bubble.audit-deleted{opacity:.68;border:1px dashed var(--line);font-style:italic}
+.audit-footer{display:flex;gap:9px;align-items:center;flex:none;padding:12px 16px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
+.audit-footer .ui-icon{flex:none}
+@media(max-width:850px){
+ .audit-messenger{grid-template-columns:1fr!important}
+ .audit-side{padding:11px!important;gap:9px}
+ .audit-viewer{height:max(490px,72dvh)!important;scroll-margin-top:15px}
+ .audit-heading{padding:11px 12px!important;gap:9px}
+ .audit-participants{gap:8px}
+ .audit-participant .avatar{width:29px;height:29px;font-size:10px}
+ .audit-participant-info .profile-label{font-size:12px}
+ .audit-participant-info small{font-size:10px}
+ .audit-thread{padding:13px!important}
+ .audit-message{max-width:95%}
+ .audit-message>.avatar{width:25px;height:25px;font-size:9px}
+ .audit-policy{padding:9px}
+ .audit-footer{padding:9px 11px;font-size:11px}
+}

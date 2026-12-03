@@ -1,6 +1,6 @@
-import {initEvents,setEventAdmin,refreshEventNews} from './events.js?v=54';
+import {initEvents,setEventAdmin,refreshEventNews} from './events.js?v=55';
 import { CONFIG } from './config.js';
-import { preference,styleText } from './preferences.js?v=54';
+import { preference,styleText } from './preferences.js?v=55';
 
 export const $=(id)=>document.getElementById(id);
 export function el(tag, attrs={}, ...children){
@@ -273,7 +273,7 @@ export async function openMyRequests(){
 export async function loadNews(target){
  if(!target)return;
  try{
-  const response=await fetch('news.json?v=54');if(!response.ok)throw Error();
+  const response=await fetch('news.json?v=55');if(!response.ok)throw Error();
   const data=await response.json();if(!Array.isArray(data))throw Error();
   target.replaceChildren();
   if(!data.length)target.append(el('p',{class:'muted smalltext'},'Пока нет обновлений'));
