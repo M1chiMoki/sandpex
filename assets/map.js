@@ -1,14 +1,15 @@
-import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openNickRequest,query,rpc,profileLabel} from './common.js?v=2';
+import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openNickRequest,query,rpc,profileLabel,dateText} from './common.js?v=3';
 const view=$('map-view'),canvas=$('world'),search=$('map-search-input'),matches=$('matches'),selection=$('selection');
 const editor=$('editor'),pointers=new Map(),ctx=canvas.getContext('2d',{alpha:false});
-const FONT_SIZE=32, FONT='32px "SandPex Pixel", monospace', widths=new Map();
+const FONT_SIZE=26, FONT='26px "SandPex Pixel", monospace', widths=new Map();
 const meter=document.createElement('canvas').getContext('2d');meter.font=FONT;
-let players=[],selected=new Set(),focus=null,editing=false,zoom=1,pan={x:0,y:0},gesture=null,dirty=false,baseLoaded=false,frame=0,ordered=[];
+let players=[],selected=new Set(),focus=null,editing=false,zoom=1,pan={x:0,y:0},gesture=null,dirty=false,baseLoaded=false,frame=0,ordered=[],remoteHidden=new Set(),rainbowUntil=0,clicks=new Map();
 const colorOf=p=>/^#[0-9a-f]{3,8}$/i.test(p.color||'')||['red','blue','gray','black','white','pink','green','purple','orange'].includes(p.color)?p.color:'#000000';
 const guide=p=>p.name==='SANDPEX'&&p.color==='gray';
-const visible=p=>!guide(p)&&(!p.hidden||editing);
-const count=()=>players.filter(p=>!guide(p)&&!p.hidden).length;
+const visible=p=>!guide(p)&&(!p.hidden&&!remoteHidden.has(p.name.toLowerCase())||editing);
+const count=()=>players.filter(p=>!guide(p)&&!p.hidden&&!remoteHidden.has(p.name.toLowerCase())).length;
 function width(p){if(!widths.has(p.name))widths.set(p.name,meter.measureText(p.name).width);return widths.get(p.name)}
+function mapColor(p){if(p.name==='jeb_'&&Date.now()<rainbowUntil)return 'hsl('+Math.floor(Date.now()/16)%360+' 90% 50%)';const c=colorOf(p);return document.documentElement.dataset.theme==='dark'&&['black','#000000','#000'].includes(c.toLowerCase())?'#e4edf9':c}
 const userTag=p=>p.color==='red'||p.color==='blue'||p.color==='#850000';
 const safeData=p=>p&&Number.isFinite(Number(p.id))&&typeof p.name==='string'&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.name.length<=100;
 function schedule(){if(!frame)frame=requestAnimationFrame(draw)}
@@ -16,8 +17,8 @@ function draw(){
  frame=0;const w=view.clientWidth,h=view.clientHeight;if(!w||!h)return;
  const dpr=window.devicePixelRatio||1,W=Math.round(w*dpr),H=Math.round(h*dpr);
  if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H}
- ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);
- const z=zoom*dpr, size=Math.max(1,FONT_SIZE*z), detailed=FONT_SIZE*zoom>=11;
+ ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle=document.documentElement.dataset.theme==='dark'?'#131a24':'#fff';ctx.fillRect(0,0,W,H);
+ const z=zoom*dpr, size=FONT_SIZE*z;
  ctx.font=size+'px "SandPex Pixel", monospace';ctx.textBaseline='top';ctx.textAlign='left';
  const q=search.value.trim().toLowerCase();
  for(const p of ordered){
@@ -27,16 +28,15 @@ function draw(){
   const hit=p.id===focus,sel=selected.has(p.id);
   ctx.globalAlpha=p.hidden ? .24 : q&&!p.name.toLowerCase().includes(q) ? .14 : 1;
   if(hit||sel){ctx.globalAlpha=1;ctx.fillStyle=hit?'#ffe5ee':'#e4f2ff';ctx.fillRect(x-3*dpr,y-3*dpr,pw+6*dpr,size+6*dpr);ctx.strokeStyle=hit?'#ff0059':'#2288ee';ctx.lineWidth=Math.max(1,Math.round(dpr));ctx.strokeRect(x-3*dpr+.5,y-3*dpr+.5,pw+6*dpr,size+6*dpr)}
-  ctx.fillStyle=colorOf(p);
-  if(detailed)ctx.fillText(p.name,x,y);
-  else ctx.fillRect(x,y+Math.round(3*z),pw,Math.max(1,Math.round(23*z)));
+  ctx.fillStyle=mapColor(p);
+  ctx.fillText(p.name,x,y);
  }
- ctx.globalAlpha=1;
+ ctx.globalAlpha=1;if(Date.now()<rainbowUntil)schedule();
 }
 function transform(){$('zoom-value').textContent=' · '+Math.round(zoom*100)+'%';schedule()}
 function counts(){
- $('nick-total').textContent=count().toLocaleString('ru-RU');$('legend-total').textContent=players.filter(p=>String(p.color).toLowerCase()==='#ff0059'&&!p.hidden).length+' легенд';
- $('admin-total').textContent=players.filter(p=>userTag(p)&&!p.hidden).length+' админов';
+ $('nick-total').textContent=count().toLocaleString('ru-RU');$('legend-total').textContent=players.filter(p=>String(p.color).toLowerCase()==='#ff0059'&&!p.hidden&&!remoteHidden.has(p.name.toLowerCase())).length+' легенд';
+ $('admin-total').textContent=players.filter(p=>userTag(p)&&!p.hidden&&!remoteHidden.has(p.name.toLowerCase())).length+' админов';
 }
 function applyHighlights(){schedule()}
 function render(){ordered=[...players].sort((a,b)=>(a.layer??1)-(b.layer??1));view.classList.toggle('editing',editing);counts();schedule()}
@@ -48,13 +48,13 @@ function centerD(){
  pan={x:r.width/2,y:r.height/2};transform()
 }
 function fitAll(){
- const list=players.filter(p=>!p.hidden&&!guide(p));if(!list.length)return;
+ const list=players.filter(p=>!p.hidden&&!guide(p)&&!remoteHidden.has(p.name.toLowerCase()));if(!list.length)return;
  const left=Math.min(...list.map(p=>p.x)),right=Math.max(...list.map(p=>p.x+width(p))),top=Math.min(...list.map(p=>p.y)),bottom=Math.max(...list.map(p=>p.y+FONT_SIZE));
  const r=view.getBoundingClientRect();zoom=Math.max(.006,Math.min((r.width-65)/(right-left),(r.height-90)/(bottom-top),1));
  pan={x:r.width/2-(left+right)/2*zoom,y:r.height/2-(top+bottom)/2*zoom};transform()
 }
 function zoomAt(mult,x,y){
- const minZoom=Math.min(.045,Math.max(.018,(view.clientWidth-30)/10000));
+ const minZoom=.01;
  const orig=zoom;zoom=Math.max(minZoom,Math.min(8,zoom*mult));pan.x=x-(x-pan.x)*zoom/orig;pan.y=y-(y-pan.y)*zoom/orig;transform()
 }
 function look(p){
@@ -116,11 +116,19 @@ view.addEventListener('pointermove',e=>{
 function endPointer(e){
  if(!pointers.has(e.pointerId))return;pointers.delete(e.pointerId);
  if(pointers.size){gesture=null;return}
- if(gesture&&!gesture.moved&&['pan','move'].includes(gesture.kind)&&gesture.p&&e.type!=='pointercancel')showPlayer(gesture.p);
+ if(gesture&&!gesture.moved&&['pan','move'].includes(gesture.kind)&&gesture.p&&e.type!=='pointercancel')specialClick(gesture.p);
  gesture=null;selection.hidden=true;view.style.cursor='';view.classList.remove('dragging')
 }
 view.addEventListener('pointerup',endPointer);view.addEventListener('pointercancel',endPointer);
 view.addEventListener('wheel',e=>{e.preventDefault();const p=point(e);zoomAt(Math.exp(-Math.max(-200,Math.min(200,e.deltaY))*.0018),p.x,p.y)},{passive:false});
+function specialClick(p){
+ const now=Date.now(),key=p.name.toLowerCase(),prev=clicks.get(key),n=prev&&now-prev.at<3000?prev.n+1:1;
+ clicks.set(key,{at:now,n});
+ if(p.name==='jeb_'&&n===3){rainbowUntil=now+10000;clicks.delete(key);schedule()}
+ if(p.name==='Mokinas48888'&&n===100){clicks.delete(key);location.href='file1.html'}
+ if(key==='topcaper'&&n===10){clicks.delete(key);location.href='file2.html'}
+ if(p.name==='AC/DC')window.open('https://youtu.be','_blank','noopener,noreferrer');
+}
 view.addEventListener('contextmenu',e=>{const p=hitPlayer(point(e));if(p){e.preventDefault();showPlayer(p)}});
 view.addEventListener('dblclick',e=>{if(editing&&state.admin&&!hitPlayer(point(e)))addLocal(local(point(e)))});
 for(const [id,m] of [['zoom-in',1.25],['zoom-out',.8]])$(id).onclick=()=>zoomAt(m,view.clientWidth/2,view.clientHeight/2);
@@ -143,9 +151,12 @@ function addLocal(pos){
 async function showPlayer(p){
  const {body,close}=dialog(p.name);
  body.append(el('div',{class:'row'},el('span',{class:'tag '+(String(p.color).toUpperCase()==='#FF0059'?'rose':'')},String(p.color).toUpperCase()==='#FF0059'?'Легенда проекта':userTag(p)?'Администрация':'Игрок SandPex'),p.pinned?el('span',{class:'tag'},'Закреплён'):null),el('p',{class:'item-text'},p.description||'Игрок SandPex.'));
+ if(p.name==='Mokinas48888'){const t=body.querySelector('.item-text');t.replaceChildren(el('span',{class:'owner-thanks'},'Спасибо за такой замечательный сайт ♥'),el('span',{class:'item-text'},'\n     - Пожалуйста :)'))}
+ const date=p.created_at||((p.id>1e12&&p.id<Date.now())?new Date(p.id).toISOString():null);body.append(el('div',{class:'muted smalltext'},date?'Добавлен: '+dateText(date)+(p.created_at?'':' (по архивному ID)'):'Дата добавления неизвестна'));
  if(state.db){
-   try{const {data}=await query(state.db.from('profiles').select('id,nickname,verified').eq('verified',true).ilike('nickname',p.name.replace(/[\%_]/g,'\\$&')).limit(3));const profile=data.find(q=>q.nickname.toLowerCase()===p.name.toLowerCase());if(profile)body.append(profileLabel(profile))}catch{}
+   try{const {data}=await query(state.db.from('profiles').select('id,nickname,verified,role,avatar_path,last_seen_at').eq('verified',true).ilike('nickname',p.name.replace(/[\%_]/g,'\\$&')).limit(3));const profile=data.find(q=>q.nickname.toLowerCase()===p.name.toLowerCase());if(profile)body.append(profileLabel(profile))}catch{}
  }
+ if(state.staff){const reason=field('Причина скрытия / восстановления','input',{maxlength:1000,required:true});const action=btn(remoteHidden.has(p.name.toLowerCase())?'Восстановить ник':'Скрыть ник на карте',()=>working(action,async()=>{if(reason.input.value.trim().length<3)throw Error('Укажите причину');await rpc('moderate_map',{p_name:p.name,p_hide:!remoteHidden.has(p.name.toLowerCase()),p_reason:reason.input.value});close();await loadAdditions()}),'danger');body.append(reason.row,action)}
  if(state.admin){
   const desc=field('Описание','textarea',{maxlength:10000});desc.input.value=p.description||'';
   const col=field('Цвет','input',{value:p.color||'#000000',required:true});
@@ -160,12 +171,18 @@ $('download-map').onclick=async()=>{try{if(!state.admin||!(await rpc('is_admin')
 $('add-nick').onclick=()=>openNickRequest(count);
 async function loadAdditions(){
  if(!state.db||!baseLoaded)return;
- try{const {data}=await query(state.db.from('map_additions').select('id,name,x,y,color,description,pinned,scale,layer,hidden').order('id').limit(1000));
+ try{const hidden=await query(state.db.from('map_hidden').select('name').limit(2000));remoteHidden=new Set(hidden.data.map(p=>p.name));const {data}=await query(state.db.from('map_additions').select('id,name,x,y,color,description,pinned,scale,layer,hidden,created_at').order('id').limit(1000));
  const ids=new Set(players.map(p=>p.id)),names=new Set(players.map(p=>p.name.toLowerCase()));
- for(const p of data){p.id=Number(p.id);p.scale=1;p.pinned=false;if(safeData(p)&&!ids.has(p.id)&&!names.has(p.name.toLowerCase())){players.push(p);ids.add(p.id);names.add(p.name.toLowerCase())}}render()}catch(e){console.warn('Дополнительные ники недоступны',e.message)}
+ for(const p of data){p.id=Number(p.id);p.scale=1;p.pinned=false;if(safeData(p)&&!ids.has(p.id)&&!names.has(p.name.toLowerCase())){players.push(p);ids.add(p.id);names.add(p.name.toLowerCase())}}render();const nick=new URLSearchParams(location.search).get('nick');if(nick&&!focus){const p=players.find(p=>visible(p)&&p.name.toLowerCase()===nick.toLowerCase());if(p){search.value=p.name;look(p)}}}catch(e){console.warn('Дополнительные ники недоступны',e.message)}
 }
 window.addEventListener('sandpex:moderated',loadAdditions);
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
+$('export-png').onclick=()=>working($('export-png'),async()=>{
+ await fontReady;const list=players.filter(p=>!p.hidden&&!guide(p)&&!remoteHidden.has(p.name.toLowerCase()));if(!list.length)return;
+ const l=Math.min(...list.map(p=>p.x))-40,t=Math.min(...list.map(p=>p.y))-40,r=Math.max(...list.map(p=>p.x+width(p)))+40,b=Math.max(...list.map(p=>p.y+FONT_SIZE))+40;
+ const scale=Math.min(1,12000/(r-l),12000/(b-t),Math.sqrt(40e6/((r-l)*(b-t))));const out=document.createElement('canvas');out.width=Math.ceil((r-l)*scale);out.height=Math.ceil((b-t)*scale);const c=out.getContext('2d',{alpha:false});c.fillStyle=document.documentElement.dataset.theme==='dark'?'#131a24':'#fff';c.fillRect(0,0,out.width,out.height);c.font=FONT_SIZE*scale+'px "SandPex Pixel", monospace';c.textBaseline='top';for(const p of list){c.fillStyle=mapColor(p);c.fillText(p.name,(p.x-l)*scale,(p.y-t)*scale)}const file=await new Promise(ok=>out.toBlob(ok,'image/png'));if(!file)throw Error('Не удалось создать PNG');const u=URL.createObjectURL(file),a=el('a',{href:u,download:'SandPex-map.png'});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000);toast('Карта сохранена');
+});
+window.addEventListener('sandpex:theme',schedule);
 installHeader();subscribe(()=>{updateEditor();loadAdditions()});
 const hud=$('hud-content'),hudToggle=$('hud-toggle');
 function setHud(open){hud.hidden=!open;hudToggle.setAttribute('aria-expanded',String(open));hudToggle.textContent=open?'Скрыть панель ▴':'Показать панель ▾';try{localStorage.setItem('sandpex-hud',open?'open':'closed')}catch{}}
@@ -173,5 +190,5 @@ let hudOpen=true;try{hudOpen=localStorage.getItem('sandpex-hud')!=='closed'}catc
 const fontReady=document.fonts?document.fonts.load(FONT).then(()=>{widths.clear();meter.font=FONT}).catch(()=>{}):Promise.resolve();
 adjustShell();new ResizeObserver(adjustShell).observe(document.querySelector('.nav'));centerD();
 window.addEventListener('resize',()=>{adjustShell();schedule()});new ResizeObserver(schedule).observe(view);
-(async()=>{try{const r=await fetch('players.json',{cache:'no-store'});if(!r.ok)throw Error('Не удалось загрузить карту');const d=await r.json();await fontReady;if(!Array.isArray(d))throw Error('Неверный формат карты');players=d.filter(safeData).map(p=>({...p,scale:1,pinned:false}));baseLoaded=true;render();await loadAdditions()}catch(e){toast(e.message,'error')}})();
+(async()=>{try{const r=await fetch('players.json',{cache:'no-store'});if(!r.ok)throw Error('Не удалось загрузить карту');const d=await r.json();await fontReady;if(!Array.isArray(d))throw Error('Неверный формат карты');players=d.filter(safeData).map(p=>({...p,scale:1,pinned:false}));baseLoaded=true;render();const nick=new URLSearchParams(location.search).get('nick');if(nick){const p=players.find(p=>p.name.toLowerCase()===nick.toLowerCase());if(p&&visible(p)){search.value=p.name;look(p)}}await loadAdditions()}catch(e){toast(e.message,'error')}})();
 init();
