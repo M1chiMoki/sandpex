@@ -1,4 +1,5 @@
 import { CONFIG } from './config.js';
+import { preference,styleText } from './preferences.js?v=4';
 
 export const $=(id)=>document.getElementById(id);
 export function el(tag, attrs={}, ...children){
@@ -38,7 +39,7 @@ export async function working(button,fn){
  if(button.disabled)return;button.disabled=true;
  try{return await fn()}catch(e){toast(safeError(e),'error')}finally{button.disabled=false}
 }
-export const state={db:null,user:null,profile:null,admin:false,staff:false,terms:false,ready:false,error:null};
+export const state={db:null,user:null,profile:null,admin:false,staff:false,terms:false,ready:false,error:null,confirmed:false,hasPassword:false,stats:null};
 const callbacks=new Set();let authGeneration=0;let initialization=null;
 export function subscribe(fn){callbacks.add(fn);return()=>callbacks.delete(fn)}
 function changed(){for(const f of callbacks){try{f(state)}catch(e){console.error(e)}}}
@@ -59,20 +60,27 @@ export async function rpc(name,args={}){
 export async function query(q){
  const {data,error,count}=await q;if(error)throw error;return {data,count}
 }
-export async function refreshAuth(){
- const version=++authGeneration;
- if(!state.db){state.ready=true;changed();return}
- try{
- const {data,error}=await state.db.auth.getUser();
- if(version!==authGeneration)return;
- state.user=error?null:data?.user||null;state.profile=null;state.admin=false;state.staff=false;state.terms=false;
- if(state.user){
-  const [p,a,m,t]=await Promise.all([state.db.from('profiles').select('*').eq('id',state.user.id).maybeSingle(),state.db.rpc('is_admin'),state.db.rpc('is_staff'),state.db.rpc('terms_current')]);
-  if(version!==authGeneration)return;
-  state.profile=p.data||null;state.admin=a.data===true&&!a.error;state.staff=m.data===true&&!m.error;state.terms=t.data===true&&!t.error;
- }
- }catch(e){state.error=safeError(e);state.user=null;state.admin=false;state.staff=false;state.terms=false;state.profile=null}
- state.ready=true;changed();
+let authTask=null,lastToken=null;
+export async function refreshAuth(force=true){
+ if(authTask)return authTask;
+ authTask=(async()=>{
+  if(!state.db){state.ready=true;changed();return}
+  try{
+   const {data,error}=await state.db.auth.getSession();if(error)throw error;
+   const session=data.session,token=session?.access_token||null;
+   if(!force&&state.ready&&token===lastToken)return;
+   if(token!==lastToken){state.stats=null}lastToken=token;state.user=session?.user||null;state.profile=null;state.admin=false;state.staff=false;state.terms=false;state.confirmed=false;state.hasPassword=false;
+   if(state.user){
+    const {data:b,error:e}=await state.db.rpc('account_bootstrap');if(e)throw e;
+    if(!b){state.user=null}else{
+     state.profile=b.profile||null;state.admin=b.admin===true;state.staff=b.staff===true;state.terms=b.terms===true;state.confirmed=b.confirmed===true;state.hasPassword=b.has_password===true;
+     if(!state.terms&&state.confirmed&&state.user.user_metadata?.saddit_signup_consent==='2026-12-03-v3'){const {error}=await state.db.rpc('accept_terms');if(!error)state.terms=true}
+    }
+   }
+   state.error=null;
+  }catch(e){state.error=safeError(e);state.user=null;state.profile=null;state.admin=false;state.staff=false;state.terms=false}
+  state.ready=true;changed();
+ })();try{return await authTask}finally{authTask=null}
 }
 export async function init(){
  if(initialization)return initialization;
@@ -80,36 +88,31 @@ export async function init(){
   if(!configured()){state.ready=true;changed();return state}
   try{
    const {createClient}=await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm');
-   // The client receives only a publishable key. Authorization occurs in database RLS/RPC.
    state.db=createClient(CONFIG.supabaseUrl,CONFIG.supabasePublicKey,{auth:{flowType:'pkce',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
-   // Never await network work inside the Supabase auth state callback.
-   state.db.auth.onAuthStateChange((event)=>setTimeout(()=>{
-      if(event==='PASSWORD_RECOVERY') resetPasswordDialog();
-      else refreshAuth();
-   },0));
-   await refreshAuth();
+   state.db.auth.onAuthStateChange((event)=>setTimeout(()=>{if(event==='PASSWORD_RECOVERY')resetPasswordDialog();else refreshAuth(false)},0));
+   await refreshAuth(false);
+   if(state.user&&!state.profile&&state.confirmed&&!document.querySelector('dialog[open]'))openAccount();
   }catch(e){state.error=safeError(e);state.ready=true;changed()}
   return state
- })();
- return initialization
+ })();return initialization
 }
 export function requireProfile(){
  if(!requireDB())return false;
- if(!state.user||!state.profile||!state.terms){openAccount();return false}
+ if(!state.user||!state.profile||!state.terms||!state.confirmed){openAccount();return false}
  if(state.profile.restricted){toast('Профиль ограничен. Обратитесь в поддержку.','error');return false}
  return true
 }
 export const dateText=(iso)=>{const d=new Date(iso);return Number.isNaN(+d)?String(iso):d.toLocaleDateString('ru-RU',{year:'numeric',month:'short',day:'numeric'})}
 export const statusLabel=s=>({pending:'На модерации',approved:'Одобрено',rejected:'Отклонено'}[s]||s);
 export function statusBadge(s){return el('span',{class:'tag status-'+s},statusLabel(s))}
-export function verifiedBadge(){
- return el('button',{class:'verified',type:'button',title:'Верифицированный профиль','aria-label':'Информация о подтверждённом профиле',onclick:()=>{
- const {body}=dialog('Верифицированный профиль');body.append(el('div',{class:'row'},el('span',{class:'tag green'},'✓ Подтверждён SandPex')),el('p',{},'Администрация проверила, что этот человек действительно владел указанным игровым ником на сервере SandPex. Галочка подтверждает игровой ник, а не личность за пределами проекта.'))
- }},'✓')
+export function verifiedBadge(legend=false){
+ return el('button',{class:'verified '+(legend?'legend-verified':''),type:'button',title:legend?'Легенда проекта':'Верифицированный профиль','aria-label':'Информация о подтверждённом профиле',onclick:()=>{
+ const {body}=dialog(legend?'Легенда проекта':'Верифицированный профиль');body.append(el('div',{class:'row'},el('span',{class:'tag green'},legend?'✓✓ Легенда проекта':'✓ Подтверждён SandPex')),el('p',{},'Администрация проверила, что этот человек действительно владел указанным игровым ником на сервере SandPex. Галочка подтверждает игровой ник, а не личность за пределами проекта.'))
+ }},legend?el('span',{class:'double-check'},'✓✓'):'✓')
 }
 export function profileLabel(p,{links=true}={}){
  const n=p?.nickname||'Удалённый профиль';
- return el('span',{class:'profile-label'},p?.id&&links&&(state.user||p.verified)?el('a',{class:'profile-link',href:'saddit.html?profile='+encodeURIComponent(p.id)},n):el('span',{},n),p?.verified?verifiedBadge():null,p?.role==='admin'?el('span',{class:'role-tag admin'},'ADMIN'):p?.role==='moder'?el('span',{class:'role-tag moder'},'MODER'):null)
+ const label=el('span',{class:'profile-label'},p?.id&&links&&(state.user||p.verified)?el('a',{class:'profile-link',href:'saddit.html?profile='+encodeURIComponent(p.id)},n):el('span',{},n),p?.verified?verifiedBadge(p.legend):null,p?.role==='admin'?el('span',{class:'role-tag admin'},'ADMIN'):p?.role==='moder'?el('span',{class:'role-tag moder'},'MODER'):null);styleText(label.firstChild,p?.appearance,'nick');return label
 }
 export function avatar(p){const a=el('div',{class:'avatar','aria-hidden':'true'},(p?.nickname||'?').slice(0,2));if(p?.avatar_path&&state.db){const path=p.avatar_path;if(/^[0-9a-f-]+\/[0-9a-f-]+\.(png|jpg|webp)$/.test(path)){const img=el('img',{src:state.db.storage.from('avatars').getPublicUrl(path).data.publicUrl,alt:'',loading:'lazy'});img.onerror=()=>img.remove();a.append(img)}}if(p?.last_seen_at&&Date.now()-Date.parse(p.last_seen_at)<180000&&!p.restricted)a.append(el('span',{class:'online-dot',title:'В сети'}));return a}
 export async function googleLogin(){
@@ -148,8 +151,9 @@ async function openMfa(){
 }
 export function openAccount(){
  if(!requireDB())return;
- const {body,close}=dialog(state.user?'Ваш профиль':'Вход в SandPex');
+ const {body,close}=dialog(state.user&&!state.terms?'Правила SandPex':state.user?'Ваш профиль':'Вход в SandPex');
  if(state.user){
+  if(!state.confirmed){body.append(notice('Подтвердите Gmail по ссылке из письма.','error'));const b=btn('Отправить письмо повторно',()=>working(b,async()=>{const {error}=await state.db.auth.resend({type:'signup',email:state.user.email,options:{emailRedirectTo:new URL('index.html',location.href).href}});if(error)throw error;toast('Письмо отправлено')}),'primary');body.append(b);return}
   if(!state.terms){body.append(termsForm(async()=>{close();await refreshAuth();openAccount()}));return}
   if(!state.profile){
    const nick=field('Ваш игровой ник','input',{value:state.user.user_metadata?.nickname||'',maxlength:32,required:true,autocomplete:'nickname'});
@@ -161,7 +165,7 @@ export function openAccount(){
    if(!state.profile.verified){
     body.append(btn('Запросить галочку',()=>{close();openVerification()},'primary'));
    }
-   body.append(el('a',{class:'btn secondary',href:'support.html'},'Мои обращения'),el('a',{class:'btn secondary',href:'settings.html'},'Настройки'));
+   body.append(el('a',{class:'btn secondary',href:'messages.html?tab=support'},'Мои обращения'),el('a',{class:'btn secondary',href:'settings.html'},'Настройки'));
    if(state.profile.verified)body.append(el('a',{class:'btn secondary',href:'saddit.html?profile='+encodeURIComponent(state.profile.id)},'Открыть публичный профиль'));
   }
   if(!state.admin){const g=btn('Вход администратора через Google',()=>working(g,googleLogin),'ghost');body.append(g)}
@@ -177,11 +181,15 @@ export function openAccount(){
   const pw=field('Пароль','input',{type:'password',required:true,minlength:signup?10:1,autocomplete:signup?'new-password':'current-password'});
   const nick=field('Игровой ник','input',{maxlength:32,required:true,autocomplete:'nickname',placeholder:'Ваш ник на SandPex'});
   const submit=el('button',{class:'btn primary',type:'submit'},signup?'Зарегистрироваться':'Войти');
-  const consent=el('input',{type:'checkbox',required:true});const f=el('form',{class:'form-grid'},signup?nick.row:null,email.row,pw.row,signup?el('label',{class:'consent-row'},consent,el('span',{},'Принимаю ',el('a',{class:'textlink',href:'terms.html',target:'_blank',rel:'noopener'},'правила и политику конфиденциальности'))):null,submit);
+  let accepted=false;
+  const consentStatus=el('span',{class:'muted smalltext'},'Условия ещё не приняты.');
+  const acceptRules=btn('Прочитать условия',()=>{const {body:b,close:c}=dialog('Перед регистрацией');const check=el('input',{type:'checkbox'}),agree=btn('Принимаю условия',()=>{if(!check.checked){toast('Отметь согласие','error');return}accepted=true;consentStatus.textContent='✓ Условия приняты';acceptRules.textContent='Условия приняты';c()},'primary');b.append(el('div',{class:'panel stack'},el('h3',{},'Добро пожаловать в SandPex'),el('p',{},'Мы сохраняем историю сообщества. Уважай других, не публикуй личные данные без разрешения. Модерация может проверять обращения и конкретные переписки для безопасности с записью в журнал.'),el('a',{class:'textlink',href:'terms.html',target:'_blank',rel:'noopener'},'Полное пользовательское соглашение и конфиденциальность')),el('label',{class:'consent-row'},check,'Я прочитал(а) и принимаю условия'),agree)},'secondary');
+  const f=el('form',{class:'form-grid'},signup?nick.row:null,email.row,pw.row,signup?el('div',{class:'consent-card'},consentStatus,acceptRules):null,submit);
+
   f.addEventListener('submit',e=>{e.preventDefault();working(submit,async()=>{
-   const address=email.input.value.trim().toLowerCase();
+   if(signup&&!accepted){acceptRules.click();return}const address=email.input.value.trim().toLowerCase();
    if(!/@(gmail|googlemail)\.com$/.test(address))throw Error('Введите действующий адрес Gmail');
-   const result=signup?await state.db.auth.signUp({email:address,password:pw.input.value,options:{data:{nickname:nick.input.value.trim()},emailRedirectTo:new URL('index.html',location.href).href}}):await state.db.auth.signInWithPassword({email:address,password:pw.input.value});
+   const result=signup?await state.db.auth.signUp({email:address,password:pw.input.value,options:{data:{nickname:nick.input.value.trim(),saddit_signup_consent:'2026-12-03-v3'},emailRedirectTo:new URL('index.html',location.href).href}}):await state.db.auth.signInWithPassword({email:address,password:pw.input.value});
    if(result.error)throw result.error;
    close();
    if(signup&&!result.data.session){toast('Письмо отправлено. Подтвердите Gmail, затем войдите.');return}
@@ -189,7 +197,7 @@ export function openAccount(){
    if(state.user&&(!state.profile||!state.terms))openAccount();else toast('Вы вошли');
   })});
   const google=btn('Продолжить через Google',()=>working(google,googleLogin),'secondary');
-  body.append(tabs,notice(signup?'После регистрации подтвердите адрес по ссылке из письма. Пароль хранится в системе авторизации, не в профиле.':'Вход по Gmail и паролю. Модерация доступна только разрешённому Google-аккаунту.'),f,google);
+  body.append(tabs,notice(signup?'После регистрации открой письмо и подтверди Gmail. Условия принимаются только один раз.':'Войди через Google или подтверждённый Gmail и пароль.'),f,google);
   if(!signup)body.append(btn('Забыли пароль?',()=>{close();const {body:b,close:c}=dialog('Восстановление пароля');const e=field('Ваш Gmail','input',{type:'email',required:true});const s=el('button',{class:'btn primary',type:'submit'},'Отправить ссылку');const ff=el('form',{class:'form-grid'},e.row,s);ff.addEventListener('submit',ev=>{ev.preventDefault();working(s,async()=>{const {error}=await state.db.auth.resetPasswordForEmail(e.input.value.trim(),{redirectTo:new URL('index.html',location.href).href});if(error)throw error;c();toast('Если адрес зарегистрирован, письмо будет отправлено')})});b.append(ff)},'ghost'));
  };
  render()
@@ -222,7 +230,7 @@ export async function openMyRequests(){
 export async function loadNews(target){
  if(!target)return;
  try{
-  const response=await fetch('news.json',{cache:'no-store'});if(!response.ok)throw Error();
+  const response=await fetch('news.json?v=4');if(!response.ok)throw Error();
   const data=await response.json();if(!Array.isArray(data))throw Error();
   target.replaceChildren();
   if(!data.length)target.append(el('p',{class:'muted smalltext'},'Пока нет обновлений'));
@@ -259,7 +267,7 @@ export async function getProfiles(ids){
 const videoExt=/\.(mp4|webm|mov)$/i;
 export async function mediaGrid(paths){
  const grid=el('div',{class:'attachment-grid'});if(!paths?.length)return grid;
- const results=await Promise.all(paths.map(path=>state.db.storage.from('memories').createSignedUrl(path,600)));
+ const {data:batch,error:batchError}=await state.db.storage.from('memories').createSignedUrls(paths,600);const results=paths.map(path=>{const r=batch?.find(x=>x.path===path);return {data:r,error:batchError||r?.error}});
  for(const [i,result] of results.entries()){const {data,error}=result,path=paths[i];if(error||!data?.signedUrl){grid.append(notice('Вложение недоступно'));continue}const url=new URL(data.signedUrl);if(url.origin!==new URL(CONFIG.supabaseUrl).origin)continue;if(videoExt.test(path))grid.append(el('video',{src:url.href,controls:true,preload:'metadata',playsinline:true}));else grid.append(el('img',{src:url.href,alt:'Скриншот воспоминания',loading:'lazy'}))}
  return grid
 }
@@ -290,39 +298,42 @@ export async function openModeration(){
       await rpc({nick:'review_nick',post:'review_post',verification:'review_verification'}[viewType],args);toast(yes?'Запрос принят':'Запрос отклонён');window.dispatchEvent(new CustomEvent('sandpex:moderated'));await render()
     });
     const accept=btn('Принять',()=>act(true,accept),'primary',true),reject=btn('Отказать',()=>act(false,reject),'danger',true);
-    const ticket=tickets.find(t=>t.reference===r.id);card.append(reason.row,el('div',{class:'row'},accept,reject,ticket?el('a',{class:'btn secondary small',href:'support.html?ticket='+ticket.id},'Обращение #'+ticket.id):null));if(requestVersion!==renderVersion)return;content.append(card)
+    const ticket=tickets.find(t=>t.reference===r.id);card.append(reason.row,el('div',{class:'row'},accept,reject,ticket?el('a',{class:'btn secondary small',href:'messages.html?tab=support&scope=all&ticket='+ticket.id},'Обращение #'+ticket.id):null));if(requestVersion!==renderVersion)return;content.append(card)
    }
   }catch(e){content.replaceChildren(notice(safeError(e),'error'))}
  };
- body.append(el('div',{class:'row'},el('a',{class:'btn secondary',href:'support.html'},'Жалобы и поддержка'),state.admin?el('a',{class:'btn secondary',href:'messages.html?audit=1'},'Проверка переписок'):null),tabs,content);render()
+ body.append(el('div',{class:'row'},el('a',{class:'btn secondary',href:'messages.html?tab=support'},'Жалобы и поддержка'),state.admin?el('a',{class:'btn secondary',href:'messages.html?audit=1'},'Проверка переписок'):null),tabs,content);render()
 }
-export function applyTheme(theme){document.documentElement.dataset.theme=theme==='dark'?'dark':'light';try{localStorage.setItem('sandpex-theme',document.documentElement.dataset.theme)}catch{}window.dispatchEvent(new Event('sandpex:theme'))}
-try{applyTheme(localStorage.getItem('sandpex-theme')||'light')}catch{applyTheme('light')}
-export function termsForm(after){const check=el('input',{type:'checkbox',required:true}),submit=el('button',{class:'btn primary',type:'submit'},'Принять и продолжить'),f=el('form',{class:'form-grid'},notice('Условия использования обновлены. Прочитайте их перед продолжением.','error'),el('a',{class:'textlink',href:'terms.html',target:'_blank',rel:'noopener'},'Пользовательское соглашение и конфиденциальность'),el('label',{class:'consent-row'},check,'Я прочитал(а) и принимаю условия'),submit);f.onsubmit=e=>{e.preventDefault();working(submit,async()=>{if(!check.checked)return;await rpc('accept_terms');state.terms=true;await after()})};return f}
+export function applyTheme(theme){document.documentElement.dataset.theme=theme==='dark'?'dark':'light';preference('theme',document.documentElement.dataset.theme);document.documentElement.style.colorScheme=document.documentElement.dataset.theme;window.dispatchEvent(new Event('sandpex:theme'))}
+document.documentElement.dataset.theme=preference('theme')==='dark'?'dark':'light';
+export function termsForm(after){const check=el('input',{type:'checkbox',required:true}),submit=el('button',{class:'btn primary',type:'submit'},'Принять и продолжить'),f=el('form',{class:'form-grid'},notice('Прочитай и прими правила один раз при регистрации. Согласие сохранится в аккаунте.','error'),el('a',{class:'textlink',href:'terms.html',target:'_blank',rel:'noopener'},'Пользовательское соглашение и конфиденциальность'),el('label',{class:'consent-row'},check,'Я прочитал(а) и принимаю условия'),submit);f.onsubmit=e=>{e.preventDefault();working(submit,async()=>{if(!check.checked)return;await rpc('accept_terms');state.terms=true;await after()})};return f}
 export function photoField(){return field('Фотографии (до 4, до 5 МБ каждая)','input',{type:'file',multiple:true,accept:'image/jpeg,image/png,image/webp'})}
 export async function uploadSupport(files){const result=[];const list=[...files];if(list.length>4)throw Error('До четырёх фотографий');for(const f of list){const ext={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[f.type];if(!ext||f.size>5242880)throw Error('JPG, PNG или WebP до 5 МБ')}
  try{for(const f of list){const ext={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[f.type],path=state.user.id+'/'+crypto.randomUUID()+'.'+ext;const {error}=await state.db.storage.from('support-media').upload(path,f,{contentType:f.type,upsert:false});if(error)throw error;result.push(path)}return result}catch(e){if(result.length)await state.db.storage.from('support-media').remove(result);throw e}}
 export async function attachRequest(category,id,files){if(!files?.length)return;let paths=[];try{const {data:t}=await query(state.db.from('support_tickets').select('id').eq('category',category).eq('reference',id).single());paths=await uploadSupport(files);await rpc('send_support',{p_ticket:t.id,p_body:'Фотографии к заявке',p_files:paths})}catch(e){if(paths.length)await state.db.storage.from('support-media').remove(paths);toast('Заявка создана, но фото не загрузились. Добавьте их в разделе обращений.','error')}}
 export async function supportImages(paths){const box=el('div',{class:'attachment-grid'});for(const path of paths||[]){const {data,error}=await state.db.storage.from('support-media').createSignedUrl(path,600);if(!error&&data?.signedUrl)box.append(el('img',{src:data.signedUrl,alt:'Фото обращения',loading:'lazy'}))}return box}
-export function openReport(subject,reference=null){if(!state.user||!state.profile||!state.terms){openAccount();return}const {body,close}=dialog('Жалоба / обращение'),title=field('Тема','input',{required:true,maxlength:200,value:subject||''}),message=field('Что случилось?','textarea',{required:true,maxlength:3000}),photos=photoField(),submit=el('button',{class:'btn primary',type:'submit'},'Отправить'),f=el('form',{class:'form-grid'},notice('Обращение и фото видят только вы и модерация.','error'),title.row,message.row,photos.row,submit);f.onsubmit=e=>{e.preventDefault();working(submit,async()=>{const paths=await uploadSupport(photos.input.files);try{const id=await rpc('create_ticket',{p_category:reference?'report':'support',p_subject:title.input.value,p_body:message.input.value,p_reference:reference,p_files:paths});close();location.href='support.html?ticket='+id}catch(e){if(paths.length)await state.db.storage.from('support-media').remove(paths);throw e}})};body.append(f)}
+export function openReport(subject,reference=null){if(!state.user||!state.profile||!state.terms){openAccount();return}const {body,close}=dialog('Жалоба / обращение'),title=field('Тема','input',{required:true,maxlength:200,value:subject||''}),message=field('Что случилось?','textarea',{required:true,maxlength:3000}),photos=photoField(),submit=el('button',{class:'btn primary',type:'submit'},'Отправить'),f=el('form',{class:'form-grid'},notice('Обращение и фото видят только вы и модерация.','error'),title.row,message.row,photos.row,submit);f.onsubmit=e=>{e.preventDefault();working(submit,async()=>{const paths=await uploadSupport(photos.input.files);try{const id=await rpc('create_ticket',{p_category:reference?'report':'support',p_subject:title.input.value,p_body:message.input.value,p_reference:reference,p_files:paths});close();location.href='messages.html?tab=support&ticket='+id}catch(e){if(paths.length)await state.db.storage.from('support-media').remove(paths);throw e}})};body.append(f)}
 const infoBadge=(button,n)=>{button.querySelector('.nav-count')?.remove();if(n>0)button.append(el('span',{class:'nav-count'},n>99?'99+':n))}
-export async function refreshBadges(){if(!state.db||!state.user)return;try{const tasks=[query(state.db.from('notifications').select('id',{count:'exact',head:true}).is('read_at',null))];if(state.staff)for(const table of ['nick_requests','verification_requests','posts'])tasks.push(query(state.db.from(table).select('id',{count:'exact',head:true}).eq('status','pending')));if(state.staff)tasks.push(query(state.db.from('support_tickets').select('id',{count:'exact',head:true}).eq('status','open').in('category',['report','support'])));const results=await Promise.all(tasks);if($('notifications'))infoBadge($('notifications'),results[0].count||0);if(state.staff&&$('requests'))infoBadge($('requests'),results.slice(1).reduce((n,r)=>n+(r.count||0),0))}catch(e){console.warn('Счётчики недоступны')}}
+let statsPromise=null,statsAt=0;
+export async function getStats(force=false){if(!state.db)return null;if(!force&&state.stats&&Date.now()-statsAt<20000)return state.stats;if(statsPromise)return statsPromise;statsPromise=rpc('dashboard_stats').then(s=>{state.stats=s;statsAt=Date.now();return s}).finally(()=>statsPromise=null);return statsPromise}
+export async function refreshBadges(){try{const s=await getStats(true);if(!s)return;if($('notifications'))infoBadge($('notifications'),s.unread||0);if(state.staff&&$('requests'))infoBadge($('requests'),s.requests||0)}catch(e){console.warn('Счётчики недоступны')}}
 export async function openNotifications(){if(!state.profile){openAccount();return}const {body}=dialog('Уведомления');try{const {data}=await query(state.db.from('notifications').select('*').order('created_at',{ascending:false}).limit(75));body.append(btn('Отметить все прочитанными',async()=>{await rpc('read_notifications');await refreshBadges();body.querySelectorAll('.unread').forEach(x=>x.classList.remove('unread'))},'secondary',true));for(const n of data){const link=/^(saddit|support|messages)\.html(?:[?#]|$)/.test(n.link)?n.link:'saddit.html';body.append(el('a',{class:'notification '+(!n.read_at?'unread':''),href:link},el('strong',{},n.text),el('small',{class:'muted'},dateText(n.created_at))))}if(!data.length)body.append(empty('Нет новых уведомлений'));const {data:suggested}=await query(state.db.from('profiles').select('*').neq('id',state.profile.id).eq('restricted',false).limit(4));if(suggested.length){body.append(el('h3',{},'Возможно, вы знакомы'));for(const p of suggested)body.append(el('div',{class:'row'},avatar(p),profileLabel(p)))}}catch(e){body.append(notice(safeError(e),'error'))}}
 export function installHeader(){
  const account=$('account'),requests=$('requests'),nav=document.querySelector('.nav'),spacer=nav?.querySelector('.navspacer');
- if(account){account.disabled=true;account.textContent='...';account.onclick=()=>{if(state.user)location.href='saddit.html?me=1';else openAccount()}}
- if(requests)requests.onclick=openModeration;
+ if(account){account.disabled=true;account.textContent='...';account.onclick=()=>{if(state.user&&state.profile&&state.terms)location.href='saddit.html?me=1';else openAccount()}}
+ if(requests)requests.onclick=()=>location.href='messages.html?tab=support&scope=all';
  const make=(id,title,icon,href,action)=>{let b=$(id);if(!b){b=href?el('a',{id,class:'btn ghost nav-icon',href,title,'aria-label':title},icon):el('button',{id,class:'btn ghost nav-icon',type:'button',title,'aria-label':title},icon);nav.insertBefore(b,account||null)}else{b.textContent=icon;b.title=title;b.setAttribute('aria-label',title);b.classList.add('nav-icon')}if(action)b.onclick=action;return b};
  const chats=make('chat','Сообщения','▱','messages.html',()=>location.href='messages.html');
  make('notifications','Уведомления','♧',null,openNotifications);
- make('settings','Настройки','⚙','settings.html',null);
- make('support-link','Поддержка','?', 'support.html',null);
+ const settings=make('settings','Настройки','⚙','settings.html',null);settings.classList.add('floating-settings');document.body.append(settings);$('support-link')?.remove();
  const update=()=>{
  if(account){account.disabled=!state.ready;if(state.ready){account.replaceChildren(el('span',{class:'account-icon','aria-hidden':'true'}),el('span',{class:'account-name'},state.profile?.nickname||(state.user?'Профиль':'Войти')));account.title=state.user?'Мой профиль':'Войти'}else account.textContent='...'}
  if(requests)requests.hidden=!state.staff;
  if(state.user){refreshBadges();if(state.profile&&state.terms)rpc('pulse').catch(()=>{})}else{if($('notifications'))infoBadge($('notifications'),0);if(requests)infoBadge(requests,0)}
  };
  subscribe(update);update();
+ if(!preference('cookies')){const box=el('aside',{class:'cookie-banner',role:'region','aria-label':'Файлы cookie'},el('div',{},el('strong',{},'Файлы cookie'),el('p',{},'Мы сохраняем тему и настройки на этом устройстве. Рекламных и аналитических cookie нет.')),el('a',{class:'textlink',href:'terms.html'},'Подробнее'));const ok=btn('Понятно',()=>{preference('cookies','essential');box.remove()},'primary',true);box.append(ok);document.body.append(box)}
+
  window.addEventListener('sandpex:moderated',refreshBadges);
  setInterval(()=>{if(document.visibilityState==='visible'&&state.user){refreshBadges();if(state.profile&&state.terms)rpc('pulse').catch(()=>{})}},60000);
 }

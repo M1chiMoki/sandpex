@@ -7,7 +7,7 @@
     <style>
         @font-face {
             font-family: 'Minecraftia';
-            src: url('https://cdnfonts.com') format('woff');
+            src: url('assets/Monocraft.ttf') format('truetype');
             font-weight: normal; font-style: normal;
         }
         * { box-sizing: border-box; font-family: 'Minecraftia', sans-serif !important; user-select: none; }
@@ -113,6 +113,7 @@
         
         #transition-curtain { display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: #000000; z-index: 999999; pointer-events: none; }
         .spiral-block { position: absolute; width: 5vw; height: 5vh; background: #000000; transform: scale(0); z-index: 9999999; pointer-events: none; }
+    #game-stage{flex:none;transform-origin:center;touch-action:none}.paddle{overflow:hidden;text-overflow:ellipsis}body,html{background:#e8eef5!important}
     </style>
 </head>
 <body>
@@ -283,7 +284,7 @@
         consoleCloseBtn.addEventListener("click", () => { consoleOverlay.style.display = "none"; cheatInput.value = ""; inPause = false; });
         async function initGame() {
             try {
-                const r = await fetch("players.json?t=" + Date.now(), { cache: "no-store" });
+                const r = await fetch("players.json?v=4");
                 if (r.ok) {
                     const all = await r.json();
                     legends = all.filter(p => p.layer === 2 || p.description === "Легенда");
@@ -522,10 +523,10 @@
             orbSpeedMultiplier = 1.0 + (playerScore - 250) * 0.04;
         }
 
-        stage.addEventListener("mousemove", e => {
+        stage.addEventListener("pointermove", e => {
             if (!gameActive || inPause || isFinalSequence) return;
             const rect = stage.getBoundingClientRect();
-            let relativeX = e.clientX - rect.left - (playerWidth / 2);
+            let relativeX = (e.clientX - rect.left) * 900 / rect.width - (playerWidth / 2);
             playerX = Math.max(0, Math.min(900 - playerWidth, relativeX));
             playerEl.style.left = playerX + "px";
         });
@@ -602,8 +603,8 @@
         function executeShatterExplosion() {
             const rect = botEl.getBoundingClientRect();
             const stageRect = stage.getBoundingClientRect();
-            const botLeftRelative = rect.left - stageRect.left;
-            const botTopRelative = rect.top - stageRect.top;
+            const botLeftRelative = (rect.left - stageRect.left) * 900 / stageRect.width;
+            const botTopRelative = (rect.top - stageRect.top) * 600 / stageRect.height;
             
             botEl.style.opacity = "0";
             ballEl.style.display = "none";
@@ -685,6 +686,10 @@
             }, 2000);
         }
 
+        function triggerSpiralCurtain(){
+            curtain.style.display='block';curtain.style.opacity='0';curtain.style.transition='opacity .8s';requestAnimationFrame(()=>curtain.style.opacity='1');
+            setTimeout(()=>{curtain.style.display='none';overlay.style.display='flex';document.getElementById('overlay-title').textContent='Победа!';if(!document.getElementById('next-challenge')){const a=document.createElement('a');a.id='next-challenge';a.href='gd.html';a.className='btn';a.textContent='Следующее испытание';overlay.append(a)}},900)
+        }
         function handleGoal(isPlayerGoal) {
             inPause = true;
             if (isPlayerGoal) {
@@ -741,7 +746,9 @@
             }, delay); 
         }
 
-        function gameLoop() {
+        let lastGameTick=0;
+        function gameLoop(ts=performance.now()) {
+            if(lastGameTick && ts-lastGameTick<15){animationFrameId=requestAnimationFrame(gameLoop);return}lastGameTick=ts;
             if (!gameActive) return;
 
             if (!inPause && !isFinalSequence) {
@@ -951,6 +958,7 @@
             animationFrameId = requestAnimationFrame(gameLoop);
         }
         function triggerFullReset() {
+            document.getElementById("next-challenge")?.remove();lastGameTick=0;
             if (animationFrameId) cancelAnimationFrame(animationFrameId);
             playerScore = 0;
             botScore = 0;
@@ -1053,6 +1061,10 @@
         });
 
         initGame();
+    
+        function fitStage(){stage.style.transform='scale('+Math.min(1,(innerWidth-16)/900,(innerHeight-16)/600)+')'}
+        addEventListener('resize',fitStage);fitStage();
     </script>
 </body>
 </html>
+

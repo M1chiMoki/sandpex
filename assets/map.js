@@ -1,14 +1,25 @@
-import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openNickRequest,query,rpc,profileLabel,dateText} from './common.js?v=3';
+import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openNickRequest,query,rpc,profileLabel,dateText} from './common.js?v=4';
 const view=$('map-view'),canvas=$('world'),search=$('map-search-input'),matches=$('matches'),selection=$('selection');
 const editor=$('editor'),pointers=new Map(),ctx=canvas.getContext('2d',{alpha:false});
-const FONT_SIZE=26, FONT='26px "SandPex Pixel", monospace', widths=new Map();
+import {fontOptions,preference} from './preferences.js?v=4';
+const FONT_SIZE=26, FONT_FAMILY=fontOptions[preference('mapfont')]||fontOptions.minecraft, FONT=FONT_SIZE+'px '+FONT_FAMILY, widths=new Map(),baseWidths=new Map();
+const changedPlayers=new Set();let heartStart=0,heartGesture=null,heartBounds=null,heartTimer=0;
+const legend=p=>p.isLegend||String(p.color).toUpperCase()==='#FF0059';
 const meter=document.createElement('canvas').getContext('2d');meter.font=FONT;
 let players=[],selected=new Set(),focus=null,editing=false,zoom=1,pan={x:0,y:0},gesture=null,dirty=false,baseLoaded=false,frame=0,ordered=[],remoteHidden=new Set(),rainbowUntil=0,clicks=new Map();
 const colorOf=p=>/^#[0-9a-f]{3,8}$/i.test(p.color||'')||['red','blue','gray','black','white','pink','green','purple','orange'].includes(p.color)?p.color:'#000000';
 const guide=p=>p.name==='SANDPEX'&&p.color==='gray';
 const visible=p=>!guide(p)&&(!p.hidden&&!remoteHidden.has(p.name.toLowerCase())||editing);
 const count=()=>players.filter(p=>!guide(p)&&!p.hidden&&!remoteHidden.has(p.name.toLowerCase())).length;
-function width(p){if(!widths.has(p.name))widths.set(p.name,meter.measureText(p.name).width);return widths.get(p.name)}
+function width(p){if(!widths.has(p.name)){meter.font=FONT;const w=meter.measureText(p.name).width;meter.font=FONT_SIZE+'px '+fontOptions.minecraft;const base=meter.measureText(p.name).width;meter.font=FONT;widths.set(p.name,Math.min(w,base)*.88)}return widths.get(p.name)}
+function calcHeart(){const l=players.filter(p=>legend(p)&&!p.hidden&&!remoteHidden.has(p.name.toLowerCase()));if(!l.length)return;const x1=Math.min(...l.map(p=>p.x)),x2=Math.max(...l.map(p=>p.x+width(p))),y1=Math.min(...l.map(p=>p.y)),y2=Math.max(...l.map(p=>p.y+FONT_SIZE));heartBounds={cx:(x1+x2)/2,cy:(y1+y2)/2,rx:(x2-x1)/2,ry:(y2-y1)/2}}
+function heartPoint(q){const a=local(q),h=heartBounds;if(!h)return null;const x=(a.x-h.cx)/h.rx,y=(a.y-h.cy)/h.ry;return {angle:Math.atan2(y,x),r:Math.hypot(x,y)}}
+view.addEventListener('pointerdown',e=>{if(e.button!==1||!heartBounds)return;e.preventDefault();const p=heartPoint(point(e));if(p&&p.r>=.55&&p.r<=2.4){view.setPointerCapture(e.pointerId);heartGesture={id:e.pointerId,start:p.angle,last:p.angle,turn:0,travel:0,n:0,invalid:0}}});
+view.addEventListener('pointermove',e=>{const g=heartGesture;if(!g||e.pointerId!==g.id)return;const p=heartPoint(point(e));if(!p)return;g.n++;if(p.r<.5||p.r>2.6){g.invalid++;return}let d=p.angle-g.last;if(d>Math.PI)d-=2*Math.PI;if(d< -Math.PI)d+=2*Math.PI;if(Math.abs(d)<1.2){g.turn+=d;g.travel+=Math.abs(d)}g.last=p.angle});
+view.addEventListener('pointerup',e=>{const g=heartGesture;if(!g||e.pointerId!==g.id)return;heartGesture=null;if(g.n>=12&&g.invalid<g.n*.35&&Math.abs(g.turn)>5&&Math.abs(g.turn)/Math.max(g.travel,.1)>.72){heartStart=performance.now();schedule()}});
+view.addEventListener('pointercancel',()=>heartGesture=null);view.addEventListener('auxclick',e=>{if(e.button===1)e.preventDefault()});
+function heartPhase(){if(!heartStart)return {scale:1,t:0};const t=(performance.now()-heartStart)/1000;return {scale:t<4.2?1+.045*Math.pow(Math.sin(Math.PI*t/1.4),2):1,t}}
+function heartColor(p,t){const hue=345+13*Math.sin(t*.36+p.x*.0012+p.y*.001);return 'hsl('+hue+' 92% '+(52+6*Math.sin(t*.3+p.y*.002))+'%)'}
 function mapColor(p){if(p.name==='jeb_'&&Date.now()<rainbowUntil)return 'hsl('+Math.floor(Date.now()/16)%360+' 90% 50%)';const c=colorOf(p);return document.documentElement.dataset.theme==='dark'&&['black','#000000','#000'].includes(c.toLowerCase())?'#e4edf9':c}
 const userTag=p=>p.color==='red'||p.color==='blue'||p.color==='#850000';
 const safeData=p=>p&&Number.isFinite(Number(p.id))&&typeof p.name==='string'&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.name.length<=100;
@@ -19,19 +30,19 @@ function draw(){
  if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H}
  ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle=document.documentElement.dataset.theme==='dark'?'#131a24':'#fff';ctx.fillRect(0,0,W,H);
  const z=zoom*dpr, size=FONT_SIZE*z;
- ctx.font=size+'px "SandPex Pixel", monospace';ctx.textBaseline='top';ctx.textAlign='left';
- const q=search.value.trim().toLowerCase();
+ ctx.font=size+'px '+FONT_FAMILY;ctx.textBaseline='top';ctx.textAlign='left';
+ const q=search.value.trim().toLowerCase(),phase=heartPhase();
  for(const p of ordered){
   if(!visible(p))continue;
-  const x=Math.round((p.x*zoom+pan.x)*dpr),y=Math.round((p.y*zoom+pan.y)*dpr),pw=Math.max(1,Math.round(width(p)*z));
+  const active=heartStart&&legend(p)&&heartBounds,k=active?phase.scale:1,px=active?heartBounds.cx+(p.x-heartBounds.cx)*k:p.x,py=active?heartBounds.cy+(p.y-heartBounds.cy)*k:p.y;const x=Math.round((px*zoom+pan.x)*dpr),y=Math.round((py*zoom+pan.y)*dpr),pw=Math.max(1,Math.round(width(p)*z*k));
   if(x+pw<0||x>W||y+size<0||y>H)continue;
   const hit=p.id===focus,sel=selected.has(p.id);
   ctx.globalAlpha=p.hidden ? .24 : q&&!p.name.toLowerCase().includes(q) ? .14 : 1;
   if(hit||sel){ctx.globalAlpha=1;ctx.fillStyle=hit?'#ffe5ee':'#e4f2ff';ctx.fillRect(x-3*dpr,y-3*dpr,pw+6*dpr,size+6*dpr);ctx.strokeStyle=hit?'#ff0059':'#2288ee';ctx.lineWidth=Math.max(1,Math.round(dpr));ctx.strokeRect(x-3*dpr+.5,y-3*dpr+.5,pw+6*dpr,size+6*dpr)}
-  ctx.fillStyle=mapColor(p);
-  ctx.fillText(p.name,x,y);
+  ctx.fillStyle=active?heartColor(p,phase.t):mapColor(p);
+  ctx.fillText(p.name,x,y,pw);
  }
- ctx.globalAlpha=1;if(Date.now()<rainbowUntil)schedule();
+ ctx.globalAlpha=1;if(Date.now()<rainbowUntil)schedule();if(heartStart&&!document.hidden&&!heartTimer){heartTimer=setTimeout(()=>{heartTimer=0;schedule()},45)}
 }
 function transform(){$('zoom-value').textContent=' · '+Math.round(zoom*100)+'%';schedule()}
 function counts(){
@@ -39,7 +50,7 @@ function counts(){
  $('admin-total').textContent=players.filter(p=>userTag(p)&&!p.hidden&&!remoteHidden.has(p.name.toLowerCase())).length+' админов';
 }
 function applyHighlights(){schedule()}
-function render(){ordered=[...players].sort((a,b)=>(a.layer??1)-(b.layer??1));view.classList.toggle('editing',editing);counts();schedule()}
+function render(){ordered=[...players].sort((a,b)=>(a.layer??1)-(b.layer??1));view.classList.toggle('editing',editing);calcHeart();counts();schedule()}
 function hitPlayer(q){const a=local(q);for(let i=ordered.length-1;i>=0;i--){const p=ordered[i];if(visible(p)&&a.x>=p.x&&a.x<=p.x+width(p)&&a.y>=p.y&&a.y<=p.y+FONT_SIZE)return p}return null}
 function adjustShell(){const nav=document.querySelector('.nav');document.querySelector('.map-shell').style.top=nav.offsetHeight+'px';schedule()}
 function centerD(){
@@ -110,7 +121,7 @@ view.addEventListener('pointermove',e=>{
   if(!gesture.moved)return;
   // Snap dragged group to pinned anchor lines unless Ctrl is held.
   if(!e.ctrlKey&&gesture.group.length===1){const original=gesture.group[0];for(const other of players){if(!other.pinned||other.id===original.p.id||other.hidden)continue;if(Math.abs((original.x+dx-other.x)*zoom)<8)dx=other.x-original.x;if(Math.abs((original.y+dy-other.y)*zoom)<8)dy=other.y-original.y}}
-  for(const a of gesture.group){a.p.x=a.x+dx;a.p.y=a.y+dy;schedule()}dirty=true
+  for(const a of gesture.group){a.p.x=a.x+dx;a.p.y=a.y+dy;changedPlayers.add(a.p.id);schedule()}dirty=true
  }
 });
 function endPointer(e){
@@ -127,7 +138,7 @@ function specialClick(p){
  if(p.name==='jeb_'&&n===3){rainbowUntil=now+10000;clicks.delete(key);schedule()}
  if(p.name==='Mokinas48888'&&n===100){clicks.delete(key);location.href='file1.html'}
  if(key==='topcaper'&&n===10){clicks.delete(key);location.href='file2.html'}
- if(p.name==='AC/DC')window.open('https://youtu.be','_blank','noopener,noreferrer');
+ if(p.name==='AC/DC')window.open('https://www.youtube.com/@acdc','_blank','noopener,noreferrer');
 }
 view.addEventListener('contextmenu',e=>{const p=hitPlayer(point(e));if(p){e.preventDefault();showPlayer(p)}});
 view.addEventListener('dblclick',e=>{if(editing&&state.admin&&!hitPlayer(point(e)))addLocal(local(point(e)))});
@@ -140,55 +151,52 @@ function updateEditor(){
 $('edit-mode').onclick=async()=>{try{if(!state.admin||!(await rpc('is_admin')))return;editing=!editing;$('edit-mode').textContent=editing?'Готово':'Редактировать';selected.clear();render();if(editing)toast('Перетаскивайте ники; Shift: выделение рамкой, Ctrl: без привязки')}catch(e){toast(e.message,'error')}};
 $('new-player').onclick=()=>{if(state.admin)addLocal(local({x:view.clientWidth/2,y:view.clientHeight/2}))};
 function addLocal(pos){
- if(!state.admin)return;
- const {body,close}=dialog('Новый ник · редактор карты');
- const n=field('Ник','input',{required:true,maxlength:32}),s=el('button',{class:'btn primary',type:'submit'},'Добавить на карту');
+ if(!state.admin)return;const {body,close}=dialog('Новый ник');
+ const n=field('Ник','input',{required:true,maxlength:32}),s=el('button',{class:'btn primary',type:'submit'},'Добавить для всех');
  const f=el('form',{class:'form-grid'},n.row,s);
- f.addEventListener('submit',e=>{e.preventDefault();const name=n.input.value.trim();if(!name||players.some(p=>p.name.toLowerCase()===name.toLowerCase())){toast('Такой ник уже есть или поле пустое','error');return}
- players.push({id:Date.now(),name,x:pos.x,y:pos.y,color:'#000000',description:'',pinned:false,scale:1,layer:1,hidden:false});dirty=true;close();render()});
- body.append(notice('Редактируется локальная копия. Скачайте JSON и замените файл в репозитории, чтобы опубликовать изменения.'),f)
+ f.onsubmit=e=>{e.preventDefault();working(s,async()=>{const name=n.input.value.trim();if(!name||players.some(p=>p.name.toLowerCase()===name.toLowerCase()))throw Error('Такой ник уже есть или поле пустое');await rpc('admin_add_map',{p_name:name,p_x:pos.x,p_y:pos.y});close();await loadAdditions();toast('Ник добавлен на общую карту')})};body.append(f)
 }
 async function showPlayer(p){
  const {body,close}=dialog(p.name);
  body.append(el('div',{class:'row'},el('span',{class:'tag '+(String(p.color).toUpperCase()==='#FF0059'?'rose':'')},String(p.color).toUpperCase()==='#FF0059'?'Легенда проекта':userTag(p)?'Администрация':'Игрок SandPex'),p.pinned?el('span',{class:'tag'},'Закреплён'):null),el('p',{class:'item-text'},p.description||'Игрок SandPex.'));
- if(p.name==='Mokinas48888'){const t=body.querySelector('.item-text');t.replaceChildren(el('span',{class:'owner-thanks'},'Спасибо за такой замечательный сайт ♥'),el('span',{class:'item-text'},'\n     - Пожалуйста :)'))}
+ if(p.name==='Mokinas48888'&&(!p.description||p.description.startsWith('Спасибо за такой'))){const t=body.querySelector('.item-text');t.replaceChildren(el('span',{class:'owner-thanks'},'Спасибо за такой замечательный сайт ♥'),el('span',{class:'item-text'},'\n     - Пожалуйста :)'))}
  const date=p.created_at||((p.id>1e12&&p.id<Date.now())?new Date(p.id).toISOString():null);body.append(el('div',{class:'muted smalltext'},date?'Добавлен: '+dateText(date)+(p.created_at?'':' (по архивному ID)'):'Дата добавления неизвестна'));
  if(state.db){
-   try{const {data}=await query(state.db.from('profiles').select('id,nickname,verified,role,avatar_path,last_seen_at').eq('verified',true).ilike('nickname',p.name.replace(/[\%_]/g,'\\$&')).limit(3));const profile=data.find(q=>q.nickname.toLowerCase()===p.name.toLowerCase());if(profile)body.append(profileLabel(profile))}catch{}
+   try{const {data}=await query(state.db.from('profiles').select('id,nickname,verified,role,avatar_path,last_seen_at,legend,appearance').eq('verified',true).ilike('nickname',p.name.replace(/[\%_]/g,'\\$&')).limit(3));const profile=data.find(q=>q.nickname.toLowerCase()===p.name.toLowerCase());if(profile)body.append(profileLabel(profile))}catch{}
  }
  if(state.staff){const reason=field('Причина скрытия / восстановления','input',{maxlength:1000,required:true});const action=btn(remoteHidden.has(p.name.toLowerCase())?'Восстановить ник':'Скрыть ник на карте',()=>working(action,async()=>{if(reason.input.value.trim().length<3)throw Error('Укажите причину');await rpc('moderate_map',{p_name:p.name,p_hide:!remoteHidden.has(p.name.toLowerCase()),p_reason:reason.input.value});close();await loadAdditions()}),'danger');body.append(reason.row,action)}
  if(state.admin){
   const desc=field('Описание','textarea',{maxlength:10000});desc.input.value=p.description||'';
   const col=field('Цвет','input',{value:p.color||'#000000',required:true});
   const layer=field('Слой','input',{type:'number',min:-10,max:90,step:1,value:p.layer??1,required:true});
-  const pin=el('input',{type:'checkbox',checked:p.pinned}),hide=el('input',{type:'checkbox',checked:p.hidden});
-  const f=el('form',{class:'form-grid'},desc.row,col.row,layer.row,el('label',{class:'row'},pin,'Закрепить'),el('label',{class:'row'},hide,'Скрыть'),el('button',{class:'btn primary',type:'submit'},'Сохранить локально'));
-  f.addEventListener('submit',e=>{e.preventDefault();if(!state.admin)return;p.description=desc.input.value;p.color=col.input.value.trim();p.scale=1;p.layer=Number(layer.input.value);p.pinned=pin.checked;p.hidden=hide.checked;dirty=true;close();render()});
-  body.append(el('div',{class:'divider'}),f,btn('Удалить из локальной карты',()=>{if(state.admin&&confirm('Удалить '+p.name+'?')){players=players.filter(a=>a.id!==p.id);dirty=true;close();render()}},'danger'))
+  const pin=el('input',{type:'checkbox',checked:p.pinned});
+  const f=el('form',{class:'form-grid'},desc.row,col.row,layer.row,el('label',{class:'row'},pin,'Закрепить'),el('button',{class:'btn primary',type:'submit'},'Сохранить для всех'));
+  f.addEventListener('submit',e=>{e.preventDefault();working(f.querySelector('button'),async()=>{if(!state.admin)return;const next={...p,description:desc.input.value,color:col.input.value.trim(),layer:Number(layer.input.value),pinned:pin.checked};await rpc('save_map',{p_changes:[mapChange(next)]});Object.assign(p,next);changedPlayers.delete(p.id);dirty=changedPlayers.size>0;close();render();toast('Изменения опубликованы')})});
+  body.append(el('div',{class:'divider'}),f)
+
  }
 }
-$('download-map').onclick=async()=>{try{if(!state.admin||!(await rpc('is_admin')))return;const file=new Blob([JSON.stringify(players,null,2)+'\n'],{type:'application/json'}),u=URL.createObjectURL(file),a=el('a',{href:u,download:'players.json'});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000);dirty=false;toast('players.json скачан. Загрузите его в GitHub.')}catch(e){toast(e.message,'error')}};
+function mapChange(p){return {id:p.id,name:p.name,x:p.x,y:p.y,color:p.color||'#000000',description:p.description||'',pinned:!!p.pinned,layer:p.layer??1}}
+$('download-map').onclick=()=>working($('download-map'),async()=>{if(!state.admin)return;const list=players.filter(p=>changedPlayers.has(p.id)).map(mapChange);if(!list.length){toast('Нет несохранённых перемещений');return}await rpc('save_map',{p_changes:list});changedPlayers.clear();dirty=false;toast('Карта сохранена для всех')});
 $('add-nick').onclick=()=>openNickRequest(count);
 async function loadAdditions(){
  if(!state.db||!baseLoaded)return;
- try{const hidden=await query(state.db.from('map_hidden').select('name').limit(2000));remoteHidden=new Set(hidden.data.map(p=>p.name));const {data}=await query(state.db.from('map_additions').select('id,name,x,y,color,description,pinned,scale,layer,hidden,created_at').order('id').limit(1000));
- const ids=new Set(players.map(p=>p.id)),names=new Set(players.map(p=>p.name.toLowerCase()));
- for(const p of data){p.id=Number(p.id);p.scale=1;p.pinned=false;if(safeData(p)&&!ids.has(p.id)&&!names.has(p.name.toLowerCase())){players.push(p);ids.add(p.id);names.add(p.name.toLowerCase())}}render();const nick=new URLSearchParams(location.search).get('nick');if(nick&&!focus){const p=players.find(p=>visible(p)&&p.name.toLowerCase()===nick.toLowerCase());if(p){search.value=p.name;look(p)}}}catch(e){console.warn('Дополнительные ники недоступны',e.message)}
+ try{const [hidden,additions,overrides]=await Promise.all([query(state.db.from('map_hidden').select('name').limit(2000)),query(state.db.from('map_additions').select('id,name,x,y,color,description,pinned,scale,layer,hidden,created_at').order('id').limit(1000)),query(state.db.from('map_overrides').select('*').limit(2000))]);remoteHidden=new Set(hidden.data.map(p=>p.name));const names=new Set(players.map(p=>p.name.toLowerCase()));for(const p of additions.data){p.id=Number(p.id);p.scale=1;if(safeData(p)&&!names.has(p.name.toLowerCase())){players.push(p);names.add(p.name.toLowerCase())}}const byId=new Map(overrides.data.map(p=>[Number(p.player_id),p]));for(const p of players){const k=p.id,o=byId.get(k);if(o&&!changedPlayers.has(k))for(const f of ['x','y','color','description','pinned','layer'])if(o[f]!=null)p[f]=o[f]}render();const nick=new URLSearchParams(location.search).get('nick');if(nick&&!focus){const p=players.find(p=>visible(p)&&p.name.toLowerCase()===nick.toLowerCase());if(p){search.value=p.name;look(p)}}}catch(e){console.warn('Дополнительные ники недоступны',e.message)}
 }
 window.addEventListener('sandpex:moderated',loadAdditions);
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
 $('export-png').onclick=()=>working($('export-png'),async()=>{
  await fontReady;const list=players.filter(p=>!p.hidden&&!guide(p)&&!remoteHidden.has(p.name.toLowerCase()));if(!list.length)return;
  const l=Math.min(...list.map(p=>p.x))-40,t=Math.min(...list.map(p=>p.y))-40,r=Math.max(...list.map(p=>p.x+width(p)))+40,b=Math.max(...list.map(p=>p.y+FONT_SIZE))+40;
- const scale=Math.min(1,12000/(r-l),12000/(b-t),Math.sqrt(40e6/((r-l)*(b-t))));const out=document.createElement('canvas');out.width=Math.ceil((r-l)*scale);out.height=Math.ceil((b-t)*scale);const c=out.getContext('2d',{alpha:false});c.fillStyle=document.documentElement.dataset.theme==='dark'?'#131a24':'#fff';c.fillRect(0,0,out.width,out.height);c.font=FONT_SIZE*scale+'px "SandPex Pixel", monospace';c.textBaseline='top';for(const p of list){c.fillStyle=mapColor(p);c.fillText(p.name,(p.x-l)*scale,(p.y-t)*scale)}const file=await new Promise(ok=>out.toBlob(ok,'image/png'));if(!file)throw Error('Не удалось создать PNG');const u=URL.createObjectURL(file),a=el('a',{href:u,download:'SandPex-map.png'});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000);toast('Карта сохранена');
+ const scale=Math.min(1,12000/(r-l),12000/(b-t),Math.sqrt(40e6/((r-l)*(b-t))));const out=document.createElement('canvas');out.width=Math.ceil((r-l)*scale);out.height=Math.ceil((b-t)*scale);const c=out.getContext('2d',{alpha:false});c.fillStyle=document.documentElement.dataset.theme==='dark'?'#131a24':'#fff';c.fillRect(0,0,out.width,out.height);c.font=FONT_SIZE*scale+'px '+FONT_FAMILY;c.textBaseline='top';for(const p of list){c.fillStyle=mapColor(p);c.fillText(p.name,(p.x-l)*scale,(p.y-t)*scale,width(p)*scale)}const file=await new Promise(ok=>out.toBlob(ok,'image/png'));if(!file)throw Error('Не удалось создать PNG');const u=URL.createObjectURL(file),a=el('a',{href:u,download:'SandPex-map.png'});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000);toast('Карта сохранена');
 });
-window.addEventListener('sandpex:theme',schedule);
+window.addEventListener('sandpex:theme',schedule);document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedule()});
 installHeader();subscribe(()=>{updateEditor();loadAdditions()});
 const hud=$('hud-content'),hudToggle=$('hud-toggle');
 function setHud(open){hud.hidden=!open;hudToggle.setAttribute('aria-expanded',String(open));hudToggle.textContent=open?'Скрыть панель ▴':'Показать панель ▾';try{localStorage.setItem('sandpex-hud',open?'open':'closed')}catch{}}
 let hudOpen=true;try{hudOpen=localStorage.getItem('sandpex-hud')!=='closed'}catch{}setHud(hudOpen);hudToggle.onclick=()=>setHud(hud.hidden);
-const fontReady=document.fonts?document.fonts.load(FONT).then(()=>{widths.clear();meter.font=FONT}).catch(()=>{}):Promise.resolve();
+const fontReady=document.fonts?Promise.all([document.fonts.load(FONT),document.fonts.load(FONT_SIZE+'px '+fontOptions.minecraft)]).then(()=>{widths.clear();meter.font=FONT}).catch(()=>{}):Promise.resolve();
 adjustShell();new ResizeObserver(adjustShell).observe(document.querySelector('.nav'));centerD();
 window.addEventListener('resize',()=>{adjustShell();schedule()});new ResizeObserver(schedule).observe(view);
-(async()=>{try{const r=await fetch('players.json',{cache:'no-store'});if(!r.ok)throw Error('Не удалось загрузить карту');const d=await r.json();await fontReady;if(!Array.isArray(d))throw Error('Неверный формат карты');players=d.filter(safeData).map(p=>({...p,scale:1,pinned:false}));baseLoaded=true;render();const nick=new URLSearchParams(location.search).get('nick');if(nick){const p=players.find(p=>p.name.toLowerCase()===nick.toLowerCase());if(p&&visible(p)){search.value=p.name;look(p)}}await loadAdditions()}catch(e){toast(e.message,'error')}})();
+(async()=>{try{const r=await fetch('players.json?v=4');if(!r.ok)throw Error('Не удалось загрузить карту');const d=await r.json();await fontReady;if(!Array.isArray(d))throw Error('Неверный формат карты');players=d.filter(safeData).map(p=>({...p,scale:1,isLegend:String(p.color).toUpperCase()==='#FF0059'}));baseLoaded=true;render();const nick=new URLSearchParams(location.search).get('nick');if(nick){const p=players.find(p=>p.name.toLowerCase()===nick.toLowerCase());if(p&&visible(p)){search.value=p.name;look(p)}}await loadAdditions()}catch(e){toast(e.message,'error')}})();
 init();

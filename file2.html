@@ -7,7 +7,7 @@
     <style>
         @font-face {
             font-family: 'Minecraftia';
-            src: url('https://cdnfonts.com') format('woff');
+            src: url('assets/Monocraft.ttf') format('truetype');
             font-weight: normal; font-style: normal;
         }
         * { box-sizing: border-box; font-family: 'Minecraftia', sans-serif !important; user-select: none; }
@@ -42,6 +42,21 @@
 
         .btn { background: #000000; color: #ffffff; border: 2px solid #000000; padding: 12px 28px; font-size: 13px; font-weight: bold; cursor: pointer; border-radius: 4px; transition: 0.2s; text-decoration: none; display: inline-block; text-align: center; pointer-events: auto !important; }
         .btn:hover { background: #ffffff; color: #000000; }
+        body,html{background:#121c29;color:#eaf1fa;overflow:auto;min-height:100dvh;height:auto;width:100%;user-select:none}
+        #tetris-stage{width:min(94vw,800px);height:auto;padding:16px;gap:14px;align-items:stretch;border:1px solid #49586a;border-radius:20px;background:#1f2c3b;box-shadow:0 20px 70px #0006}
+        .game-grid-container{width:min(46vw,300px);height:auto;aspect-ratio:1/2;flex:none;border:2px solid #6d8198;background:#111b26;grid-template-columns:repeat(10,minmax(0,1fr));grid-template-rows:repeat(20,minmax(0,1fr));overflow:hidden;border-radius:9px}
+        .tetris-cell{min-width:0;min-height:0;font-size:clamp(5px,1vw,9px);border:1px solid #ffffff0f;color:white;text-shadow:0 1px 2px #0008}
+        .side-panel{padding:10px;gap:10px;border:1px solid #52647a;background:#263648;border-radius:10px;min-width:0}
+        .stat-box{padding:10px;border:1px solid #475b70;background:#172534;color:#fff}
+        .stat-value,.stat-label{color:#eaf1fa;overflow-wrap:anywhere}
+        #next-piece-preview{width:min(22vw,120px);height:auto;aspect-ratio:1;background:#111b26;border:1px solid #536a7e;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(4,minmax(0,1fr))}
+        #control-guide-banner,#gameover-screen{padding:18px;border:0;background:#142332f8;color:#fff;border-radius:18px;overflow:auto}
+        #control-guide-banner h2,#gameover-screen p,#control-guide-banner p{color:#fff!important}
+        .guide-grid{font-size:12px;color:#dfebfa;grid-template-columns:auto 1fr}.guide-key{background:#344a61;color:white;border:0}
+        .btn{border:0;background:#e81961;color:white;padding:10px 14px;border-radius:9px}.btn:hover{background:#ff4e8d;color:white}
+        #touch-controls{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}.control{padding:8px;min-width:0;font-size:16px}
+        @media(max-width:520px){#tetris-stage{padding:8px;gap:8px}.side-panel{padding:6px;gap:5px}.stat-box{padding:6px}.stat-value{font-size:17px}.stat-label{font-size:9px}.guide-grid{gap:7px}.guide-key{font-size:10px}#control-guide-banner h2{font-size:20px}.btn{padding:8px}}
+        @media(prefers-reduced-motion:reduce){#tetris-stage.hyper-mode{animation:none}}
     </style>
 </head>
 <body>
@@ -89,7 +104,7 @@
                 <div id="next-piece-preview"></div>
             </div>
 
-            <div style="display: flex; flex-direction: column; gap: 8px;">
+            <div id="touch-controls"><button class="btn control" data-key="ArrowLeft" aria-label="Влево">←</button><button class="btn control" data-key="ArrowRight" aria-label="Вправо">→</button><button class="btn control" data-key="ArrowUp" aria-label="Поворот">↻</button><button class="btn control" data-key="ArrowDown" aria-label="Падение">↓</button></div><div style="display: flex; flex-direction: column; gap: 8px;">
                 <a class="btn" href="index.html" style="font-size: 11px; padding: 8px 16px; background:#ffffff; color:#000000;">На карту</a>
             </div>
         </div>
@@ -218,7 +233,7 @@
             }
             if (clearedThisTurn > 0) {
                 linesCleared += clearedThisTurn;
-                const pointsMap =;
+                const pointsMap = {1:100, 2:300, 3:500, 4:800};
                 score += (pointsMap[clearedThisTurn] || 800) * level;
                 
                 const nextLevel = Math.floor(linesCleared / 5) + 1;
@@ -251,7 +266,7 @@
         }
         function updateGameSpeed() {
             if (gameInterval) clearInterval(gameInterval);
-            let speed = Math.max(100, baseSpeed - (level - 1) * 120);
+            let speed = Math.max(100, baseSpeed - (level - 1) * 105);
             if (level >= 5) {
                 stage.classList.add("hyper-mode");
             } else {
@@ -330,7 +345,7 @@
                 const shape = nextPiece.shape;
                 const size = shape.length;
                 const offsetR = Math.floor((4 - size) / 2);
-                const offsetC = Math.floor((4 - shape.length) / 2);
+                const offsetC = Math.floor((4 - shape[0].length) / 2);
                 for (let r = 0; r < size; r++) {
                     for (let c = 0; c < shape[r].length; c++) {
                         if (shape[r][c]) {
@@ -347,8 +362,8 @@
         }
 
         function startGame() {
-            guideBanner.style.opacity = "0";
-            setTimeout(() => { guideBanner.style.display = "none"; }, 400);
+            guideBanner.style.display = "none";
+            if (gameInterval) clearInterval(gameInterval);
             gameoverScreen.style.display = "none";
             matrix = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
             score = 0; linesCleared = 0; level = 1; isGameOver = false;
@@ -367,8 +382,9 @@
             gameoverScreen.style.display = "flex";
         }
 
-        window.addEventListener("keydown", e => {
-            if (isGameOver || guideBanner.style.display !== "none") return;
+        function control(e) {
+            if (isGameOver || !currentPiece || guideBanner.style.display !== "none") return;
+            if (["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"," "].includes(e.key)) e.preventDefault();
             
             if (e.key === "a" || e.key === "A" || e.key === "ArrowLeft") {
                 if (!checkCollision(currentPiece, -1, 0)) {
@@ -383,23 +399,17 @@
             } else if (e.key === "w" || e.key === "W" || e.key === "q" || e.key === "Q" || e.key === "e" || e.key === "E" || e.key === "ArrowUp") {
                 rotatePiece();
                 drawGrid();
-            } else if (e.key === "s" || e.key === "S" || e.key === "ArrowDown") {
+            } else if (e.key === "s" || e.key === "S" || e.key === "ArrowDown" || e.key === " ") {
                 dropPiece();
             }
-        });
+        }
+        window.addEventListener("keydown",control);
+        document.querySelectorAll("[data-key]").forEach(b=>b.onclick=()=>control({key:b.dataset.key,preventDefault(){}}));
 
         document.getElementById("start-game-btn").addEventListener("click", startGame);
         document.getElementById("restart-btn").addEventListener("click", startGame);
 
-        SHAPES = [
-            [[1,1,1,1]],
-            [[1,1,1],[0,0,1]],
-            [[1,1,1],[1,0,0]],
-            [[1,1],[1,1]],
-            [[0,1,1],[1,1,0]],
-            [[1,1,1],[0,1,0]],
-            [[1,1,0],[0,1,1]]
-        ];
     </script>
 </body>
 </html>
+

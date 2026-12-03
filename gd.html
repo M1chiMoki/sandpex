@@ -7,7 +7,7 @@
     <style>
         @font-face {
             font-family: 'Minecraftia';
-            src: url('https://cdnfonts.com') format('woff');
+            src: url('assets/Monocraft.ttf') format('truetype');
             font-weight: normal; font-style: normal;
         }
         * { box-sizing: border-box; font-family: 'Minecraftia', sans-serif !important; user-select: none; margin: 0; padding: 0; }
@@ -82,6 +82,7 @@
         .target-toggle-row { display: flex; gap: 6px; margin-top: 10px; }
         .target-btn { flex: 1; padding: 6px; font-size: 11px; border: 2px solid #000000; background: #ffffff; cursor: pointer; border-radius: 4px; text-transform: uppercase; text-align: center; font-weight: bold; }
         .target-btn.active { background: #000000; color: #ffffff; }
+    #gd-game-stage{flex:none;transform-origin:center;touch-action:none}body,html{background:#e8eef5}
     </style>
 </head>
 <body>
@@ -301,8 +302,16 @@
                 let savedProf = localStorage.getItem("gd_player_profile");
                 if (savedProf) profileSettings = JSON.parse(savedProf);
             } catch(e) { console.log(e); }
-            if (localLevels.length === 0) {
-                localLevels = [];
+            if (!Array.isArray(localLevels)) localLevels=[];
+            if (localLevels.length===0) {
+                // Original, short SandPex practice stage. Saved user stages are never overwritten.
+                localLevels=[{id:1,name:"SandPex: первый маршрут",creator:"SandPex",objects:[
+                 {type:13,x:30,y:690},{type:2,x:450,y:690,color:"#ff548e",fillColor:"#162738",scale:1,kill:true},
+                 {type:2,x:690,y:690,color:"#ff548e",fillColor:"#162738",scale:1,kill:true},
+                 {type:1,x:990,y:690,color:"#be2b65",fillColor:"#24374b",scale:1,kill:true},
+                 {type:2,x:1290,y:690,color:"#ff548e",fillColor:"#162738",scale:1,kill:true},
+                 {type:14,x:1690,y:660}
+                ]}];
             }
             document.getElementById("prof-out-color").value = profileSettings.outline;
             document.getElementById("prof-in-color").value = profileSettings.inside;
@@ -341,10 +350,11 @@
             }
             let lvl = localLevels[currentLevelIdx];
             levelCardView.innerHTML = `
-                <h3>${lvl.name}</h3>
-                <p>Создатель: ${lvl.creator}<br>Объектов: ${lvl.objects.length}</p>
+                <h3 id="safe-level-name"></h3>
+                <p>Создатель: <span id="safe-level-creator"></span><br>Объектов: ${lvl.objects.length}</p>
                 <button class="btn" id="start-level-game-btn" style="width:200px;font-size:16px;padding:12px;">СТАРТ</button>
             `;
+            document.getElementById("safe-level-name").textContent=lvl.name;document.getElementById("safe-level-creator").textContent=lvl.creator;
             document.getElementById("start-level-game-btn").addEventListener("click", () => {
                 startActualGame(lvl.objects);
             });
@@ -359,7 +369,7 @@
         document.getElementById("next-lvl-btn").addEventListener("click", () => {
             if (localLevels.length === 0) return;
             if (currentLevelIdx < localLevels.length - 1) { currentLevelIdx++; renderLevelCard(); }
-            else { currentLevelIdx = localLevels.length; levelCardView.innerHTML = `<h3>Скоро...</h3><p style="font-size:14px;margin-top:10px;">Конец списка уровней</p>`; }
+            else { currentLevelIdx = localLevels.length - 1; levelCardView.innerHTML = `<h3>Скоро...</h3><p style="font-size:14px;margin-top:10px;">Конец списка уровней</p>`; }
         });
 
         function resizeEditorCanvas() {
@@ -494,30 +504,23 @@
             }
             ctx.restore();
         }
+        editorCanvas.addEventListener("contextmenu",e=>e.preventDefault());
         editorCanvas.addEventListener("mousedown", e => {
             const rect = editorCanvas.getBoundingClientRect();
-            const mouseX = e.clientX - rect.left - editorScrollX;
-            const mouseY = e.clientY - rect.top - editorScrollY;
+            const mouseX = (e.clientX - rect.left)*editorCanvas.width/rect.width - editorScrollX;
+            const mouseY = (e.clientY - rect.top)*editorCanvas.height/rect.height - editorScrollY;
             
             const cellX = Math.floor(mouseX / BLOCK_SIZE) * BLOCK_SIZE;
             const cellY = Math.floor(mouseY / BLOCK_SIZE) * BLOCK_SIZE;
             
-            dragStartMouseX = e.clientX;
-            dragStartMouseY = e.clientY;
+            dragStartMouseX = (e.clientX-rect.left)*editorCanvas.width/rect.width;
+            dragStartMouseY = (e.clientY-rect.top)*editorCanvas.height/rect.height;
 
+            if(e.button===1||e.button===2){e.preventDefault();isEditorPanning=true;editorPanStartX=(e.clientX-rect.left)*editorCanvas.width/rect.width-editorScrollX;editorPanStartY=(e.clientY-rect.top)*editorCanvas.height/rect.height-editorScrollY;return}
+            if(e.button!==0)return;
             if (activeTab === "build") {
                 if (brushMode === "single") {
-                    let clickedObj = editorObjects.find(o => o.x === cellX && o.y === cellY);
-                    if (!clickedObj) {
-                        isEditorPanning = true;
-                        editorPanStartX = e.clientX - editorScrollX;
-                        editorPanStartY = e.clientY - editorScrollY;
-                    } else {
-                        let existingIndex = editorObjects.indexOf(clickedObj);
-                        editorObjects.splice(existingIndex, 1);
-                        editorObjects.push({ type: selectedBlockType, x: cellX, y: cellY, color: "#ffffff", fillColor: "#000000", scale: 1, opacity: 1, kill: true });
-                        drawEditor();
-                    }
+                    buildAtPosition(cellX,cellY);
                 } else if (brushMode === "more") {
                     isMoreBuilding = true;
                     buildAtPosition(cellX, cellY);
@@ -525,8 +528,8 @@
             } else if (activeTab === "edit") {
                 if (isShiftPressed) {
                     isSelectionBoxActive = true;
-                    selectionStartX = e.clientX - rect.left - editorScrollX;
-                    selectionStartY = e.clientY - rect.top - editorScrollY;
+                    selectionStartX = (e.clientX - rect.left)*editorCanvas.width/rect.width - editorScrollX;
+                    selectionStartY = (e.clientY - rect.top)*editorCanvas.height/rect.height - editorScrollY;
                     selectionCurrentX = selectionStartX;
                     selectionCurrentY = selectionStartY;
                 } else {
@@ -582,23 +585,23 @@
             if (!gameActive && currentScreen === "editor") {
                 const rect = editorCanvas.getBoundingClientRect();
                 if (isEditorPanning) {
-                    editorScrollX = e.clientX - editorPanStartX;
-                    editorScrollY = e.clientY - editorPanStartY;
+                    editorScrollX = (e.clientX-rect.left)*editorCanvas.width/rect.width - editorPanStartX;
+                    editorScrollY = (e.clientY-rect.top)*editorCanvas.height/rect.height - editorPanStartY;
                     drawEditor();
                 } else if (isMoreBuilding) {
-                    const mouseX = e.clientX - rect.left - editorScrollX;
-                    const mouseY = e.clientY - rect.top - editorScrollY;
+                    const mouseX = (e.clientX - rect.left)*editorCanvas.width/rect.width - editorScrollX;
+                    const mouseY = (e.clientY - rect.top)*editorCanvas.height/rect.height - editorScrollY;
                     const cellX = Math.floor(mouseX / BLOCK_SIZE) * BLOCK_SIZE;
                     const cellY = Math.floor(mouseY / BLOCK_SIZE) * BLOCK_SIZE;
                     buildAtPosition(cellX, cellY);
                 } else if (isSelectionBoxActive) {
-                    selectionCurrentX = e.clientX - rect.left - editorScrollX;
-                    selectionCurrentY = e.clientY - rect.top - editorScrollY;
+                    selectionCurrentX = (e.clientX - rect.left)*editorCanvas.width/rect.width - editorScrollX;
+                    selectionCurrentY = (e.clientY - rect.top)*editorCanvas.height/rect.height - editorScrollY;
                     updateSelectionGroup();
                     drawEditor();
                 } else if (isDraggingGroup && selectedObjectsGroup.length > 0) {
-                    let dx = e.clientX - dragStartMouseX;
-                    let dy = e.clientY - dragStartMouseY;
+                    let dx = (e.clientX-rect.left)*editorCanvas.width/rect.width - dragStartMouseX;
+                    let dy = (e.clientY-rect.top)*editorCanvas.height/rect.height - dragStartMouseY;
                     if (!isCtrlPressed) {
                         dx = Math.round(dx / BLOCK_SIZE) * BLOCK_SIZE;
                         dy = Math.round(dy / BLOCK_SIZE) * BLOCK_SIZE;
@@ -730,7 +733,10 @@
         });
         let gameCanvas = null;
         let gameCtx = null;
-        let gameLoopId = null;
+        let gameLoopId = null,simRunning=false,simLast=0,simAccumulator=0;
+        function stopSimulation(){simRunning=false;if(gameLoopId!==null)cancelAnimationFrame(gameLoopId);gameLoopId=null}
+        function startSimulation(){stopSimulation();simRunning=true;simLast=performance.now();simAccumulator=0;const frame=t=>{if(!simRunning||!gameActive)return;simAccumulator+=Math.min(50,t-simLast);simLast=t;for(let i=0;i<12&&simRunning&&simAccumulator>=FRAME_TIME;i++){gameUpdateLoop();simAccumulator-=FRAME_TIME}if(simRunning&&gameActive){renderGameGraphics();gameLoopId=requestAnimationFrame(frame)}};gameLoopId=requestAnimationFrame(frame)}
+
 
         function spawnBurstParticles(x, y, color) {
             for (let i = 0; i < 14; i++) {
@@ -767,8 +773,8 @@
             window.addEventListener("keydown", handleGameControls);
             window.addEventListener("keyup", handleGameControlsUp);
 
-            if (gameLoopId) clearInterval(gameLoopId);
-            gameLoopId = setInterval(gameUpdateLoop, FRAME_TIME);
+            stopSimulation();
+            startSimulation();
         }
 
         function resetPlayerState(startPos) {
@@ -786,7 +792,7 @@
                 player.jumpHold = true;
             }
             if (e.key === "Escape") {
-                clearInterval(gameLoopId);
+                stopSimulation();
                 document.getElementById("game-pause-overlay").style.display = "flex";
             }
         }
@@ -1035,7 +1041,7 @@
                     if (checkAABB(playerSolidBox, { x: obj.x, y: obj.y, w: BLOCK_SIZE * s, h: BLOCK_SIZE * 3 * s })) player.mode = "wave";
                 } else if (obj.type === 14) {
                     if (player.x + player.width > obj.x) {
-                        clearInterval(gameLoopId);
+                        stopSimulation();
                         alert("Уровень пройден успешно!");
                         stopActualGame();
                         return;
@@ -1051,7 +1057,6 @@
                 let p = particles[i]; p.x += p.vx; p.y += p.vy; p.alpha -= p.fade;
                 if (p.alpha <= 0) particles.splice(i, 1);
             }
-            renderGameGraphics();
         }
 
         function checkAABB(a, b) {
@@ -1084,7 +1089,7 @@
                 gameCtx.restore();
             }
 
-            gameObjects.forEach(obj => { 
+            gameObjects.forEach(obj => { if(obj.x<cameraX-200||obj.x>cameraX+gameCanvas.width+200)return;
                 drawObjectOnCanvas(gameCtx, obj, false); 
                 if (showHitboxes) {
                     let s = obj.scale || 1;
@@ -1154,7 +1159,7 @@
 
         function stopActualGame() {
             gameActive = false;
-            if (gameLoopId) clearInterval(gameLoopId);
+            stopSimulation();
             window.removeEventListener("keydown", handleGameControls);
             window.removeEventListener("keyup", handleGameControlsUp);
             if (gameCanvas) gameCanvas.style.display = "none";
@@ -1200,14 +1205,14 @@
         
         document.getElementById("game-resume-btn").addEventListener("click", () => {
             document.getElementById("game-pause-overlay").style.display = "none";
-            gameLoopId = setInterval(gameUpdateLoop, FRAME_TIME);
+            startSimulation();
         });
         document.getElementById("game-restart-btn").addEventListener("click", () => {
             document.getElementById("game-pause-overlay").style.display = "none";
             let startPosObj = gameObjects.find(o => o.type === 13);
             resetPlayerState(startPosObj);
             particles = []; waveTrail = [];
-            gameLoopId = setInterval(gameUpdateLoop, FRAME_TIME);
+            startSimulation();
         });
         document.getElementById("game-exit-btn").addEventListener("click", () => {
             document.getElementById("game-pause-overlay").style.display = "none"; stopActualGame();
@@ -1228,6 +1233,11 @@
 
         initData();
         switchScreen("main-menu");
+    
+        const gdStage=document.getElementById('gd-game-stage');
+        function fitStage(){gdStage.style.transform='scale('+Math.min(1,(innerWidth-16)/1600,(innerHeight-16)/900)+')'}
+        addEventListener('resize',fitStage);fitStage();
     </script>
 </body>
 </html>
+
