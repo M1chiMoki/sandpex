@@ -1,0 +1,41 @@
+/* SandPex Arcade */
+:root{color-scheme:dark;--arcade-bg:#101924;--arcade-card:#223346;--arcade-border:#3b4e63;--arcade-pink:#ed1763}
+html,body{background:radial-gradient(ellipse at 18% 0%,#3b2746 0%,transparent 44%),radial-gradient(ellipse at 85% 85%,#263d55 0%,transparent 55%),#111b27!important}
+.arcade-header{position:fixed;top:14px;left:20px;right:20px;display:flex;align-items:center;justify-content:space-between;gap:12px;color:#eaf1fa;z-index:10001;pointer-events:none}
+.arcade-brand{display:flex;align-items:center;gap:10px;font-size:12px;line-height:1.55}.arcade-brand img{width:36px;height:36px;border-radius:10px}.arcade-brand strong{display:block;color:#ff93b9;font-size:11px;letter-spacing:1px}.arcade-back{pointer-events:auto;color:#fff;text-decoration:none;background:#27384b;border:1px solid #53667c;padding:10px 14px;border-radius:12px;font-size:12px;transition:background .15s}.arcade-back:hover{background:#e81961}
+#game-stage,#gd-game-stage{border:2px solid #72879c;border-radius:22px;box-shadow:0 24px 80px #0007,0 0 0 8px #ffffff08;transform-origin:center}
+#game-stage:not(.boss-mode){background:radial-gradient(circle at center,#fbfdff 0%,#edf3f9 87%);background-size:100% 100%}
+#game-stage:not(.boss-mode)::before{content:"";position:absolute;left:0;right:0;top:50%;border-top:2px dashed #8ca4bf4d;pointer-events:none}
+#scoreboard{opacity:.55;color:#6682a4;font-size:42px}
+#settings-btn{border:1px solid #49617a;background:#24394d;border-radius:11px;width:42px;height:42px;box-shadow:0 6px 12px #20304033}
+.player-paddle,.bot-paddle{border-radius:8px;box-shadow:0 4px 10px #21354929}
+#console-overlay,#screen-overlay{background:#0e1728bd;backdrop-filter:blur(8px);color:#eaf1fa;border:0}
+.console-box{box-sizing:border-box;width:min(440px,calc(100vw - 32px));background:#202f41;color:#eaf1fa;border:1px solid #61768e;padding:22px;border-radius:20px;box-shadow:0 20px 70px #0006}
+.console-box .input-row{width:100%;min-width:0;align-items:center}
+#cheat-input{box-sizing:border-box;min-width:0;width:0;flex:1 1 0;background:#111b26;color:#fff;border:1px solid #677b94;padding:12px 9px;border-radius:10px}
+#submit-arrow-btn{flex:none;width:40px;height:40px;border:0;border-radius:10px;background:#ed1763;color:#fff;padding:0}
+.console-box .btn,#screen-overlay .btn{border:0;border-radius:10px;background:#354b64;color:#fff;padding:10px 15px!important;margin:5px!important}
+.console-box .btn:hover,#screen-overlay .btn:hover{background:#ed1763!important}
+#tetris-stage{margin-top:62px;background:linear-gradient(145deg,#26394f,#172534);box-shadow:0 24px 80px #0007;border-radius:22px;border:1px solid #536477}
+#tetris-stage .stat-box{border-radius:12px;background:#142332;box-shadow:inset 0 1px #ffffff08}
+#tetris-stage .stat-value{color:#f9e6ef}
+#tetris-stage .game-grid-container{box-shadow:inset 0 0 24px #0008}
+#tetris-stage .tetris-cell{border-radius:3px}
+#current-nick,#next-nick{font-size:12px;word-break:break-word;text-align:center;color:#ffd9e8;margin:6px 0}
+#main-menu-screen,#play-screen{background:radial-gradient(ellipse at top right,#633557 0%,transparent 50%),linear-gradient(145deg,#182a3e,#121e2c);color:#eff7ff}
+.menu-title{font-size:56px;color:#fff;text-shadow:0 3px #ad1750,0 8px 24px #0005}
+#main-menu-screen:before{content:"SANDPEX  /  ARCADE";position:absolute;top:100px;font-size:18px;letter-spacing:5px;color:#fa9cc2}
+.main-btn,.nav-arrow,.top-bar-btn,.action-btn,.tab-btn,.palette-item,.target-btn{border-width:2px;border-radius:14px;border-color:#516a84;transition:background .15s,box-shadow .15s}
+#main-menu-screen .main-btn,#play-screen .nav-arrow,#profile-btn-bottom-left{background:#2c4159;color:#eff7ff;border:2px solid #61768c;border-radius:18px;box-shadow:0 8px 20px #0004}
+#play-btn-center{background:linear-gradient(140deg,#f84787,#c20b4d)!important;color:white;border:2px solid #ff88b2!important;border-radius:50%!important;box-shadow:0 18px 50px #e8196155!important}
+#main-menu-screen .main-btn:hover,#play-screen .nav-arrow:hover{background:#e81961;color:white}
+#play-screen .level-card{background:#203448;border:2px solid #61758b;border-radius:24px;color:#eff7ff;box-shadow:0 16px 70px #0005}
+#play-screen .level-card p{color:#b4c6da}
+#play-screen .top-bar-btn,#play-screen .btn{border:0;border-radius:12px;background:#e81961;color:#fff}
+#editor-screen .editor-sidebar{background:#e8eff7;border-color:#6f8198}
+#editor-screen .editor-panel-box{border:1px solid #aeb9c8;border-radius:15px}
+#editor-screen .palette-item,#editor-screen .tab-btn,#editor-screen .action-btn{border-color:#9cacc1;box-shadow:0 2px 6px #19314b10}
+#editor-screen .palette-item.active,#editor-screen .tab-btn.active{background:#e81961;color:#fff;border-color:#c82455}
+#editor-pause-overlay,#game-pause-overlay,#profile-overlay{background:#172a3ce8;color:#fff}
+.pause-box{color:#172a3c;border:1px solid #aabacf;border-radius:20px;background:#f4f8fc}
+@media(max-width:520px){.arcade-header{top:8px;left:8px;right:8px}.arcade-brand{font-size:10px}.arcade-brand img{width:28px;height:28px}.arcade-back{font-size:10px;padding:8px}#tetris-stage{margin-top:44px}}

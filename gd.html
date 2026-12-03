@@ -84,8 +84,10 @@
         .target-btn.active { background: #000000; color: #ffffff; }
     #gd-game-stage{flex:none;transform-origin:center;touch-action:none}body,html{background:#e8eef5}
     </style>
+<link rel="icon" href="assets/icon.svg"><link rel="stylesheet" href="assets/games.css?v=5">
 </head>
 <body>
+<header class="arcade-header"><div class="arcade-brand"><img src="assets/icon.svg" alt=""><div><strong>SANDPEX / ARCADE</strong>Геометрия SandPex</div></div><a class="arcade-back" href="index.html">← На карту</a></header>
 
     <div id="gd-game-stage">
         <button class="main-btn" id="profile-btn-bottom-left" style="position:absolute; bottom:30px; left:30px; width:140px; height:50px; font-size:14px; text-transform:uppercase; z-index:1000;">Профиль</button>
@@ -1235,7 +1237,7 @@
         switchScreen("main-menu");
     
         const gdStage=document.getElementById('gd-game-stage');
-        function fitStage(){gdStage.style.transform='scale('+Math.min(1,(innerWidth-16)/1600,(innerHeight-16)/900)+')'}
+        function fitStage(){gdStage.style.transform='scale('+Math.min(1,(innerWidth-16)/1600,(innerHeight-84)/900)+')'}
         addEventListener('resize',fitStage);fitStage();
     </script>
 </body>

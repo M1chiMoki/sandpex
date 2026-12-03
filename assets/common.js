@@ -1,5 +1,5 @@
 import { CONFIG } from './config.js';
-import { preference,styleText } from './preferences.js?v=4';
+import { preference,styleText } from './preferences.js?v=5';
 
 export const $=(id)=>document.getElementById(id);
 export function el(tag, attrs={}, ...children){
@@ -60,27 +60,31 @@ export async function rpc(name,args={}){
 export async function query(q){
  const {data,error,count}=await q;if(error)throw error;return {data,count}
 }
-let authTask=null,lastToken=null;
+let authTask=null,lastToken=null,authQueued=false,retryTimer=0,retries=0;
+function clearAccount(){Object.assign(state,{user:null,profile:null,admin:false,staff:false,terms:false,confirmed:false,hasPassword:false,stats:null})}
 export async function refreshAuth(force=true){
- if(authTask)return authTask;
+ if(authTask){if(force)authQueued=true;return authTask}
  authTask=(async()=>{
   if(!state.db){state.ready=true;changed();return}
+  let session;
   try{
    const {data,error}=await state.db.auth.getSession();if(error)throw error;
-   const session=data.session,token=session?.access_token||null;
-   if(!force&&state.ready&&token===lastToken)return;
-   if(token!==lastToken){state.stats=null}lastToken=token;state.user=session?.user||null;state.profile=null;state.admin=false;state.staff=false;state.terms=false;state.confirmed=false;state.hasPassword=false;
-   if(state.user){
+   session=data.session;const token=session?.access_token||null;
+   if(!force&&state.ready&&!state.error&&token===lastToken)return;
+   if(!session){clearAccount();lastToken=null;state.error=null}
+   else{
+    if(state.user?.id!==session.user.id){clearAccount();state.user=session.user}
     const {data:b,error:e}=await state.db.rpc('account_bootstrap');if(e)throw e;
-    if(!b){state.user=null}else{
-     state.profile=b.profile||null;state.admin=b.admin===true;state.staff=b.staff===true;state.terms=b.terms===true;state.confirmed=b.confirmed===true;state.hasPassword=b.has_password===true;
-     if(!state.terms&&state.confirmed&&state.user.user_metadata?.saddit_signup_consent==='2026-12-03-v3'){const {error}=await state.db.rpc('accept_terms');if(!error)state.terms=true}
-    }
+    if(!b)throw Error('Не удалось проверить сессию');
+    state.user=session.user;state.profile=b.profile||null;state.admin=b.admin===true;state.staff=b.staff===true;state.terms=b.terms===true;state.confirmed=b.confirmed===true;state.hasPassword=b.has_password===true;
+    if(!state.terms&&state.confirmed&&state.user.user_metadata?.saddit_signup_consent==='2026-12-03-v3'){const {error}=await state.db.rpc('accept_terms');if(!error)state.terms=true}
+    if(!state.profile&&state.confirmed&&state.terms&&state.user.user_metadata?.saddit_signup_consent==='2026-12-03-v3'&&state.user.user_metadata?.nickname){const {data:p,error}=await state.db.rpc('ensure_profile',{p_nickname:state.user.user_metadata.nickname});if(!error)state.profile=p||null}
+    if(token!==lastToken)state.stats=null;lastToken=token;state.error=null;
    }
-   state.error=null;
-  }catch(e){state.error=safeError(e);state.user=null;state.profile=null;state.admin=false;state.staff=false;state.terms=false}
+   clearTimeout(retryTimer);retries=0;
+  }catch(e){state.error=safeError(e);if(session?.user&&!state.user)state.user=session.user;clearTimeout(retryTimer);retryTimer=setTimeout(()=>refreshAuth(true),Math.min(30000,1500*2**Math.min(retries++,4)))}
   state.ready=true;changed();
- })();try{return await authTask}finally{authTask=null}
+ })();try{return await authTask}finally{authTask=null;if(authQueued){authQueued=false;setTimeout(()=>refreshAuth(true),0)}}
 }
 export async function init(){
  if(initialization)return initialization;
@@ -88,9 +92,16 @@ export async function init(){
   if(!configured()){state.ready=true;changed();return state}
   try{
    const {createClient}=await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm');
+   const url=new URL(location.href),hash=new URLSearchParams(url.hash.slice(1)),tokenHash=url.searchParams.get('token_hash'),emailConfirmation=url.searchParams.has('confirmed')||hash.get('type')==='signup';
+   if(tokenHash){url.searchParams.delete('token_hash');url.searchParams.delete('type');history.replaceState(null,'',url.href)}
    state.db=createClient(CONFIG.supabaseUrl,CONFIG.supabasePublicKey,{auth:{flowType:'pkce',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+   let confirmationError=null,verifiedNow=false;
+   if(tokenHash){const {error}=await state.db.auth.verifyOtp({token_hash:tokenHash,type:'email'});confirmationError=error;verifiedNow=!error}
+   else if(emailConfirmation){const {data,error}=await state.db.auth.getSession();verifiedNow=!!data?.session&&!error&&!hash.has('error')&&!url.searchParams.has('error');}
    state.db.auth.onAuthStateChange((event)=>setTimeout(()=>{if(event==='PASSWORD_RECOVERY')resetPasswordDialog();else refreshAuth(false)},0));
    await refreshAuth(false);
+   if(emailConfirmation||tokenHash){const u=new URL(location.href);u.searchParams.delete('confirmed');u.searchParams.delete('token_hash');u.searchParams.delete('type');history.replaceState(null,'',u.href);if(verifiedNow&&state.confirmed){toast('Gmail успешно подтверждён! Ты уже вошёл в SandPex.');const {body,close}=dialog('Gmail подтверждён');body.append(notice('Готово! Ты успешно подтвердил почту и вошёл в аккаунт.'),btn('Продолжить',()=>{close();if(!state.profile)openAccount()},'primary'));}else if(confirmationError||!verifiedNow)toast('Не удалось подтвердить Gmail. Открой свежее письмо или запроси его повторно.','error')}
+   addEventListener('online',()=>refreshAuth(true));document.addEventListener('visibilitychange',()=>{if(!document.hidden&&state.error)refreshAuth(true)});
    if(state.user&&!state.profile&&state.confirmed&&!document.querySelector('dialog[open]'))openAccount();
   }catch(e){state.error=safeError(e);state.ready=true;changed()}
   return state
@@ -122,7 +133,7 @@ export async function googleLogin(){
 }
 function resetPasswordDialog(){
  const {body,close}=dialog('Новый пароль');
- const p=field('Новый пароль (от 10 символов)','input',{type:'password',minlength:10,autocomplete:'new-password',required:true});
+ const p=field('Новый пароль (от 6 символов)','input',{type:'password',minlength:6,autocomplete:'new-password',required:true});
  const form=el('form',{class:'form-grid'},p.row,el('button',{class:'btn primary',type:'submit'},'Сменить пароль'));
  form.addEventListener('submit',e=>{e.preventDefault();working(form.querySelector('button'),async()=>{const {error}=await state.db.auth.updateUser({password:p.input.value});if(error)throw error;close();toast('Пароль изменён');await refreshAuth()})});body.append(form)
 }
@@ -151,9 +162,10 @@ async function openMfa(){
 }
 export function openAccount(){
  if(!requireDB())return;
+ if(state.error&&!state.profile){const {body,close}=dialog('Проверка сессии');body.append(notice('Не удалось загрузить профиль. Попробуем ещё раз.','error'),btn('Повторить',async()=>{await refreshAuth(true);close();openAccount()},'primary'));return}
  const {body,close}=dialog(state.user&&!state.terms?'Правила SandPex':state.user?'Ваш профиль':'Вход в SandPex');
  if(state.user){
-  if(!state.confirmed){body.append(notice('Подтвердите Gmail по ссылке из письма.','error'));const b=btn('Отправить письмо повторно',()=>working(b,async()=>{const {error}=await state.db.auth.resend({type:'signup',email:state.user.email,options:{emailRedirectTo:new URL('index.html',location.href).href}});if(error)throw error;toast('Письмо отправлено')}),'primary');body.append(b);return}
+  if(!state.confirmed){body.append(notice('Подтвердите Gmail по ссылке из письма.','error'));const b=btn('Отправить письмо повторно',()=>working(b,async()=>{const {error}=await state.db.auth.resend({type:'signup',email:state.user.email,options:{emailRedirectTo:new URL('index.html?confirmed=1',location.href).href}});if(error)throw error;toast('Письмо отправлено')}),'primary');body.append(b);return}
   if(!state.terms){body.append(termsForm(async()=>{close();await refreshAuth();openAccount()}));return}
   if(!state.profile){
    const nick=field('Ваш игровой ник','input',{value:state.user.user_metadata?.nickname||'',maxlength:32,required:true,autocomplete:'nickname'});
@@ -178,7 +190,7 @@ export function openAccount(){
   body.replaceChildren();
   const tabs=el('div',{class:'row'},btn('Вход',()=>{signup=false;render()},signup?'secondary':'primary'),btn('Регистрация',()=>{signup=true;render()},signup?'primary':'secondary'));
   const email=field('Gmail','input',{type:'email',required:true,autocomplete:'email',placeholder:'name@gmail.com'});
-  const pw=field('Пароль','input',{type:'password',required:true,minlength:signup?10:1,autocomplete:signup?'new-password':'current-password'});
+  const pw=field('Пароль','input',{type:'password',required:true,minlength:signup?6:1,autocomplete:signup?'new-password':'current-password'});
   const nick=field('Игровой ник','input',{maxlength:32,required:true,autocomplete:'nickname',placeholder:'Ваш ник на SandPex'});
   const submit=el('button',{class:'btn primary',type:'submit'},signup?'Зарегистрироваться':'Войти');
   let accepted=false;
@@ -189,10 +201,10 @@ export function openAccount(){
   f.addEventListener('submit',e=>{e.preventDefault();working(submit,async()=>{
    if(signup&&!accepted){acceptRules.click();return}const address=email.input.value.trim().toLowerCase();
    if(!/@(gmail|googlemail)\.com$/.test(address))throw Error('Введите действующий адрес Gmail');
-   const result=signup?await state.db.auth.signUp({email:address,password:pw.input.value,options:{data:{nickname:nick.input.value.trim(),saddit_signup_consent:'2026-12-03-v3'},emailRedirectTo:new URL('index.html',location.href).href}}):await state.db.auth.signInWithPassword({email:address,password:pw.input.value});
+   const result=signup?await state.db.auth.signUp({email:address,password:pw.input.value,options:{data:{nickname:nick.input.value.trim(),saddit_signup_consent:'2026-12-03-v3'},emailRedirectTo:new URL('index.html?confirmed=1',location.href).href}}):await state.db.auth.signInWithPassword({email:address,password:pw.input.value});
    if(result.error)throw result.error;
    close();
-   if(signup&&!result.data.session){toast('Письмо отправлено. Подтвердите Gmail, затем войдите.');return}
+   if(signup&&!result.data.session){toast('Письмо отправлено. Открой ссылку: вход произойдёт автоматически.');return}
    await refreshAuth();
    if(state.user&&(!state.profile||!state.terms))openAccount();else toast('Вы вошли');
   })});
@@ -230,7 +242,7 @@ export async function openMyRequests(){
 export async function loadNews(target){
  if(!target)return;
  try{
-  const response=await fetch('news.json?v=4');if(!response.ok)throw Error();
+  const response=await fetch('news.json?v=5');if(!response.ok)throw Error();
   const data=await response.json();if(!Array.isArray(data))throw Error();
   target.replaceChildren();
   if(!data.length)target.append(el('p',{class:'muted smalltext'},'Пока нет обновлений'));
@@ -297,7 +309,7 @@ export async function openModeration(){
       if(viewType==='nick'){args.p_x=x.input.value===''?null:Number(x.input.value);args.p_y=y.input.value===''?null:Number(y.input.value)}
       await rpc({nick:'review_nick',post:'review_post',verification:'review_verification'}[viewType],args);toast(yes?'Запрос принят':'Запрос отклонён');window.dispatchEvent(new CustomEvent('sandpex:moderated'));await render()
     });
-    const accept=btn('Принять',()=>act(true,accept),'primary',true),reject=btn('Отказать',()=>act(false,reject),'danger',true);
+    const accept=btn(viewType==='verification'?'Выдать галочку':'Принять',()=>act(true,accept),'primary',true),reject=btn('Отказать',()=>act(false,reject),'danger',true);
     const ticket=tickets.find(t=>t.reference===r.id);card.append(reason.row,el('div',{class:'row'},accept,reject,ticket?el('a',{class:'btn secondary small',href:'messages.html?tab=support&scope=all&ticket='+ticket.id},'Обращение #'+ticket.id):null));if(requestVersion!==renderVersion)return;content.append(card)
    }
   }catch(e){content.replaceChildren(notice(safeError(e),'error'))}
@@ -321,13 +333,13 @@ export async function openNotifications(){if(!state.profile){openAccount();retur
 export function installHeader(){
  const account=$('account'),requests=$('requests'),nav=document.querySelector('.nav'),spacer=nav?.querySelector('.navspacer');
  if(account){account.disabled=true;account.textContent='...';account.onclick=()=>{if(state.user&&state.profile&&state.terms)location.href='saddit.html?me=1';else openAccount()}}
- if(requests)requests.onclick=()=>location.href='messages.html?tab=support&scope=all';
+ if(requests)requests.onclick=()=>openModeration();
  const make=(id,title,icon,href,action)=>{let b=$(id);if(!b){b=href?el('a',{id,class:'btn ghost nav-icon',href,title,'aria-label':title},icon):el('button',{id,class:'btn ghost nav-icon',type:'button',title,'aria-label':title},icon);nav.insertBefore(b,account||null)}else{b.textContent=icon;b.title=title;b.setAttribute('aria-label',title);b.classList.add('nav-icon')}if(action)b.onclick=action;return b};
  const chats=make('chat','Сообщения','▱','messages.html',()=>location.href='messages.html');
  make('notifications','Уведомления','♧',null,openNotifications);
  const settings=make('settings','Настройки','⚙','settings.html',null);settings.classList.add('floating-settings');document.body.append(settings);$('support-link')?.remove();
  const update=()=>{
- if(account){account.disabled=!state.ready;if(state.ready){account.replaceChildren(el('span',{class:'account-icon','aria-hidden':'true'}),el('span',{class:'account-name'},state.profile?.nickname||(state.user?'Профиль':'Войти')));account.title=state.user?'Мой профиль':'Войти'}else account.textContent='...'}
+ if(account){account.disabled=!state.ready;if(state.ready){account.replaceChildren((state.profile?.avatar_path?avatar(state.profile):el('span',{class:'account-icon','aria-hidden':'true'})),el('span',{class:'account-name'},state.profile?.nickname||(state.error?'Повторить':state.user?'Профиль':'Войти')));account.title=state.user?'Мой профиль':'Войти'}else account.textContent='...'}
  if(requests)requests.hidden=!state.staff;
  if(state.user){refreshBadges();if(state.profile&&state.terms)rpc('pulse').catch(()=>{})}else{if($('notifications'))infoBadge($('notifications'),0);if(requests)infoBadge(requests,0)}
  };

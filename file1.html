@@ -115,8 +115,10 @@
         .spiral-block { position: absolute; width: 5vw; height: 5vh; background: #000000; transform: scale(0); z-index: 9999999; pointer-events: none; }
     #game-stage{flex:none;transform-origin:center;touch-action:none}.paddle{overflow:hidden;text-overflow:ellipsis}body,html{background:#e8eef5!important}
     </style>
+<link rel="icon" href="assets/icon.svg"><link rel="stylesheet" href="assets/games.css?v=5">
 </head>
 <body>
+<header class="arcade-header"><div class="arcade-brand"><img src="assets/icon.svg" alt=""><div><strong>SANDPEX / ARCADE</strong>Пинг-понг легенд</div></div><a class="arcade-back" href="index.html">← На карту</a></header>
 
     <div id="game-stage">
         <button id="settings-btn">⏸</button>
@@ -200,7 +202,7 @@
         
         let ballX = 440, ballY = 290, ballSpeedX = 4, ballSpeedY = 3;
         let currentBallSpeedX = 0, currentBallSpeedY = 0;
-        let startLerpFactor = 0.03;
+        let startLerpFactor = 0.12;
         
         let playerX = 380, botX = 380;
         const paddleHeight = 35;
@@ -284,7 +286,7 @@
         consoleCloseBtn.addEventListener("click", () => { consoleOverlay.style.display = "none"; cheatInput.value = ""; inPause = false; });
         async function initGame() {
             try {
-                const r = await fetch("players.json?v=4");
+                const r = await fetch("players.json?v=5");
                 if (r.ok) {
                     const all = await r.json();
                     legends = all.filter(p => p.layer === 2 || p.description === "Легенда");
@@ -506,14 +508,14 @@
 
         function resetPositions() {
             ballX = 440; ballY = 290;
-            ballSpeedX = (Math.random() > 0.5 ? 3.5 : -3.5);
-            ballSpeedY = (Math.random() > 0.5 ? 2.6 : -2.6);
+            ballSpeedX = (Math.random() > 0.5 ? 6.1 : -6.1);
+            ballSpeedY = (Math.random() > 0.5 ? 4.8 : -4.8);
             if (playerScore >= 250) {
                 ballSpeedX *= 1.15;
                 ballSpeedY *= 1.15;
             }
-            currentBallSpeedX = ballSpeedX * 0.1;
-            currentBallSpeedY = ballSpeedY * 0.1;
+            currentBallSpeedX = ballSpeedX * 0.55;
+            currentBallSpeedY = ballSpeedY * 0.55;
             
             playerX = 450 - (playerWidth / 2);
             botX = 450 - (botWidth / 2);
@@ -748,15 +750,15 @@
 
         let lastGameTick=0;
         function gameLoop(ts=performance.now()) {
-            if(lastGameTick && ts-lastGameTick<15){animationFrameId=requestAnimationFrame(gameLoop);return}lastGameTick=ts;
+            if(lastGameTick && ts-lastGameTick<12){animationFrameId=requestAnimationFrame(gameLoop);return}const dt=lastGameTick?Math.min(2,Math.max(.5,(ts-lastGameTick)/16.667)):1;lastGameTick=ts;
             if (!gameActive) return;
 
             if (!inPause && !isFinalSequence) {
                 currentBallSpeedX += (ballSpeedX - currentBallSpeedX) * startLerpFactor;
                 currentBallSpeedY += (ballSpeedY - currentBallSpeedY) * startLerpFactor;
 
-                ballX += currentBallSpeedX;
-                ballY += currentBallSpeedY;
+                ballX += currentBallSpeedX*dt;
+                ballY += currentBallSpeedY*dt;
 
                 if (ballX <= 0 || ballX >= 880) {
                     ballSpeedX = -ballSpeedX;
@@ -895,7 +897,7 @@
                 });
 
                 for (let i = redOrbs.length - 1; i >= 0; i--) {
-                    let orb = redOrbs[i]; orb.y += orb.speedY;
+                    let orb = redOrbs[i]; orb.y += orb.speedY*dt;
                     orb.el.style.left = orb.x + "px"; orb.el.style.top = orb.y + "px";
                     if (orb.y + 18 >= 535 && orb.y <= 570 && orb.x + 18 >= playerX && orb.x <= playerX + playerWidth) {
                         if (!godModeActive) {
@@ -913,7 +915,7 @@
                 if (!isBotFrozen) {
                     let botCenter = botX + (botWidth / 2);
                     let ballCenter = ballX + 10;
-                    let botSpeed = getBotSpeed();
+                    let botSpeed = getBotSpeed()*dt;
                     if (ballSpeedY < 0) {
                         if (botCenter < ballCenter - 8) botX += botSpeed;
                         else if (botCenter > ballCenter + 8) botX -= botSpeed;
@@ -1062,7 +1064,7 @@
 
         initGame();
     
-        function fitStage(){stage.style.transform='scale('+Math.min(1,(innerWidth-16)/900,(innerHeight-16)/600)+')'}
+        function fitStage(){stage.style.transform='scale('+Math.min(1,(innerWidth-16)/900,(innerHeight-84)/600)+')'}
         addEventListener('resize',fitStage);fitStage();
     </script>
 </body>

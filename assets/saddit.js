@@ -1,8 +1,8 @@
-import {renderProfile,topUsers,suggested} from './social.js?v=4';
-import {richEditor,formattedPost} from './rich-editor.js?v=4';
-import {styleText} from './preferences.js?v=4';
-import {albumEditor} from './media-editor.js?v=4';
-import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openAccount,requireProfile,requireDB,rpc,query,dateText,statusBadge,profileLabel,avatar,getProfiles,mediaGrid,loadNews,safeError,copyLink,openReport,getStats} from './common.js?v=4';
+import {renderProfile,topUsers,suggested} from './social.js?v=5';
+import {richEditor,formattedPost} from './rich-editor.js?v=5';
+import {styleText} from './preferences.js?v=5';
+import {albumEditor} from './media-editor.js?v=5';
+import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openAccount,requireProfile,requireDB,rpc,query,dateText,statusBadge,profileLabel,avatar,getProfiles,mediaGrid,loadNews,safeError,copyLink,openReport,getStats} from './common.js?v=5';
 const feed=$('feed'),more=$('more'),sort=$('sort'),search=$('feed-search'),info=$('filter-info');
 const params=new URLSearchParams(location.search);
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -114,7 +114,7 @@ async function loadFeed(reset=false){
   info.replaceChildren();
   if(ownMode){
    onlyProfile=null;
-   if(!state.user||!state.profile){info.append(el('section',{class:'panel profile-panel'},el('h2',{},'Мой профиль'),btn(state.user?'Создать профиль':'Войти',openAccount,'primary'),btn('Все посты',()=>filterBy(''),'ghost')));feed.replaceChildren();return}
+   if(state.error&&!state.profile){info.append(notice('Не удалось загрузить профиль. Повторяем подключение.'),btn('Повторить',()=>location.reload()));feed.replaceChildren();return}if(!state.user||!state.profile){info.append(el('section',{class:'panel profile-panel'},el('h2',{},'Мой профиль'),btn(state.user?'Создать профиль':'Войти',openAccount,'primary'),btn('Все посты',()=>filterBy(''),'ghost')));feed.replaceChildren();return}
    onlyProfile=state.profile.id;
    const panel=await renderProfile(state.profile,true,()=>loadFeed(true));if(m!==generation)return;info.append(panel,btn('Все посты',()=>filterBy(''),'ghost',true));
   }else if(onlyProfile){
@@ -123,7 +123,7 @@ async function loadFeed(reset=false){
    if(!p||(!state.user&&!p.verified)){feed.replaceChildren(empty('Профиль не найден.'));return}
    const panel=await renderProfile(p,p.id===state.profile?.id,()=>loadFeed(true));if(m!==generation)return;info.append(panel,btn('Все посты',()=>filterBy(''),'ghost',true));
   }
-  if(onlyPost)info.append(el('div',{class:'row'},btn('← Все истории',()=>filterBy(''),'ghost'),el('span',{class:'tag rose'},'Прямая ссылка на пост')));
+  if(onlyPost)info.append(el('div',{class:'row'},btn('← Все посты',()=>filterBy(''),'ghost'),el('span',{class:'tag rose'},'Прямая ссылка на пост')));
   const mine=sort.value==='mine';
   if(mine&&!state.profile){feed.replaceChildren(empty('Войдите, чтобы просмотреть свои заявки.'));loading=false;return}
   const text=search.value.trim();
@@ -165,7 +165,7 @@ function editPost(post){
 }
 function compose(){
  if(!requireProfile())return;
- const {body,dialog:d,close}=dialog('Новая история');
+ const {body,dialog:d,close}=dialog('Новый пост');
  const title=field('Заголовок','input',{required:true,maxlength:160,placeholder:'Что ты помнишь о SandPex?'});
  const text=richEditor();
  const attach=field('Скриншоты / видеоролики (до 4 файлов по 25 МБ)','input',{type:'file',multiple:true,accept:Object.keys(mimeExt).join(',')});

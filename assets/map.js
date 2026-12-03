@@ -1,7 +1,7 @@
-import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openNickRequest,query,rpc,profileLabel,dateText} from './common.js?v=4';
+import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openNickRequest,query,rpc,profileLabel,dateText} from './common.js?v=5';
 const view=$('map-view'),canvas=$('world'),search=$('map-search-input'),matches=$('matches'),selection=$('selection');
 const editor=$('editor'),pointers=new Map(),ctx=canvas.getContext('2d',{alpha:false});
-import {fontOptions,preference} from './preferences.js?v=4';
+import {fontOptions,preference} from './preferences.js?v=5';
 const FONT_SIZE=26, FONT_FAMILY=fontOptions[preference('mapfont')]||fontOptions.minecraft, FONT=FONT_SIZE+'px '+FONT_FAMILY, widths=new Map(),baseWidths=new Map();
 const changedPlayers=new Set();let heartStart=0,heartGesture=null,heartBounds=null,heartTimer=0;
 const legend=p=>p.isLegend||String(p.color).toUpperCase()==='#FF0059';
@@ -11,15 +11,16 @@ const colorOf=p=>/^#[0-9a-f]{3,8}$/i.test(p.color||'')||['red','blue','gray','bl
 const guide=p=>p.name==='SANDPEX'&&p.color==='gray';
 const visible=p=>!guide(p)&&(!p.hidden&&!remoteHidden.has(p.name.toLowerCase())||editing);
 const count=()=>players.filter(p=>!guide(p)&&!p.hidden&&!remoteHidden.has(p.name.toLowerCase())).length;
-function width(p){if(!widths.has(p.name)){meter.font=FONT;const w=meter.measureText(p.name).width;meter.font=FONT_SIZE+'px '+fontOptions.minecraft;const base=meter.measureText(p.name).width;meter.font=FONT;widths.set(p.name,Math.min(w,base)*.88)}return widths.get(p.name)}
-function calcHeart(){const l=players.filter(p=>legend(p)&&!p.hidden&&!remoteHidden.has(p.name.toLowerCase()));if(!l.length)return;const x1=Math.min(...l.map(p=>p.x)),x2=Math.max(...l.map(p=>p.x+width(p))),y1=Math.min(...l.map(p=>p.y)),y2=Math.max(...l.map(p=>p.y+FONT_SIZE));heartBounds={cx:(x1+x2)/2,cy:(y1+y2)/2,rx:(x2-x1)/2,ry:(y2-y1)/2}}
-function heartPoint(q){const a=local(q),h=heartBounds;if(!h)return null;const x=(a.x-h.cx)/h.rx,y=(a.y-h.cy)/h.ry;return {angle:Math.atan2(y,x),r:Math.hypot(x,y)}}
-view.addEventListener('pointerdown',e=>{if(e.button!==1||!heartBounds)return;e.preventDefault();const p=heartPoint(point(e));if(p&&p.r>=.55&&p.r<=2.4){view.setPointerCapture(e.pointerId);heartGesture={id:e.pointerId,start:p.angle,last:p.angle,turn:0,travel:0,n:0,invalid:0}}});
-view.addEventListener('pointermove',e=>{const g=heartGesture;if(!g||e.pointerId!==g.id)return;const p=heartPoint(point(e));if(!p)return;g.n++;if(p.r<.5||p.r>2.6){g.invalid++;return}let d=p.angle-g.last;if(d>Math.PI)d-=2*Math.PI;if(d< -Math.PI)d+=2*Math.PI;if(Math.abs(d)<1.2){g.turn+=d;g.travel+=Math.abs(d)}g.last=p.angle});
-view.addEventListener('pointerup',e=>{const g=heartGesture;if(!g||e.pointerId!==g.id)return;heartGesture=null;if(g.n>=12&&g.invalid<g.n*.35&&Math.abs(g.turn)>5&&Math.abs(g.turn)/Math.max(g.travel,.1)>.72){heartStart=performance.now();schedule()}});
-view.addEventListener('pointercancel',()=>heartGesture=null);view.addEventListener('auxclick',e=>{if(e.button===1)e.preventDefault()});
-function heartPhase(){if(!heartStart)return {scale:1,t:0};const t=(performance.now()-heartStart)/1000;return {scale:t<4.2?1+.045*Math.pow(Math.sin(Math.PI*t/1.4),2):1,t}}
-function heartColor(p,t){const hue=345+13*Math.sin(t*.36+p.x*.0012+p.y*.001);return 'hsl('+hue+' 92% '+(52+6*Math.sin(t*.3+p.y*.002))+'%)'}
+function width(p){if(!widths.has(p.name)){meter.font=FONT;widths.set(p.name,meter.measureText(p.name).width)}return widths.get(p.name)}
+function calcHeart(){const l=players.filter(p=>legend(p)&&!p.hidden&&!remoteHidden.has(p.name.toLowerCase()));if(!l.length){heartBounds=null;return}const x1=Math.min(...l.map(p=>p.x)),x2=Math.max(...l.map(p=>p.x+width(p))),y1=Math.min(...l.map(p=>p.y)),y2=Math.max(...l.map(p=>p.y+FONT_SIZE));heartBounds={cx:(x1+x2)/2,cy:(y1+y2)/2,rx:(x2-x1)/2,ry:(y2-y1)/2}}
+function heartPoint(q){const a=local(q),h=heartBounds;if(!h)return null;const x=(a.x-h.cx)/h.rx,y=(a.y-h.cy)/h.ry;return {angle:Math.atan2(y,x),r:Math.hypot(x,y),x,y}}
+function triggerHeart(){heartStart=performance.now();schedule()}
+view.addEventListener('mousedown',e=>{if(e.button!==1)return;e.preventDefault();calcHeart();const p=heartPoint(point(e));if(!p||p.r<.15||p.r>3)return;heartGesture={start:p,last:p,turn:0,travel:0,n:0,invalid:0,quadrants:new Set(),triggered:false};view.style.cursor='crosshair'});
+window.addEventListener('mousemove',e=>{const g=heartGesture;if(!g||g.triggered)return;if(!(e.buttons&4)){heartGesture=null;view.style.cursor='';return}const p=heartPoint(point(e));if(!p)return;g.n++;if(p.r<.14||p.r>3.1){g.invalid++;return}let d=p.angle-g.last.angle;while(d>Math.PI)d-=2*Math.PI;while(d< -Math.PI)d+=2*Math.PI;if(Math.abs(d)<2.4){g.turn+=d;g.travel+=Math.abs(d)}g.last=p;g.quadrants.add(Math.floor((p.angle+Math.PI)/(Math.PI/2))%4);const near=Math.hypot(p.x-g.start.x,p.y-g.start.y)<1.15;if(g.n>=5&&g.quadrants.size>=3&&g.invalid<g.n*.55&&Math.abs(g.turn)>=4.75&&g.travel<Math.abs(g.turn)*1.8&&near){g.triggered=true;triggerHeart()}});
+window.addEventListener('mouseup',e=>{if(e.button!==1)return;const g=heartGesture;heartGesture=null;view.style.cursor='';if(g&&!g.triggered&&g.quadrants.size>=3&&Math.abs(g.turn)>=4.2&&g.invalid<g.n*.6&&Math.hypot(g.last.x-g.start.x,g.last.y-g.start.y)<1.5)triggerHeart()});
+window.addEventListener('blur',()=>{heartGesture=null;view.style.cursor=''});view.addEventListener('auxclick',e=>{if(e.button===1)e.preventDefault()});
+function heartPhase(){if(!heartStart)return {scale:1,t:0};const t=(performance.now()-heartStart)/1000;return {scale:t<4.2?1+.085*Math.pow(Math.sin(Math.PI*t/1.4),2):1,t}}
+function heartColor(p,t){const hue=345+21*Math.sin(t*.36+p.x*.0012+p.y*.001);return 'hsl('+hue+' 92% '+(56+12*Math.sin(t*.3+p.y*.002))+'%)'}
 function mapColor(p){if(p.name==='jeb_'&&Date.now()<rainbowUntil)return 'hsl('+Math.floor(Date.now()/16)%360+' 90% 50%)';const c=colorOf(p);return document.documentElement.dataset.theme==='dark'&&['black','#000000','#000'].includes(c.toLowerCase())?'#e4edf9':c}
 const userTag=p=>p.color==='red'||p.color==='blue'||p.color==='#850000';
 const safeData=p=>p&&Number.isFinite(Number(p.id))&&typeof p.name==='string'&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.name.length<=100;
@@ -31,16 +32,16 @@ function draw(){
  ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle=document.documentElement.dataset.theme==='dark'?'#131a24':'#fff';ctx.fillRect(0,0,W,H);
  const z=zoom*dpr, size=FONT_SIZE*z;
  ctx.font=size+'px '+FONT_FAMILY;ctx.textBaseline='top';ctx.textAlign='left';
- const q=search.value.trim().toLowerCase(),phase=heartPhase();
+ const q=search.value.trim().toLowerCase(),phase=heartPhase();let drawnScale=1;
  for(const p of ordered){
   if(!visible(p))continue;
   const active=heartStart&&legend(p)&&heartBounds,k=active?phase.scale:1,px=active?heartBounds.cx+(p.x-heartBounds.cx)*k:p.x,py=active?heartBounds.cy+(p.y-heartBounds.cy)*k:p.y;const x=Math.round((px*zoom+pan.x)*dpr),y=Math.round((py*zoom+pan.y)*dpr),pw=Math.max(1,Math.round(width(p)*z*k));
   if(x+pw<0||x>W||y+size<0||y>H)continue;
   const hit=p.id===focus,sel=selected.has(p.id);
-  ctx.globalAlpha=p.hidden ? .24 : q&&!p.name.toLowerCase().includes(q) ? .14 : 1;
+  ctx.globalAlpha=p.hidden ? .24 : !active&&q&&!p.name.toLowerCase().includes(q) ? .14 : 1;
   if(hit||sel){ctx.globalAlpha=1;ctx.fillStyle=hit?'#ffe5ee':'#e4f2ff';ctx.fillRect(x-3*dpr,y-3*dpr,pw+6*dpr,size+6*dpr);ctx.strokeStyle=hit?'#ff0059':'#2288ee';ctx.lineWidth=Math.max(1,Math.round(dpr));ctx.strokeRect(x-3*dpr+.5,y-3*dpr+.5,pw+6*dpr,size+6*dpr)}
   ctx.fillStyle=active?heartColor(p,phase.t):mapColor(p);
-  ctx.fillText(p.name,x,y,pw);
+  if(k!==drawnScale){ctx.font=(size*k)+'px '+FONT_FAMILY;drawnScale=k}ctx.fillText(p.name,x,y);
  }
  ctx.globalAlpha=1;if(Date.now()<rainbowUntil)schedule();if(heartStart&&!document.hidden&&!heartTimer){heartTimer=setTimeout(()=>{heartTimer=0;schedule()},45)}
 }
@@ -188,15 +189,16 @@ window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.return
 $('export-png').onclick=()=>working($('export-png'),async()=>{
  await fontReady;const list=players.filter(p=>!p.hidden&&!guide(p)&&!remoteHidden.has(p.name.toLowerCase()));if(!list.length)return;
  const l=Math.min(...list.map(p=>p.x))-40,t=Math.min(...list.map(p=>p.y))-40,r=Math.max(...list.map(p=>p.x+width(p)))+40,b=Math.max(...list.map(p=>p.y+FONT_SIZE))+40;
- const scale=Math.min(1,12000/(r-l),12000/(b-t),Math.sqrt(40e6/((r-l)*(b-t))));const out=document.createElement('canvas');out.width=Math.ceil((r-l)*scale);out.height=Math.ceil((b-t)*scale);const c=out.getContext('2d',{alpha:false});c.fillStyle=document.documentElement.dataset.theme==='dark'?'#131a24':'#fff';c.fillRect(0,0,out.width,out.height);c.font=FONT_SIZE*scale+'px '+FONT_FAMILY;c.textBaseline='top';for(const p of list){c.fillStyle=mapColor(p);c.fillText(p.name,(p.x-l)*scale,(p.y-t)*scale,width(p)*scale)}const file=await new Promise(ok=>out.toBlob(ok,'image/png'));if(!file)throw Error('Не удалось создать PNG');const u=URL.createObjectURL(file),a=el('a',{href:u,download:'SandPex-map.png'});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000);toast('Карта сохранена');
+ const scale=Math.min(1,12000/(r-l),12000/(b-t),Math.sqrt(40e6/((r-l)*(b-t))));const out=document.createElement('canvas');out.width=Math.ceil((r-l)*scale);out.height=Math.ceil((b-t)*scale);const c=out.getContext('2d',{alpha:false});c.fillStyle=document.documentElement.dataset.theme==='dark'?'#131a24':'#fff';c.fillRect(0,0,out.width,out.height);c.font=FONT_SIZE*scale+'px '+FONT_FAMILY;c.textBaseline='top';for(const p of list){c.fillStyle=mapColor(p);c.fillText(p.name,(p.x-l)*scale,(p.y-t)*scale)}const file=await new Promise(ok=>out.toBlob(ok,'image/png'));if(!file)throw Error('Не удалось создать PNG');const u=URL.createObjectURL(file),a=el('a',{href:u,download:'SandPex-map.png'});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000);toast('Карта сохранена');
 });
 window.addEventListener('sandpex:theme',schedule);document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedule()});
 installHeader();subscribe(()=>{updateEditor();loadAdditions()});
 const hud=$('hud-content'),hudToggle=$('hud-toggle');
 function setHud(open){hud.hidden=!open;hudToggle.setAttribute('aria-expanded',String(open));hudToggle.textContent=open?'Скрыть панель ▴':'Показать панель ▾';try{localStorage.setItem('sandpex-hud',open?'open':'closed')}catch{}}
 let hudOpen=true;try{hudOpen=localStorage.getItem('sandpex-hud')!=='closed'}catch{}setHud(hudOpen);hudToggle.onclick=()=>setHud(hud.hidden);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedule()});
 const fontReady=document.fonts?Promise.all([document.fonts.load(FONT),document.fonts.load(FONT_SIZE+'px '+fontOptions.minecraft)]).then(()=>{widths.clear();meter.font=FONT}).catch(()=>{}):Promise.resolve();
 adjustShell();new ResizeObserver(adjustShell).observe(document.querySelector('.nav'));centerD();
 window.addEventListener('resize',()=>{adjustShell();schedule()});new ResizeObserver(schedule).observe(view);
-(async()=>{try{const r=await fetch('players.json?v=4');if(!r.ok)throw Error('Не удалось загрузить карту');const d=await r.json();await fontReady;if(!Array.isArray(d))throw Error('Неверный формат карты');players=d.filter(safeData).map(p=>({...p,scale:1,isLegend:String(p.color).toUpperCase()==='#FF0059'}));baseLoaded=true;render();const nick=new URLSearchParams(location.search).get('nick');if(nick){const p=players.find(p=>p.name.toLowerCase()===nick.toLowerCase());if(p&&visible(p)){search.value=p.name;look(p)}}await loadAdditions()}catch(e){toast(e.message,'error')}})();
+(async()=>{try{const r=await fetch('players.json?v=5');if(!r.ok)throw Error('Не удалось загрузить карту');const d=await r.json();await fontReady;if(!Array.isArray(d))throw Error('Неверный формат карты');players=d.filter(safeData).map(p=>({...p,scale:1,isLegend:String(p.color).toUpperCase()==='#FF0059'}));baseLoaded=true;render();const nick=new URLSearchParams(location.search).get('nick');if(nick){const p=players.find(p=>p.name.toLowerCase()===nick.toLowerCase());if(p&&visible(p)){search.value=p.name;look(p)}}await loadAdditions()}catch(e){toast(e.message,'error')}})();
 init();
