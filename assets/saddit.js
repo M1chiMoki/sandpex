@@ -1,8 +1,8 @@
-import {renderProfile,topUsers,suggested,peopleDirectory} from './social.js?v=55';
-import {richEditor,formattedPost} from './rich-editor.js?v=55';
-import {styleText} from './preferences.js?v=55';
-import {albumEditor} from './media-editor.js?v=55';
-import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openAccount,requireProfile,requireDB,rpc,query,dateText,statusBadge,profileLabel,avatar,getProfiles,mediaGrid,loadNews,safeError,copyLink,openReport,getStats,enterToSend,glyph,iconAction,editTextDialog} from './common.js?v=55';
+import {renderProfile,topUsers,suggested,peopleDirectory} from './social.js?v=56';
+import {richEditor,formattedPost} from './rich-editor.js?v=56';
+import {styleText} from './preferences.js?v=56';
+import {albumEditor} from './media-editor.js?v=56';
+import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openAccount,requireProfile,requireDB,rpc,query,dateText,statusBadge,profileLabel,avatar,getProfiles,mediaGrid,loadNews,safeError,copyLink,openReport,getStats,enterToSend,glyph,iconAction,editTextDialog,attachContext,copyText} from './common.js?v=56';
 const feed=$('feed'),more=$('more'),sort=$('sort'),search=$('feed-search'),info=$('filter-info');
 const params=new URLSearchParams(location.search);
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -76,7 +76,7 @@ async function commentsPanel(post,target){
     if(state.profile?.id===c.author_id)actions.append(iconAction('edit','Редактировать комментарий',()=>editTextDialog('Редактировать комментарий',c.body,async text=>{await rpc('edit_comment',{p_id:c.id,p_body:text});await refresh()},{allowEmpty:!!c.media_paths?.length})));
     actions.append(iconAction('link','Ссылка на комментарий',()=>copyLink(urlFor(post.id,c.id))));if(state.profile&&state.profile.id!==c.author_id)actions.append(iconAction('flag','Пожаловаться',()=>openReport('Жалоба на комментарий к '+post.title,c.id)));
     if(state.staff){const remove=iconAction('trash','Удалить ветку',()=>working(remove,async()=>{const reason=prompt('Причина удаления комментария и ответов');if(!reason||reason.trim().length<3)return;await rpc('moderate_comment',{p_id:c.id,p_reason:reason});await refresh()}));remove.classList.add('danger-text');actions.append(remove)}
-    box.append(actions);const replies=children.get(c.id)||[];if(replies.length){const branch=el('div',{class:'comment-branch',hidden:!opened.has(c.id)}),render=()=>{branch.replaceChildren(...replies.map(child=>card(child,next)))},toggle=btn(opened.has(c.id)?'Скрыть ответы':'Показать ответы ('+replies.length+')',()=>{if(branch.hidden){opened.add(c.id);branch.hidden=false;render();toggle.textContent='Скрыть ответы'}else{opened.delete(c.id);branch.hidden=true;branch.replaceChildren();toggle.textContent='Показать ответы ('+replies.length+')'}toggle.setAttribute('aria-expanded',String(!branch.hidden))},'ghost',true);toggle.classList.add('replies-toggle');toggle.setAttribute('aria-expanded',String(!branch.hidden));if(!branch.hidden)render();box.append(toggle,branch)}return box
+    box.append(actions);const replies=children.get(c.id)||[];if(replies.length){const branch=el('div',{class:'comment-branch',hidden:!opened.has(c.id)}),render=()=>{branch.replaceChildren(...replies.map(child=>card(child,next)))},toggle=btn(opened.has(c.id)?'Скрыть ответы':'Показать ответы ('+replies.length+')',()=>{if(branch.hidden){opened.add(c.id);branch.hidden=false;render();toggle.textContent='Скрыть ответы'}else{opened.delete(c.id);branch.hidden=true;branch.replaceChildren();toggle.textContent='Показать ответы ('+replies.length+')'}toggle.setAttribute('aria-expanded',String(!branch.hidden))},'ghost',true);toggle.classList.add('replies-toggle');toggle.setAttribute('aria-expanded',String(!branch.hidden));if(!branch.hidden)render();box.append(toggle,branch)}return attachContext(box,()=>[...(c.body?[['Скопировать текст','copy',()=>copyText(c.body)]]:[]),['Скопировать ссылку','link',()=>copyLink(urlFor(post.id,c.id))]])
    };
    if(!comments.length)commentList.append(empty('Будь первым, кто оставит комментарий'));
    for(const c of children.get(null)||[])commentList.append(card(c));
@@ -88,9 +88,12 @@ async function commentsPanel(post,target){
  if(state.profile)target.append(add);else target.append(btn('Войти, чтобы комментировать',openAccount,'primary'));
  await refresh()
 }
+function postCopyText(post){const body=String(post.body||'').replace(/\[\[photo:(\d+):[^\]]+\]\]/g,'').replace(/\[\[shot:(\d+)\]\]/g,'[Фото $1]').trim();return [post.title,body].filter(Boolean).join('\n\n')}
+function postCopyActions(post){return [['Скопировать текст','copy',()=>copyText(postCopyText(post))],['Скопировать ссылку','link',()=>copyLink(urlFor(post.id))]]}
 function excerpt(body){return String(body||'').replace(/\[\[(?:photo:[^\]]+|shot:\d+)\]\]/g,'').replace(/\s*\n\s*/g,'\n').trim().slice(0,800)}
 function repostButton(post,reposted){const b=iconAction('share','Поделиться или сделать репост',()=>{const {body,close}=dialog('Поделиться постом');body.append(el('strong',{},post.title),btn('Копировать ссылку',()=>copyLink(urlFor(post.id)),'secondary'));if(state.profile){const rep=btn(reposted?'Отменить репост':'Репост в мой профиль',()=>working(rep,async()=>{if(!requireProfile())return;const result=await rpc('toggle_repost',{p_post:post.id});reposted=result.active;b.classList.toggle('active',reposted);b.querySelector('.action-count').textContent=result.count;post.repost_count=result.count;close();toast(reposted?'Репост добавлен в твой профиль':'Репост отменён')}),'primary');body.append(rep)}else body.append(btn('Войти для репоста',openAccount,'primary'))},post.repost_count||0,reposted);return b}
 function postMenu(post){const choices=[];const item=(icon,label,fn,danger=false)=>{const b=el('button',{type:'button',class:'post-menu-item'+(danger?' danger-text':''),onclick:()=>{menu.open=false;working(b,fn)}},glyph(icon),label);choices.push(b)};
+ for(const [label,icon,action] of postCopyActions(post))item(icon,label,action);
  if(post.status==='approved'&&state.staff){item('pin',post.pinned?'Открепить':'Закрепить',async()=>{await rpc('set_post_pin',{p_id:post.id,p_pinned:!post.pinned});await loadFeed(true)});item('trash','Удалить из ленты',async()=>{const reason=prompt('Причина удаления поста из общей ленты');if(reason&&reason.trim().length>=3){await rpc('moderate_post',{p_id:post.id,p_reason:reason});await loadFeed(true)}},true)}
  if(state.profile?.id===post.author_id){item('edit','Редактировать',()=>editPost(post));item('trash','Удалить пост',async()=>{if(confirm('Удалить пост из общей ленты?')){await rpc('delete_own_post',{p_id:post.id});if(onlyPost===post.id){onlyPost=null;history.replaceState(null,'','saddit.html')}await loadFeed(true);toast('Пост удалён')}},true)}else if(state.profile)item('flag','Пожаловаться',()=>openReport('Жалоба на пост: '+post.title,post.id));
  if(!choices.length)return null;const menu=el('details',{class:'post-menu'},el('summary',{class:'action-icon',title:'Действия с постом','aria-label':'Действия с постом'},glyph('dots')),el('div',{class:'post-menu-popover'},choices));return menu
@@ -107,7 +110,7 @@ async function card(post,profiles,liked,reposted){
   n.append(el('div',{class:'post-actions'},likeButton('post',post.id,post.like_count,liked),repostButton(post,reposted),comment),discussion);
   if(full&&location.hash.startsWith('#comment-')){discussion.hidden=false;comment.setAttribute('aria-expanded','true');setTimeout(()=>commentsPanel(post,discussion),0)}
  }else n.append(post.reason?notice('Решение модерации: '+post.reason,'error'):notice('В рассмотрении. Пост виден только автору и модерации.','error'));
- return n
+ return attachContext(n,()=>postCopyActions(post))
 }
 async function updateStats(){if(!state.db)return;try{const stats=await getStats();$('history-count').textContent=stats.posts??0;$('members-count').textContent=stats.profiles??0;const r=$('reputation-count'),f=$('followers-count');if(r)r.textContent=stats.reputation??0;if(f)f.textContent=stats.followers??0}catch{}}
 async function loadFeed(reset=false){

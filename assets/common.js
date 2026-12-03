@@ -1,6 +1,6 @@
-import {initEvents,setEventAdmin,refreshEventNews} from './events.js?v=55';
+import {initEvents,setEventAdmin,refreshEventNews} from './events.js?v=56';
 import { CONFIG } from './config.js';
-import { preference,styleText } from './preferences.js?v=55';
+import { preference,styleText } from './preferences.js?v=56';
 
 export const $=(id)=>document.getElementById(id);
 export function el(tag, attrs={}, ...children){
@@ -21,7 +21,7 @@ export function btn(label,fn,style='secondary',small=false){
 }
 export function glyph(name,cls=''){
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.8');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');svg.setAttribute('aria-hidden','true');svg.setAttribute('class','glyph '+cls);
- const paths={home:['M3 11l9-8 9 8','M5 10v10h5v-6h4v6h5V10'],block:['M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0-18 0','M6 6l12 12'],arrow:['M20 12H4','M11 5l-7 7 7 7'],smile:['M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0-18 0','M8 14.5q4 4 8 0','M9 9h.01M15 9h.01'],check:['M5 12l4 4L19 6'],double:['M2 12l4 4L16 6','M10 15l1 1L21 6'],heart:['M20.8 9.5c0-5-6-6.5-8.8-2.2C9.2 3 3.2 4.5 3.2 9.5c0 3.3 4.3 7 8.8 10.3 4.5-3.3 8.8-7 8.8-10.3Z'],chat:['M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2 1.5-6A7.5 7.5 0 1 1 20 11.5Z'],share:['M17 3l4 4-4 4','M21 7H9a5 5 0 0 0-5 5','M7 21l-4-4 4-4','M3 17h12a5 5 0 0 0 5-5'],dots:['M5 12h.01M12 12h.01M19 12h.01'],pin:['M16 3l5 5-4 1-3 3v4l-2 2-6-6 2-2h4l3-3 1-4','M9 15l-6 6'],edit:['M4 20l5-1 11-11-4-4L5 15l-1 5Z','M14 6l4 4'],trash:['M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5'],flag:['M5 21V4m0 1c5-4 9 4 14 0v10c-5 4-9-4-14 0'],image:['M4 4h16v16H4z','M7 16l4-4 3 3 2-2 4 4','M9 8h.01'],link:['M10 13l4-4M8 16l-2 2a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0M14 8l2-2a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0']};
+ const paths={copy:['M8 8h12v12H8z','M16 8V4H4v12h4'],home:['M3 11l9-8 9 8','M5 10v10h5v-6h4v6h5V10'],block:['M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0-18 0','M6 6l12 12'],arrow:['M20 12H4','M11 5l-7 7 7 7'],smile:['M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0-18 0','M8 14.5q4 4 8 0','M9 9h.01M15 9h.01'],check:['M5 12l4 4L19 6'],double:['M2 12l4 4L16 6','M10 15l1 1L21 6'],heart:['M20.8 9.5c0-5-6-6.5-8.8-2.2C9.2 3 3.2 4.5 3.2 9.5c0 3.3 4.3 7 8.8 10.3 4.5-3.3 8.8-7 8.8-10.3Z'],chat:['M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2 1.5-6A7.5 7.5 0 1 1 20 11.5Z'],share:['M17 3l4 4-4 4','M21 7H9a5 5 0 0 0-5 5','M7 21l-4-4 4-4','M3 17h12a5 5 0 0 0 5-5'],dots:['M5 12h.01M12 12h.01M19 12h.01'],pin:['M16 3l5 5-4 1-3 3v4l-2 2-6-6 2-2h4l3-3 1-4','M9 15l-6 6'],edit:['M4 20l5-1 11-11-4-4L5 15l-1 5Z','M14 6l4 4'],trash:['M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5'],flag:['M5 21V4m0 1c5-4 9 4 14 0v10c-5 4-9-4-14 0'],image:['M4 4h16v16H4z','M7 16l4-4 3 3 2-2 4 4','M9 8h.01'],link:['M10 13l4-4M8 16l-2 2a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0M14 8l2-2a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0']};
  for(const d of paths[name]||[]){const node=document.createElementNS(svg.namespaceURI,'path');node.setAttribute('d',d);if(name==='dots')node.setAttribute('stroke-width','3.3');svg.append(node)}return svg;
 }
 export function iconAction(name,label,fn,count=null,active=false){return el('button',{type:'button',class:'btn ghost action-icon'+(active?' active':''),title:label,'aria-label':label,onclick:fn},glyph(name),count===null?null:el('span',{class:'action-count'},count))}
@@ -273,7 +273,7 @@ export async function openMyRequests(){
 export async function loadNews(target){
  if(!target)return;
  try{
-  const response=await fetch('news.json?v=55');if(!response.ok)throw Error();
+  const response=await fetch('news.json?v=56');if(!response.ok)throw Error();
   const data=await response.json();if(!Array.isArray(data))throw Error();
   target.replaceChildren();
   if(!data.length)target.append(el('p',{class:'muted smalltext'},'Пока нет обновлений'));
@@ -409,4 +409,77 @@ export function installHeader(){
  setInterval(()=>{if(!document.hidden&&state.profile&&realtimeActive)refreshNotifications()},30000);
  setInterval(()=>{if(document.visibilityState==='visible'&&state.user){refreshBadges();if(state.profile&&state.terms)rpc('pulse').catch(()=>{})}},60000);
 }
-export async function copyLink(url){try{await navigator.clipboard.writeText(url);toast('Ссылка скопирована')}catch{const {body}=dialog('Ссылка');body.append(el('input',{class:'search',readonly:true,value:url}))}}
+// Shared context actions: right click, keyboard or a deliberate touch hold.
+let activeContextMenu=null;
+function closeContextMenu(){
+ if(!activeContextMenu)return;
+ try{activeContextMenu.hidePopover()}catch{}
+ activeContextMenu.remove();activeContextMenu=null;
+}
+const isEditable=target=>!!target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"])');
+document.addEventListener('pointerdown',e=>{if(activeContextMenu&&!activeContextMenu.contains(e.target))closeContextMenu()},true);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&activeContextMenu){e.preventDefault();closeContextMenu()}});
+window.addEventListener('resize',closeContextMenu);
+window.addEventListener('pagehide',closeContextMenu);
+document.addEventListener('contextmenu',e=>{
+ if(!isEditable(e.target)&&matchMedia('(pointer: coarse), (hover: none)').matches)e.preventDefault();
+});
+function openContextMenu(x,y,actions,owner){
+ closeContextMenu();
+ if(!actions.length)return false;
+ const selection=window.getSelection?.();
+ if(selection?.anchorNode&&owner.contains(selection.anchorNode)&&!isEditable(selection.anchorNode.parentElement))selection.removeAllRanges();
+ const menu=el('div',{class:'chat-context-menu',role:'menu','aria-label':'Действия',popover:'manual'});
+ for(const [name,icon,action,danger=false] of actions){
+  const b=el('button',{type:'button',role:'menuitem',class:'chat-menu-item'+(danger?' danger-text':''),onclick:()=>{closeContextMenu();working(b,action)}},glyph(icon),name);
+  menu.append(b);
+ }
+ (owner.closest('dialog[open]')||document.body).append(menu);
+ activeContextMenu=menu;
+ try{menu.showPopover()}catch{menu.removeAttribute('popover')}
+ const r=menu.getBoundingClientRect();
+ menu.style.left=Math.max(8,Math.min(x,innerWidth-r.width-8))+'px';
+ menu.style.top=Math.max(8,Math.min(y,innerHeight-r.height-8))+'px';
+ menu.firstElementChild?.focus({preventScroll:true});
+ return true;
+}
+export function attachContext(node,actions){
+ node.dataset.contextTarget='';
+ if(!node.matches('button,a,[tabindex]'))node.tabIndex=0;
+ let timer=0,origin=null,held=false;
+ const stop=()=>{clearTimeout(timer);timer=0;origin=null};
+ const belongs=e=>e.target?.closest?.('[data-context-target]')===node&&!isEditable(e.target);
+ const show=(x,y)=>node.isConnected&&openContextMenu(x,y,actions(),node);
+ node.addEventListener('contextmenu',e=>{
+  if(!belongs(e))return;
+  e.preventDefault();e.stopPropagation();const touchHold=!!origin||e.pointerType==='touch'||e.pointerType==='pen';stop();
+  if(held&&activeContextMenu)return;
+  if(show(e.clientX,e.clientY)&&touchHold)held=true;
+ });
+ node.addEventListener('pointerdown',e=>{
+  if(!belongs(e))return;
+  stop();held=false;
+  if((e.pointerType!=='touch'&&e.pointerType!=='pen')||!e.isPrimary||e.button!==0)return;
+  const control=e.target.closest('button,summary,label');
+  if(control&&control!==node&&!control.matches('.pin-preview,.item-text button'))return;
+  origin={x:e.clientX,y:e.clientY,id:e.pointerId};
+  timer=setTimeout(()=>{if(origin){held=show(origin.x,origin.y)}stop()},500);
+ });
+ node.addEventListener('pointermove',e=>{if(origin&&e.pointerId===origin.id&&Math.hypot(e.clientX-origin.x,e.clientY-origin.y)>12)stop()});
+ for(const type of ['pointerup','pointercancel','pointerleave'])node.addEventListener(type,stop);
+ node.addEventListener('click',e=>{if(belongs(e)&&held){e.preventDefault();e.stopImmediatePropagation();held=false}},true);
+ node.addEventListener('keydown',e=>{if(belongs(e)&&(e.key==='ContextMenu'||e.shiftKey&&e.key==='F10')){e.preventDefault();e.stopPropagation();const r=node.getBoundingClientRect();show(r.left+12,r.top+12)}});
+ return node;
+}
+export async function copyText(value,isLink=false){
+ const text=String(value??'');
+ try{await navigator.clipboard.writeText(text);toast(isLink?'Ссылка скопирована':'Текст скопирован');return}catch{}
+ // The clipboard permission may be denied. Keep a selectable multiline fallback.
+ const {body}=dialog(isLink?'Скопировать ссылку':'Скопировать текст');
+ const input=el(isLink?'input':'textarea',{class:'search copy-fallback',readonly:true,'aria-label':isLink?'Ссылка':'Текст',rows:5});
+ input.value=text;
+ body.append(notice('Выдели текст и выбери «Копировать».', 'info'),input);
+ input.focus();input.select();
+}
+export function copyLink(url){return copyText(url,true)}
+

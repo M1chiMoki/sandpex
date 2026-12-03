@@ -356,3 +356,14 @@ body[data-page=messages] .social-main{max-width:1530px;padding-top:16px;gap:12px
  .audit-policy{padding:9px}
  .audit-footer{padding:9px 11px;font-size:11px}
 }
+
+/* 5.6 — mobile long press is an app action, not browser text selection. */
+@media (pointer:coarse), (hover:none) {
+ html,body,body *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+ input,textarea,[contenteditable]:not([contenteditable="false"]),[contenteditable]:not([contenteditable="false"]) *{
+  -webkit-user-select:text!important;user-select:text!important;-webkit-touch-callout:default
+ }
+ [contenteditable="false"],[contenteditable="false"] *{-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none}
+}
+.chat-context-menu[popover]{margin:0;inset:auto}
+.copy-fallback{width:100%;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:text!important;user-select:text!important}

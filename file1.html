@@ -115,7 +115,7 @@
         .spiral-block { position: absolute; width: 5vw; height: 5vh; background: #000000; transform: scale(0); z-index: 9999999; pointer-events: none; }
     #game-stage{flex:none;transform-origin:center;touch-action:none}.paddle{overflow:hidden;text-overflow:ellipsis}body,html{background:#e8eef5!important}
     </style>
-<link rel="icon" href="assets/icon.svg"><link rel="stylesheet" href="assets/games.css?v=55">
+<link rel="icon" href="assets/icon.svg"><link rel="stylesheet" href="assets/games.css?v=56">
 </head>
 <body data-arcade-event="true">
 <header class="arcade-header"><div class="arcade-brand"><img src="assets/icon.svg" alt=""><div><strong>SANDPEX / ARCADE</strong>Пинг-понг легенд</div></div><a class="arcade-back" href="index.html">← На карту</a></header>
@@ -286,7 +286,7 @@
         consoleCloseBtn.addEventListener("click", () => { consoleOverlay.style.display = "none"; cheatInput.value = ""; inPause = false; });
         async function initGame() {
             try {
-                const r = await fetch("players.json?v=55");
+                const r = await fetch("players.json?v=56");
                 if (r.ok) {
                     const all = await r.json();
                     legends = all.filter(p => p.layer === 2 || p.description === "Легенда");
@@ -1067,7 +1067,7 @@
         function fitStage(){stage.style.transform='scale('+Math.min(1,(innerWidth-16)/900,(innerHeight-84)/600)+')'}
         addEventListener('resize',fitStage);fitStage();
     </script>
-<script type="module" src="assets/events.js?v=55"></script>
+<script type="module" src="assets/events.js?v=56"></script>
 </body>
 </html>
 
