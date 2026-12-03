@@ -1,12 +1,13 @@
-import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openAccount,requireProfile,requireDB,rpc,query,dateText,statusBadge,profileLabel,avatar,getProfiles,mediaGrid,loadNews,safeError,copyLink} from './common.js';
+import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openAccount,requireProfile,requireDB,rpc,query,dateText,statusBadge,profileLabel,avatar,getProfiles,mediaGrid,loadNews,safeError,copyLink} from './common.js?v=2';
 const feed=$('feed'),more=$('more'),sort=$('sort'),search=$('feed-search'),info=$('filter-info');
 const params=new URLSearchParams(location.search);
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 let onlyPost=uuid.test(params.get('post')||'')?params.get('post'):null,onlyProfile=uuid.test(params.get('profile')||'')?params.get('profile'):null;
+let ownMode=params.get('me')==='1';
 let cursor=0,generation=0,searchTimer,loading=false,openedAnchor=false;
 const limit=15;
 const escapeLike=s=>s.replace(/[\\%_]/g,'\\$&');
-function filterBy(tag){onlyPost=null;onlyProfile=null;sort.value='new';search.value=tag;history.replaceState(null,'','history.html');loadFeed(true)}
+function filterBy(tag){ownMode=false;onlyPost=null;onlyProfile=null;sort.value='new';search.value=tag;history.replaceState(null,'','history.html');loadFeed(true)}
 function urlFor(post,comment){const u=new URL('history.html',location.href);u.searchParams.set('post',post);if(comment)u.hash='comment-'+comment;return u.href}
 function richText(text,profiles={}){
  const n=el('span',{class:'item-text'}),re=/(post:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|https?:\/\/[^\s]+|@[\p{L}\p{N}_-]{1,32}|#[\p{L}\p{N}_-]{1,60})/gu;
@@ -66,7 +67,7 @@ async function commentsPanel(post){
     if(seen.has(c.id))return el('div');const next=new Set([...seen,c.id]);
     const p=profiles[c.author_id],box=el('div',{class:'comment',id:'comment-'+c.id},el('div',{class:'comment-meta'},profileLabel(p),el('span',{class:'muted'},dateText(c.created_at))),el('div',{class:'comment-body'},richText(c.body,profiles)));
     const actions=el('div',{class:'comment-actions'},likeButton('comment',c.id,c.like_count,likes.has(c.id)));
-    if(c.depth<8)actions.append(btn('Ответить',()=>{if(!requireProfile())return;box.querySelector(':scope > .replybox')?.remove();const reply=el('div',{class:'replybox'},textComposer({label:'Ответ на комментарий',placeholder:'@ник — упомянуть игрока; #тема — хэштег',onSend:async text=>{await rpc('add_comment',{p_post:post.id,p_parent:c.id,p_body:text});await refresh();await loadFeed(true)}}),btn('Отмена',()=>reply.remove(),'ghost',true));box.insertBefore(reply,actions.nextSibling)},'ghost',true));
+    if(c.depth<8)actions.append(btn('Ответить',()=>{if(!requireProfile())return;box.querySelector(':scope > .replybox')?.remove();const reply=el('div',{class:'replybox'},textComposer({label:'Ответ на комментарий',placeholder:'@ник - упомянуть игрока; #тема - хэштег',onSend:async text=>{await rpc('add_comment',{p_post:post.id,p_parent:c.id,p_body:text});await refresh();await loadFeed(true)}}),btn('Отмена',()=>reply.remove(),'ghost',true));box.insertBefore(reply,actions.nextSibling)},'ghost',true));
     actions.append(btn('Ссылка',()=>copyLink(urlFor(post.id,c.id)),'ghost',true));
     if(state.admin)actions.append(btn('Удалить ветку',async()=>{if(confirm('Удалить комментарий и его ответы?'))await working(actions.lastElementChild,async()=>{await rpc('remove_comment',{p_id:c.id});await refresh();await loadFeed(true)})},'danger',true));
     box.append(actions);for(const child of children.get(c.id)||[])box.append(card(child,next));return box
@@ -105,13 +106,21 @@ async function loadFeed(reset=false){
  if(reset){generation++;cursor=0;loading=false;feed.replaceChildren()}
  if(loading)return;loading=true;const m=generation;
  more.hidden=true;
- if(!state.db){feed.replaceChildren(empty('Пока база воспоминаний не подключена. Карта SandPex уже доступна; публикации, чаты и комментарии заработают после настройки сервиса.'));loading=false;return}
+ if(!state.db){feed.replaceChildren(empty('Не удалось подключиться к Сэддиту.'));loading=false;return}
  try{
   info.replaceChildren();
-  if(onlyProfile){
+  if(ownMode){
+   onlyProfile=null;
+   if(!state.user){info.append(el('section',{class:'panel profile-panel'},el('h2',{},'Мой профиль'),btn('Войти',openAccount,'primary'),btn('Все посты',()=>filterBy(''),'ghost')));feed.replaceChildren();return}
+   if(!state.profile){info.append(el('section',{class:'panel profile-panel'},el('h2',{},'Мой профиль'),el('p',{class:'muted'},'Укажите свой игровой ник.'),el('div',{class:'row'},btn('Создать профиль',openAccount,'primary'),btn('Все посты',()=>filterBy(''),'ghost'))));feed.replaceChildren();return}
+   onlyProfile=state.profile.id;
+   const p=state.profile;
+   info.append(el('section',{class:'panel profile-panel'},el('div',{class:'row'},avatar(p),el('div',{},el('div',{class:'muted smalltext'},'Мой профиль'),el('h2',{},profileLabel(p,{links:false})))),el('div',{class:'row'},btn('Настройки профиля',openAccount,'primary'),btn('Мои заявки',()=>{sort.value='mine';loadFeed(true)}),btn('Все посты',()=>filterBy(''),'ghost'))));
+  }else if(onlyProfile){
    const {data:p}=await query(state.db.from('profiles').select('id,nickname,verified').eq('id',onlyProfile).eq('verified',true).maybeSingle());
-   if(!p){feed.replaceChildren(empty('Подтверждённый профиль не найден.'));loading=false;return}
-   info.append(el('div',{class:'panel row spread'},el('div',{class:'row'},avatar(p),profileLabel(p)),el('div',{class:'row'},btn('Написать',()=>openChats(p)),btn('Все истории',()=>filterBy(''),'ghost'))))
+   if(m!==generation)return;
+   if(!p){feed.replaceChildren(empty('Подтверждённый профиль не найден.'));return}
+   info.append(el('div',{class:'panel row spread profile-panel'},el('div',{class:'row'},avatar(p),profileLabel(p)),el('div',{class:'row'},btn('Написать',()=>openChats(p)),btn('Все посты',()=>filterBy(''),'ghost'))))
   }
   if(onlyPost)info.append(el('div',{class:'row'},btn('← Все истории',()=>filterBy(''),'ghost'),el('span',{class:'tag rose'},'Прямая ссылка на пост')));
   const mine=sort.value==='mine';
@@ -134,7 +143,7 @@ async function loadFeed(reset=false){
   }else rows=(await query(onlyPost?base().limit(1):base().range(cursor,cursor+limit-1))).data;
   if(m!==generation)return;
   if(reset)feed.replaceChildren();
-  if(!rows.length&&cursor===0){feed.append(empty(onlyPost?'Пост не найден или ещё не опубликован.':mine?'У вас пока нет публикаций и заявок.':text?'По запросу ничего не найдено.':'Здесь пока нет одобренных историй. Станьте первым!'));return}
+  if(!rows.length&&cursor===0){feed.append(empty(onlyPost?'Пост не найден или ещё не опубликован.':mine?'У вас пока нет публикаций и заявок.':text?'По запросу ничего не найдено.':'Пока нет опубликованных постов.'));return}
   const profiles=await mentionProfiles(rows.map(p=>p.body),await getProfiles(rows.map(p=>p.author_id)));
   const likes=await likedSet('post_likes','post_id',rows.map(p=>p.id));
   for(const post of rows){const item=await card(post,profiles,likes.has(post.id));if(m!==generation)return;if(!document.getElementById('post-'+post.id))feed.append(item)}
@@ -202,8 +211,8 @@ async function openChats(initial=null){
  if(peer)await selectPeer(peer);else await refresh();
  const timer=setInterval(refresh,6000);d.addEventListener('close',()=>clearInterval(timer),{once:true})
 }
-$('compose').onclick=compose;$('chat').onclick=()=>openChats();sort.onchange=()=>{onlyPost=null;onlyProfile=null;loadFeed(true)};
-search.oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>{onlyPost=null;onlyProfile=null;loadFeed(true)},250)};
+$('compose').onclick=compose;$('chat').onclick=()=>openChats();sort.onchange=()=>{onlyPost=null;if(!ownMode&&sort.value==='mine')onlyProfile=null;loadFeed(true)};
+search.oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>{onlyPost=null;loadFeed(true)},250)};
 more.onclick=()=>loadFeed(false);
 window.addEventListener('sandpex:moderated',()=>{loadFeed(true);updateStats()});
 installHeader();loadNews($('news-sidebar'));subscribe(()=>{loadFeed(true);updateStats()});init();

@@ -151,11 +151,11 @@ export function openAccount(){
  if(state.user){
   if(!state.profile){
    const nick=field('Ваш игровой ник','input',{value:state.user.user_metadata?.nickname||'',maxlength:32,required:true,autocomplete:'nickname'});
-   const f=el('form',{class:'form-grid'},notice('Завершите профиль: укажите игровой ник. Галочка выдаётся только после проверки администрацией.'),nick.row,el('button',{class:'btn primary',type:'submit'},'Создать профиль'));
+   const f=el('form',{class:'form-grid'},notice('Укажите игровой ник.'),nick.row,el('button',{class:'btn primary',type:'submit'},'Создать профиль'));
    f.addEventListener('submit',e=>{e.preventDefault();working(f.querySelector('button'),async()=>{await rpc('ensure_profile',{p_nickname:nick.input.value.trim()});await refreshAuth();close();toast('Профиль создан')})});
    body.append(f);
   }else{
-   body.append(el('div',{class:'row'},avatar(state.profile),profileLabel(state.profile),state.admin?el('span',{class:'tag rose'},'Администратор'):null),el('p',{class:'muted smalltext'},'Ваш Gmail виден только вам. Ник и галочка — публичные. Ник нельзя изменить самостоятельно, чтобы защитить историю профиля.'));
+   body.append(el('div',{class:'row'},avatar(state.profile),profileLabel(state.profile),state.admin?el('span',{class:'tag rose'},'Администратор'):null),el('p',{class:'muted smalltext'},'Gmail скрыт от других пользователей. Ник и галочка видны всем.'));
    if(!state.profile.verified){
     body.append(btn('Запросить галочку',()=>{close();openVerification()},'primary'));
    }
@@ -300,10 +300,10 @@ export async function openModeration(){
 }
 export function installHeader(){
  const account=$('account'),requests=$('requests');
- if(account)account.addEventListener('click',openAccount);
+ if(account)account.addEventListener('click',()=>{if(state.user){if(location.pathname.endsWith('/history.html')&&new URLSearchParams(location.search).get('me')==='1')openAccount();else location.href='history.html?me=1'}else openAccount()});
  if(requests)requests.addEventListener('click',openModeration);
  const update=()=>{
- if(account){account.textContent=state.profile?.nickname|| (state.user?'Завершить профиль':'Войти');account.title=state.admin?'Аккаунт администратора':'Личный профиль'}
+ if(account){account.replaceChildren(el('span',{class:'account-icon','aria-hidden':'true'}),el('span',{class:'account-name'},state.profile?.nickname||(state.user?'Профиль':'Войти')));account.title=state.user?'Мой профиль':'Войти'}
  if(requests)requests.hidden=!state.admin;
  };
  subscribe(update);update();
