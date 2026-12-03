@@ -367,3 +367,25 @@ body[data-page=messages] .social-main{max-width:1530px;padding-top:16px;gap:12px
 }
 .chat-context-menu[popover]{margin:0;inset:auto}
 .copy-fallback{width:100%;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:text!important;user-select:text!important}
+
+/* Compact release preview and the complete changelog. */
+.news-heading-button{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:0 0 3px;border:0;background:transparent;color:var(--ink);font:inherit;text-align:left;letter-spacing:inherit}
+.news-heading-button:disabled{opacity:1;cursor:default}
+.news-heading-button:not(:disabled):hover{color:var(--pink)}
+.news-heading-tail{display:flex;align-items:center;gap:9px;flex-shrink:0}
+.news-version{font-size:11px;font-weight:650;letter-spacing:0;border:1px solid var(--line);border-radius:8px;padding:3px 7px;color:var(--muted);background:var(--surface-soft)}
+.news-version[hidden]{display:none}
+.news-chevron{font-size:23px;line-height:1;color:var(--muted)}
+.news-recent .news-item{display:grid;gap:4px;padding:11px 0}
+.news-recent .news-item:first-child{padding-top:5px}
+.news-all{display:flex;width:100%;justify-content:space-between;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--ink);font-size:12px;font-weight:650;padding:9px 11px;margin-top:8px;text-align:left}
+.news-all:hover{background:var(--surface-soft)}
+.news-all span{font-size:18px;line-height:1;color:var(--muted)}
+.news-archive-dialog{width:min(94vw,680px)}
+.news-archive-intro{display:grid;gap:5px;padding:11px 13px;border:1px solid var(--line);border-radius:12px;background:var(--surface-soft)}
+.news-archive-intro>strong{font-size:18px;color:var(--ink)}
+.news-archive-intro p{margin:0}
+.news-archive-list .news-item{display:grid;gap:5px;padding:14px 0}
+.news-archive-list .news-item:first-child{padding-top:1px}
+.news-archive-list .news-item strong{font-size:15px;line-height:1.45}
+.news-archive-list .news-item .item-text{font-size:14px;color:var(--ink);line-height:1.55}

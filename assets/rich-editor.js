@@ -1,5 +1,5 @@
-import {el,btn,state,emojiPicker,toast} from './common.js?v=56';
-import {fontOptions,fontLabels,styleText} from './preferences.js?v=56';
+import {el,btn,state,emojiPicker,toast} from './common.js?v=57';
+import {fontOptions,fontLabels,styleText} from './preferences.js?v=57';
 const fontKey=value=>{let v=String(value||'').replace(/["']/g,'').split(',')[0].trim().toLowerCase();return Object.keys(fontOptions).find(k=>fontOptions[k].replace(/["']/g,'').split(',')[0].trim().toLowerCase()===v)||'system'};
 const sizes=[12,14,16,18,24,32,36];
 const markerRegex=/\[\[(?:photo:(\d{1,2}):(left|right|center|inline):(\d{2,3})|shot:(\d{1,2}))\]\]/g;

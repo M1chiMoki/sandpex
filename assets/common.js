@@ -1,6 +1,6 @@
-import {initEvents,setEventAdmin,refreshEventNews} from './events.js?v=56';
+import {initEvents,setEventAdmin,refreshEventNews} from './events.js?v=57';
 import { CONFIG } from './config.js';
-import { preference,styleText } from './preferences.js?v=56';
+import { preference,styleText } from './preferences.js?v=57';
 
 export const $=(id)=>document.getElementById(id);
 export function el(tag, attrs={}, ...children){
@@ -270,19 +270,48 @@ export async function openMyRequests(){
  }
  }catch(e){body.replaceChildren(notice(safeError(e),'error'))}
 }
+// Public release versions are independent of asset cache-busting revisions.
+function releaseVersion(value){return /^\d+\.\d+\.\d+$/.test(String(value||''))?String(value):null}
+function sortReleases(data){
+ return [...data].sort((a,b)=>{
+  const av=releaseVersion(a.version),bv=releaseVersion(b.version);
+  if(av&&bv){const aa=av.split('.').map(Number),bb=bv.split('.').map(Number);for(let i=0;i<3;i++){if(aa[i]!==bb[i])return bb[i]-aa[i]}}
+  return String(b.date||'').localeCompare(String(a.date||''))
+ });
+}
+function renderRelease(n){
+ const version=releaseVersion(n.version),title=String(n.title||'Обновление');
+ const block=el('article',{class:'news-item'},el('span',{class:'muted smalltext'},dateText(n.date)),el('strong',{},version?'Версия '+version+': '+title:title),el('div',{class:'item-text smalltext'},String(n.body||'')));
+ if(n.url){try{const u=new URL(n.url,location.href);if(u.protocol==='https:'||u.origin===location.origin)block.append(el('a',{class:'textlink',href:u.href,target:'_blank',rel:'noopener noreferrer'},'Подробнее'))}catch{}}
+ return block
+}
+function openReleaseArchive(rows){
+ const {body,dialog:archive}=dialog('Обновления');
+ archive.classList.add('news-archive-dialog');archive.setAttribute('aria-label','Полный журнал обновлений');
+ const version=releaseVersion(rows[0]?.version);
+ body.append(el('div',{class:'news-archive-intro'},el('div',{class:'eyebrow'},'Журнал версий'),el('strong',{},version?'Текущая версия '+version:'Все обновления'),el('p',{class:'muted smalltext'},'Все изменения SandPex — от новых версий до небольших исправлений.')));
+ body.append(el('div',{class:'news-archive-list'},rows.length?rows.map(renderRelease):empty('Пока нет обновлений')));
+}
 export async function loadNews(target){
  if(!target)return;
+ const heading=$('news-open'),versionBadge=$('news-version');
+ if(heading){heading.disabled=true;heading.onclick=null}
+ if(versionBadge)versionBadge.hidden=true;
  try{
-  const response=await fetch('news.json?v=56');if(!response.ok)throw Error();
+  const response=await fetch('news.json?v=57');if(!response.ok)throw Error();
   const data=await response.json();if(!Array.isArray(data))throw Error();
-  target.replaceChildren();
-  if(!data.length)target.append(el('p',{class:'muted smalltext'},'Пока нет обновлений'));
-  for(const n of [...data].sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,12)){
-   const block=el('div',{class:'news-item'},el('span',{class:'muted smalltext'},dateText(n.date)),el('strong',{},String(n.title||'Обновление')),el('div',{class:'item-text smalltext'},String(n.body||'')));
-   if(n.url){try{const u=new URL(n.url,location.href);if(u.protocol==='https:'||u.origin===location.origin)block.append(el('a',{class:'textlink',href:u.href,target:'_blank',rel:'noopener noreferrer'},'Подробнее'))}catch{}}
-   target.append(block)
-  }refreshEventNews();
- }catch{target.replaceChildren(el('p',{class:'muted smalltext'},'Новости пока недоступны'))}
+  const rows=sortReleases(data.filter(n=>n&&typeof n==='object')),version=releaseVersion(rows[0]?.version);
+  const recent=el('div',{class:'news-recent'},rows.length?rows.slice(0,3).map(renderRelease):el('p',{class:'muted smalltext'},'Пока нет обновлений'));
+  target.replaceChildren(recent);
+  if(heading){heading.disabled=false;heading.onclick=()=>openReleaseArchive(rows)}
+  if(versionBadge&&version){versionBadge.textContent=version;versionBadge.hidden=false}
+  if(rows.length>3){const all=el('button',{class:'news-all',type:'button','aria-haspopup':'dialog',onclick:()=>openReleaseArchive(rows)},'Все обновления · '+rows.length,el('span',{'aria-hidden':'true'},'›'));target.append(all)}
+  refreshEventNews()
+ }catch{
+  target.replaceChildren(el('p',{class:'muted smalltext'},'Новости пока недоступны'),btn('Повторить',()=>loadNews(target),'ghost',true));
+  if(heading){heading.disabled=false;heading.onclick=()=>loadNews(target)}
+  refreshEventNews();
+ }
 }
 export function openNickRequest(getCount){
  const {body,close}=dialog('Добавить ник');
