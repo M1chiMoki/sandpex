@@ -1,6 +1,6 @@
-import {initEvents,setEventAdmin,refreshEventNews} from './events.js?v=52';
+import {initEvents,setEventAdmin,refreshEventNews} from './events.js?v=53';
 import { CONFIG } from './config.js';
-import { preference,styleText } from './preferences.js?v=52';
+import { preference,styleText } from './preferences.js?v=53';
 
 export const $=(id)=>document.getElementById(id);
 export function el(tag, attrs={}, ...children){
@@ -19,8 +19,14 @@ export function el(tag, attrs={}, ...children){
 export function btn(label,fn,style='secondary',small=false){
  return el('button',{type:'button',class:'btn '+style+(small?' small':''),onclick:fn},label);
 }
+export function glyph(name,cls=''){
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.8');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');svg.setAttribute('aria-hidden','true');svg.setAttribute('class','glyph '+cls);
+ const paths={smile:['M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0-18 0','M8 14.5q4 4 8 0','M9 9h.01M15 9h.01'],check:['M5 12l4 4L19 6'],double:['M2 12l4 4L16 6','M10 15l1 1L21 6'],heart:['M20.8 9.5c0-5-6-6.5-8.8-2.2C9.2 3 3.2 4.5 3.2 9.5c0 3.3 4.3 7 8.8 10.3 4.5-3.3 8.8-7 8.8-10.3Z'],chat:['M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2 1.5-6A7.5 7.5 0 1 1 20 11.5Z'],share:['M17 3l4 4-4 4','M21 7H9a5 5 0 0 0-5 5','M7 21l-4-4 4-4','M3 17h12a5 5 0 0 0 5-5'],dots:['M5 12h.01M12 12h.01M19 12h.01'],pin:['M16 3l5 5-4 1-3 3v4l-2 2-6-6 2-2h4l3-3 1-4','M9 15l-6 6'],edit:['M4 20l5-1 11-11-4-4L5 15l-1 5Z','M14 6l4 4'],trash:['M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5'],flag:['M5 21V4m0 1c5-4 9 4 14 0v10c-5 4-9-4-14 0'],image:['M4 4h16v16H4z','M7 16l4-4 3 3 2-2 4 4','M9 8h.01'],link:['M10 13l4-4M8 16l-2 2a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0M14 8l2-2a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0']};
+ for(const d of paths[name]||[]){const node=document.createElementNS(svg.namespaceURI,'path');node.setAttribute('d',d);if(name==='dots')node.setAttribute('stroke-width','3.3');svg.append(node)}return svg;
+}
+export function iconAction(name,label,fn,count=null,active=false){return el('button',{type:'button',class:'btn ghost action-icon'+(active?' active':''),title:label,'aria-label':label,onclick:fn},glyph(name),count===null?null:el('span',{class:'action-count'},count))}
 const emojiGroups=[['Часто используемые','😊 😂 ❤️ 😍 👍 🔥 😎 😭 🥹 🫶 ✨ 💖 🤣 🙏 💕 🎉 💀 🤔 👀 💯'],['Лица','😀 😃 😄 😁 😆 😅 🙂 🙃 😉 😇 🥰 😘 😋 😜 🤪 🤨 😐 😑 😶 🙄 😏 😒 😔 😴 😬 😮 😱 😢 😤 😡 🤯 🥳 🤩 🫡 🤭 🤫 🤗 🤝'],['Жесты и символы','👋 ✌️ 🤞 🤟 🤘 🤙 👌 🤌 👏 🙌 👐 🤲 💪 🫂 👎 🤍 🩷 💜 💙 💚 💛 🧡 🖤 💔 💫 ⭐ 🌟 ⚡ 💥 ✅ ❌ ❗ ❓ 🎈 🎁 🏆'],['Игры и предметы','🎮 🕹️ ⛏️ 🗡️ 🛡️ 🧱 💎 🪓 🏹 🧭 🗺️ 📸 🎵 🎧 🐱 🐶 🐷 🐸 🐔 🌈 ☀️ 🌙 🌸 🍀 ☕ 🍕 🍉']];
-export function emojiPicker(insert){const toggle=el('button',{class:'emoji-toggle',type:'button',title:'Эмодзи','aria-label':'Эмодзи','aria-expanded':'false'},'☺'),panel=el('div',{class:'emoji-panel',hidden:true,role:'group','aria-label':'Выбор эмодзи'});const wrap=el('div',{class:'emoji-picker'},toggle,panel);const show=open=>{panel.hidden=!open;toggle.setAttribute('aria-expanded',String(open))};toggle.addEventListener('pointerdown',e=>e.preventDefault());toggle.onclick=()=>{const open=panel.hidden;document.querySelectorAll('.emoji-panel:not([hidden])').forEach(n=>{if(n!==panel){n.hidden=true;n.previousElementSibling?.setAttribute('aria-expanded','false')}});show(open)};panel.onkeydown=e=>{if(e.key==='Escape'){show(false);toggle.focus()}};for(const [title,values] of emojiGroups){const group=el('div',{class:'emoji-grid'});for(const char of values.split(' ')){const b=el('button',{type:'button',title:char,'aria-label':char},char);b.onpointerdown=e=>e.preventDefault();b.onclick=()=>{insert(char);show(false)};group.append(b)}panel.append(el('small',{},title),group)}wrap.addEventListener('focusout',e=>{if(!wrap.contains(e.relatedTarget))show(false)});return wrap}
+export function emojiPicker(insert){const toggle=el('button',{class:'emoji-toggle',type:'button',title:'Эмодзи','aria-label':'Эмодзи','aria-expanded':'false'},glyph('smile')),panel=el('div',{class:'emoji-panel',hidden:true,role:'group','aria-label':'Выбор эмодзи'});const wrap=el('div',{class:'emoji-picker'},toggle,panel);const show=open=>{panel.hidden=!open;toggle.setAttribute('aria-expanded',String(open))};toggle.addEventListener('pointerdown',e=>e.preventDefault());toggle.onclick=()=>{const open=panel.hidden;document.querySelectorAll('.emoji-panel:not([hidden])').forEach(n=>{if(n!==panel){n.hidden=true;n.previousElementSibling?.setAttribute('aria-expanded','false')}});show(open)};panel.onkeydown=e=>{if(e.key==='Escape'){show(false);toggle.focus()}};for(const [title,values] of emojiGroups){const group=el('div',{class:'emoji-grid'});for(const char of values.split(' ')){const b=el('button',{type:'button',title:char,'aria-label':char},char);b.onpointerdown=e=>e.preventDefault();b.onclick=()=>{insert(char);show(false)};group.append(b)}panel.append(el('small',{},title),group)}wrap.addEventListener('focusout',e=>{if(!wrap.contains(e.relatedTarget))show(false)});return wrap}
 document.addEventListener('pointerdown',e=>{for(const panel of document.querySelectorAll('.emoji-panel:not([hidden])'))if(!panel.parentElement.contains(e.target)){panel.hidden=true;panel.previousElementSibling?.setAttribute('aria-expanded','false')}});
 export function field(label,tag='input',attributes={}){
  const x=el(tag,attributes);if(tag!=='textarea')return {row:el('label',{class:'field'},label,x),input:x};
@@ -35,15 +41,18 @@ export const timeText=iso=>new Date(iso).toLocaleTimeString('ru-RU',{hour:'2-dig
 export function dayGroups(rows,render){let last='';const items=[];for(const [i,row] of rows.entries()){const day=new Date(row.created_at).toDateString();if(day!==last){last=day;const today=new Date(),yesterday=new Date();yesterday.setDate(today.getDate()-1);const text=day===today.toDateString()?'Сегодня':day===yesterday.toDateString()?'Вчера':dateText(row.created_at);items.push(el('div',{class:'chat-date'},el('span',{},text)))}items.push(render(row,i))}return items}
 export function notice(text,kind=''){return el('div',{class:'notice '+kind},text)}
 export function empty(text){return el('div',{class:'empty'},text)}
-let toastTimer;
+let toastTimer,toastNode;
 export function toast(text,kind=''){
- document.querySelector('.toast')?.remove();const n=el('div',{class:'toast '+kind,role:'status'},text);
- document.body.append(n);clearTimeout(toastTimer);toastTimer=setTimeout(()=>n.remove(),4200);
+ if(toastNode){try{toastNode.hidePopover()}catch{}toastNode.remove()}
+ const n=el('div',{class:'toast '+kind,role:kind==='error'?'alert':'status',popover:'manual'},text);
+ const top=[...document.querySelectorAll('dialog[open]')].at(-1);(top||document.body).append(n);toastNode=n;try{n.showPopover()}catch{n.removeAttribute('popover');const top=[...document.querySelectorAll('dialog[open]')].at(-1);if(top)top.append(n)}
+ clearTimeout(toastTimer);toastTimer=setTimeout(()=>{try{n.hidePopover()}catch{}n.remove();if(toastNode===n)toastNode=null},4200);
 }
+let invalidNoticeAt=0;document.addEventListener('invalid',e=>{e.preventDefault();if(Date.now()-invalidNoticeAt<250)return;invalidNoticeAt=Date.now();toast(e.target.validationMessage||'Проверь заполнение поля','error');e.target.focus()},true);
 export function dialog(title){
  const body=el('div',{class:'dialog-body'}),d=el('dialog',{class:'dialog'});
  d.append(el('div',{class:'dialog-head'},el('h2',{},title),btn('✕',()=>d.close(),'ghost',true)),body);
- document.body.append(d);d.showModal();d.addEventListener('close',()=>d.remove(),{once:true});
+ document.body.append(d);d.showModal();if(toastNode?.isConnected){try{toastNode.hidePopover();d.append(toastNode);toastNode.showPopover()}catch{d.append(toastNode)}}d.addEventListener('close',()=>d.remove(),{once:true});
  return {body,dialog:d,close:()=>d.close()};
 }
 export function safeError(e){return String(e?.message||e||'Не удалось выполнить действие').slice(0,320)}
@@ -132,13 +141,13 @@ export function statusBadge(s){return el('span',{class:'tag status-'+s},statusLa
 export function verifiedBadge(legend=false){
  return el('button',{class:'verified '+(legend?'legend-verified':''),type:'button',title:legend?'Легенда проекта':'Верифицированный профиль','aria-label':'Информация о подтверждённом профиле',onclick:()=>{
  const {body}=dialog(legend?'Легенда проекта':'Верифицированный профиль');body.append(el('div',{class:'row'},el('span',{class:'tag green'},legend?'✓✓ Легенда проекта':'✓ Подтверждён SandPex')),el('p',{},'Администрация проверила, что этот человек действительно владел указанным игровым ником на сервере SandPex. Галочка подтверждает игровой ник, а не личность за пределами проекта.'))
- }},legend?el('span',{class:'double-check'},'✓✓'):'✓')
+ }},glyph(legend?'double':'check','badge-check'))
 }
 export function profileLabel(p,{links=true}={}){
  const n=p?.nickname||'Удалённый профиль';
  const label=el('span',{class:'profile-label'},p?.id&&links&&(state.user||p.verified)?el('a',{class:'profile-link',href:'saddit.html?profile='+encodeURIComponent(p.id)},n):el('span',{},n),p?.verified?verifiedBadge(p.legend):null,p?.role==='admin'?el('span',{class:'role-tag admin'},'ADMIN'):p?.role==='moder'?el('span',{class:'role-tag moder'},'MODER'):null);styleText(label.firstChild,p?.appearance,'nick');return label
 }
-export function avatar(p){const a=el('div',{class:'avatar','aria-hidden':'true'},(p?.nickname||'?').slice(0,2));if(p?.avatar_path&&state.db){const path=p.avatar_path;if(/^[0-9a-f-]+\/[0-9a-f-]+\.(png|jpg|webp)$/.test(path)){const img=el('img',{src:state.db.storage.from('avatars').getPublicUrl(path).data.publicUrl,alt:'',loading:'lazy'});img.onerror=()=>img.remove();a.append(img)}}if(p?.last_seen_at&&Date.now()-Date.parse(p.last_seen_at)<180000&&!p.restricted)a.append(el('span',{class:'online-dot',title:'В сети'}));return a}
+export function avatar(p){const a=el('div',{class:'avatar','aria-hidden':'true'},(p?.nickname||'?').slice(0,2));if(p?.avatar_path&&state.db){const path=p.avatar_path;if(/^[0-9a-f-]+\/[0-9a-f-]+\.(png|jpg|webp)$/.test(path)){const img=el('img',{src:state.db.storage.from('avatars').getPublicUrl(path).data.publicUrl,alt:'',loading:'lazy'});img.onerror=()=>img.remove();a.append(img)}}if(p?.show_online!==false&&p?.last_seen_at&&Date.now()-Date.parse(p.last_seen_at)<180000&&!p.restricted)a.append(el('span',{class:'online-dot',title:'В сети'}));return a}
 export async function googleLogin(){
  if(!requireDB())return;
  const {error}=await state.db.auth.signInWithOAuth({provider:'google',options:{redirectTo:new URL('index.html',location.href).href,queryParams:{prompt:'select_account'}}});
@@ -256,7 +265,7 @@ export async function openMyRequests(){
 export async function loadNews(target){
  if(!target)return;
  try{
-  const response=await fetch('news.json?v=52');if(!response.ok)throw Error();
+  const response=await fetch('news.json?v=53');if(!response.ok)throw Error();
   const data=await response.json();if(!Array.isArray(data))throw Error();
   target.replaceChildren();
   if(!data.length)target.append(el('p',{class:'muted smalltext'},'Пока нет обновлений'));
@@ -293,8 +302,8 @@ export async function getProfiles(ids){
 const videoExt=/\.(mp4|webm|mov)$/i;
 export async function mediaGrid(paths){
  const grid=el('div',{class:'attachment-grid'});if(!paths?.length)return grid;
- const {data:batch,error:batchError}=await state.db.storage.from('memories').createSignedUrls(paths,1800);
- for(const [i,path] of paths.entries()){const data=batch?.find(x=>x.path===path);const wrapper=el('div',{class:'media-item','data-media-index':i+1});if(batchError||data?.error||!data?.signedUrl){wrapper.append(notice('Вложение недоступно'));grid.append(wrapper);continue}const url=new URL(data.signedUrl);if(url.origin!==new URL(CONFIG.supabaseUrl).origin)continue;if(videoExt.test(path))wrapper.append(el('video',{src:url.href,controls:true,preload:'metadata',playsinline:true}));else wrapper.append(el('img',{src:url.href,alt:'Скриншот '+(i+1),loading:'lazy'}));grid.append(wrapper)}
+ const batch=[];for(let i=0;i<paths.length;i+=50){const {data,error}=await state.db.storage.from('memories').createSignedUrls(paths.slice(i,i+50),1800);if(!error&&data)batch.push(...data)}
+ const signedByPath=new Map(batch.map(x=>[x.path,x]));for(const [i,path] of paths.entries()){const data=signedByPath.get(path);const wrapper=el('div',{class:'media-item','data-media-index':i+1});if(data?.error||!data?.signedUrl){wrapper.append(notice('Вложение недоступно'));grid.append(wrapper);continue}const url=new URL(data.signedUrl);if(url.origin!==new URL(CONFIG.supabaseUrl).origin)continue;if(videoExt.test(path))wrapper.append(el('video',{src:url.href,controls:true,preload:'metadata',playsinline:true}));else wrapper.append(el('img',{src:url.href,alt:'Скриншот '+(i+1),loading:'lazy'}));grid.append(wrapper)}
  return grid
 }
 export async function openModeration(){
@@ -346,7 +355,7 @@ export async function getStats(force=false){if(!state.db)return null;if(!force&&
 let notificationChannel=null,notificationUser=null,notificationPanel=null,notifyRows=[],notificationBusy=false,notificationQueued=false,lastNotificationId=null,notifyAudio=null,realtimeActive=false;
 function unlockNotificationSound(){try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;notifyAudio ||= new AC();if(notifyAudio.state==='suspended')notifyAudio.resume().catch(()=>{})}catch{}}
 document.addEventListener('pointerdown',unlockNotificationSound,{passive:true});document.addEventListener('keydown',unlockNotificationSound,{passive:true});
-export function playNotificationSound(force=false){if(force&&(!notifyAudio||notifyAudio.state!=='running')){unlockNotificationSound();notifyAudio?.resume().then(()=>playNotificationSound(true)).catch(()=>{});return}if(!force&&preference('notification-sound')==='off')return;try{if(!notifyAudio||notifyAudio.state!=='running')return;const start=notifyAudio.currentTime;for(const [i,f] of [880,1174.66].entries()){const o=notifyAudio.createOscillator(),g=notifyAudio.createGain(),t=start+i*.11;o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.09,t+.018);g.gain.exponentialRampToValueAtTime(.0001,t+.22);o.connect(g);g.connect(notifyAudio.destination);o.start(t);o.stop(t+.23)}}catch{}}
+export function playNotificationSound(force=false){if(force&&(!notifyAudio||notifyAudio.state!=='running')){unlockNotificationSound();notifyAudio?.resume().then(()=>playNotificationSound(true)).catch(()=>{});return}if(!force&&preference('notification-sound')==='off')return;try{if(!notifyAudio||notifyAudio.state!=='running')return;const start=notifyAudio.currentTime;for(const [i,f] of [523.25,659.25].entries()){const o=notifyAudio.createOscillator(),g=notifyAudio.createGain(),t=start+i*.145;o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.045,t+.038);g.gain.exponentialRampToValueAtTime(.0001,t+.38);o.connect(g);g.connect(notifyAudio.destination);o.start(t);o.stop(t+.4)}}catch{}}
 function renderNotificationList(){const p=notificationPanel;if(!p?.isConnected)return;p.replaceChildren();if(!notifyRows.length){p.append(empty('Нет уведомлений'));return}for(const n of notifyRows){const link=/^(saddit|support|messages)\.html(?:[?#]|$)/.test(n.link)?n.link:'saddit.html';const item=el('a',{class:'notification '+(!n.read_at?'unread':''),href:link},el('strong',{},n.text),el('small',{class:'muted'},dateText(n.created_at)+' · '+timeText(n.created_at)));item.onclick=async e=>{if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||e.button!==0)return;e.preventDefault();try{if(!n.read_at){await rpc('read_notification',{p_id:n.id});n.read_at=new Date().toISOString();item.classList.remove('unread');await refreshNotifications(false)}location.href=link}catch(err){toast(safeError(err),'error')}};p.append(item)}}
 export async function refreshNotifications(sound=true){const id=state.profile?.id;if(!id||!state.db)return;if(notificationBusy){notificationQueued=true;return}notificationBusy=true;try{
  const [rows,count]=await Promise.all([query(state.db.from('notifications').select('id,user_id,kind,text,link,read_at,created_at').eq('user_id',id).order('id',{ascending:false}).limit(75)),query(state.db.from('notifications').select('id',{count:'exact',head:true}).eq('user_id',id).is('read_at',null))]);

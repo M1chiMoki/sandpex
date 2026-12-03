@@ -136,3 +136,91 @@ body[data-page=messages] .social-main{max-width:1530px;padding-top:16px;gap:12px
 @media(max-width:600px){.inline-tools .search{max-width:100%}.inline-tools .row{gap:6px}.inline-media.inline-left,.post-inline.inline-left{margin-right:8px}.inline-media.inline-right,.post-inline.inline-right{margin-left:8px}}
 
 .map-page .event-decoration{z-index:3;opacity:.65}.event-banner{max-height:45dvh;overflow:auto}.rich-toolbar .emoji-panel{z-index:60}.emoji-editor textarea:focus{outline-offset:0}
+
+/* Saddit 5.3: compact readable cards, toolbar spacing and top-layer alerts */
+.glyph{width:20px;height:20px;display:inline-block;flex:none;vertical-align:middle}
+.toast[popover]{position:fixed;inset:auto auto max(24px,env(safe-area-inset-bottom)) 50%;margin:0;transform:translateX(-50%);border:0;width:max-content;max-width:min(90vw,540px);white-space:normal;overflow-wrap:anywhere;pointer-events:none;box-shadow:0 12px 36px #0005}
+.toast::backdrop{background:transparent;backdrop-filter:none;pointer-events:none}
+.emoji-toggle{display:inline-flex!important;align-items:center;justify-content:center;line-height:1;padding:0;min-width:34px;min-height:34px;border:1px solid var(--line);border-radius:50%;background:var(--card)}
+.emoji-toggle .glyph{width:20px;height:20px;stroke-width:1.75}
+.emoji-editor>.emoji-picker{right:13px;bottom:12px}
+.emoji-editor textarea{padding-right:56px!important;resize:vertical;min-height:72px}
+.message-compose .emoji-editor textarea{min-height:58px}
+.photo-stage{display:flex;align-items:center;justify-content:center;min-width:0;min-height:0;max-width:100%;padding:4px;background:var(--surface-soft);border-radius:12px}
+.photo-canvas{display:block;width:auto!important;height:auto!important;max-width:100%;max-height:52dvh;object-fit:fill;box-sizing:content-box;border:0;border-radius:0;cursor:crosshair;outline:none}
+.photo-tools{gap:9px}
+.verified .badge-check{width:12px;height:12px;stroke-width:2.6}
+.legend-verified .badge-check{width:17px;height:14px;stroke-width:2.2}
+.legend-verified{width:23px;height:20px}
+.chat-meta .receipt{display:inline-flex;align-items:center;align-self:center;line-height:1;color:var(--muted)}
+.chat-meta .receipt .glyph{width:18px;height:18px;stroke-width:1.9}
+.chat-meta .receipt.read{color:#54b9ef}
+[data-theme=light] .chat-meta .receipt.read{color:#1678bd}
+#filter-info{display:grid;gap:16px;margin-bottom:16px}
+#filter-info:empty{margin:0}
+.profile-feed-nav{display:flex;align-items:center;justify-content:flex-start;gap:12px;padding:2px 0}
+.profile-stats>.profile-stat{display:flex;flex-direction:column;text-align:center;padding:8px 4px;border-radius:10px;justify-content:center;transition:background .15s;color:var(--ink)}
+.profile-stat:hover,.profile-stat:focus-visible{background:var(--surface-soft)}
+.profile-actions{gap:11px}
+.community-row{color:inherit;text-decoration:none;transition:background .15s}
+.community-row:hover,.community-row:focus-visible{background:var(--surface-soft)}
+.community-row:focus-visible,.profile-stat:focus-visible{outline:2px solid var(--pink);outline-offset:-2px}
+.people-directory{display:grid;gap:16px}
+.people-directory-list{display:grid;gap:2px}
+.people-directory-row{display:flex;align-items:center;gap:12px;padding:12px 8px;border-bottom:1px solid var(--line)}
+.people-directory-row .directory-name{flex:1;min-width:0;display:grid;gap:3px}
+.directory-amount{font-variant-numeric:tabular-nums;font-size:17px;color:var(--muted)}
+.post-head{gap:12px;min-width:0}
+.post-head .post-meta{flex:1;min-width:0}
+.post-head .post-menu{flex:none}
+.post-title-link{display:block;overflow-wrap:anywhere}
+.post-title-link:hover,.post-open:hover{text-decoration:underline}
+.post-excerpt{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink);line-height:1.55;margin-top:8px}
+.post-media-hint{display:inline-flex;align-items:center;gap:5px;color:var(--muted);font-size:12px;margin:9px 0 0}
+.post-media-hint .glyph{width:15px;height:15px}
+.post-open{display:block;width:max-content;font-size:13px;font-weight:650;margin-top:8px}
+.post-actions{display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}
+.action-icon{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-width:40px;height:38px;min-height:38px;padding:7px 12px;border-radius:10px;color:var(--muted);background:var(--surface-soft);font-weight:650}
+.action-icon:hover,.action-icon.active{color:var(--pink);background:var(--rose)}
+.action-icon.active.like .glyph{fill:currentColor}
+.post-pin-indicator{display:flex;color:var(--muted)}
+.post-pin-indicator .glyph{width:16px;height:16px}
+.post-menu{position:relative;align-self:flex-start}
+.post-menu summary{cursor:pointer;list-style:none;padding:7px;min-width:36px;width:36px;height:36px}
+.post-menu summary::-webkit-details-marker{display:none}
+.post-menu-popover{z-index:20;position:absolute;top:calc(100% + 6px);right:0;min-width:200px;background:var(--card);border:1px solid var(--line);border-radius:13px;box-shadow:0 9px 30px #0003;padding:6px;display:grid;gap:3px}
+.post-menu-item{display:flex;align-items:center;gap:11px;padding:10px 12px;border:0;background:transparent;color:var(--ink);border-radius:8px;text-align:left;white-space:nowrap;font-size:13px}
+.post-menu-item:hover{background:var(--surface-soft)}
+.danger-text{color:#ef637e!important}
+.repost-label{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px;margin-bottom:11px}
+.repost-label .glyph{width:15px;height:15px}
+.post-discussion{border-top:1px solid var(--line);margin-top:16px;padding-top:16px;display:grid;gap:15px}
+.post-discussion[hidden],.comment-pictures[hidden],.comment-branch[hidden]{display:none!important}
+.discussion-title{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.discussion-title h3{margin:0}
+.discussion-list{gap:10px}
+.comment-v53{margin:0;padding:13px 0;border:0;border-top:1px solid var(--line)}
+.comment-v53 .comment-meta{gap:10px;align-items:center}
+.comment-meta .avatar{width:34px;height:34px;border-radius:50%;font-size:12px}
+.comment-meta>div:nth-child(2){min-width:0;display:grid}
+.comment-v53 .comment-body{margin:8px 0 6px;padding-left:44px;font-size:14px}
+.comment-v53>.comment-actions,.comment-v53>.comment-pictures,.comment-v53>.replybox,.comment-v53>.replies-toggle{margin-left:44px}
+.comment-actions{gap:9px;align-items:center}
+.comment-actions .action-icon{min-height:30px;height:30px;min-width:32px;padding:4px 8px}
+.comment-actions .action-icon .glyph{width:16px;height:16px}
+.comment-branch{margin:8px 0 0 16px;padding-left:12px;border-left:2px solid var(--line)}
+.comment-branch .comment-v53{margin-left:0;padding-left:0}
+.comment-branch .comment-branch{margin-left:6px;padding-left:7px}
+.replies-toggle{color:var(--pink);font-weight:650}
+.comment-pictures .attachment-grid{margin:8px 0}
+.comment-pictures img{max-height:300px;object-fit:contain}
+.comment-file-row{gap:10px}
+.comment-attach{cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.comment-attach .glyph{width:16px;height:16px}
+.visually-hidden{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%);white-space:nowrap}
+@media(min-width:851px){.post-preview .post-excerpt{-webkit-line-clamp:3}}
+@media(max-width:600px){.post-head{gap:9px}.post-actions{gap:10px}.profile-stats{gap:2px}.profile-stat{padding:7px 1px!important}.post-menu-popover{min-width:185px}.comment-v53 .comment-body,.comment-v53>.comment-actions,.comment-v53>.comment-pictures,.comment-v53>.replybox,.comment-v53>.replies-toggle{padding-left:0;margin-left:10px}.comment-branch{margin-left:5px;padding-left:6px}.comment-meta .avatar{width:30px;height:30px}.dialog-body{min-width:0}}
+.comment-photo-toggle{display:inline-flex;gap:6px;align-items:center;margin-left:44px}
+.comment-photo-toggle .glyph{width:16px;height:16px}
+.feed-head input[hidden],.feed-head select[hidden]{display:none!important}
+@media(max-width:600px){.comment-photo-toggle{margin-left:10px}}

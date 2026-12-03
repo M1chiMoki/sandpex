@@ -1,7 +1,8 @@
-import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openNickRequest,query,rpc,profileLabel,dateText} from './common.js?v=52';
+import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openNickRequest,query,rpc,profileLabel,dateText} from './common.js?v=53';
 const view=$('map-view'),canvas=$('world'),search=$('map-search-input'),matches=$('matches'),selection=$('selection');
+const initialUrl=new URL(location.href),initialNick=initialUrl.searchParams.get('nick');if(initialNick){initialUrl.searchParams.delete('nick');history.replaceState(null,'',initialUrl.href)}
 const editor=$('editor'),pointers=new Map(),ctx=canvas.getContext('2d',{alpha:false});
-import {fontOptions,preference} from './preferences.js?v=52';
+import {fontOptions,preference} from './preferences.js?v=53';
 const FONT_SIZE=26, FONT_FAMILY=fontOptions[preference('mapfont')]||fontOptions.minecraft, FONT=FONT_SIZE+'px '+FONT_FAMILY, widths=new Map(),baseWidths=new Map();
 const changedPlayers=new Set();let heartStart=0,heartGesture=null,heartBounds=null,heartTimer=0;
 const legend=p=>p.isLegend||String(p.color).toUpperCase()==='#FF0059';
@@ -182,7 +183,7 @@ $('download-map').onclick=()=>working($('download-map'),async()=>{if(!state.admi
 $('add-nick').onclick=()=>openNickRequest(count);
 async function loadAdditions(){
  if(!state.db||!baseLoaded)return;
- try{const [hidden,additions,overrides]=await Promise.all([query(state.db.from('map_hidden').select('name').limit(2000)),query(state.db.from('map_additions').select('id,name,x,y,color,description,pinned,scale,layer,hidden,created_at').order('id').limit(1000)),query(state.db.from('map_overrides').select('*').limit(2000))]);remoteHidden=new Set(hidden.data.map(p=>p.name));const names=new Set(players.map(p=>p.name.toLowerCase()));for(const p of additions.data){p.id=Number(p.id);p.scale=1;if(safeData(p)&&!names.has(p.name.toLowerCase())){players.push(p);names.add(p.name.toLowerCase())}}const byId=new Map(overrides.data.map(p=>[Number(p.player_id),p]));for(const p of players){const k=p.id,o=byId.get(k);if(o&&!changedPlayers.has(k))for(const f of ['x','y','color','description','pinned','layer'])if(o[f]!=null)p[f]=o[f]}render();const nick=new URLSearchParams(location.search).get('nick');if(nick&&!focus){const p=players.find(p=>visible(p)&&p.name.toLowerCase()===nick.toLowerCase());if(p){search.value=p.name;look(p)}}}catch(e){console.warn('Дополнительные ники недоступны',e.message)}
+ try{const [hidden,additions,overrides]=await Promise.all([query(state.db.from('map_hidden').select('name').limit(2000)),query(state.db.from('map_additions').select('id,name,x,y,color,description,pinned,scale,layer,hidden,created_at').order('id').limit(1000)),query(state.db.from('map_overrides').select('*').limit(2000))]);remoteHidden=new Set(hidden.data.map(p=>p.name));const names=new Set(players.map(p=>p.name.toLowerCase()));for(const p of additions.data){p.id=Number(p.id);p.scale=1;if(safeData(p)&&!names.has(p.name.toLowerCase())){players.push(p);names.add(p.name.toLowerCase())}}const byId=new Map(overrides.data.map(p=>[Number(p.player_id),p]));for(const p of players){const k=p.id,o=byId.get(k);if(o&&!changedPlayers.has(k))for(const f of ['x','y','color','description','pinned','layer'])if(o[f]!=null)p[f]=o[f]}render();const nick=initialNick;if(nick&&!focus){const p=players.find(p=>visible(p)&&p.name.toLowerCase()===nick.toLowerCase());if(p){search.value=p.name;look(p)}}}catch(e){console.warn('Дополнительные ники недоступны',e.message)}
 }
 window.addEventListener('sandpex:moderated',loadAdditions);
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
@@ -200,5 +201,5 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedule()
 const fontReady=document.fonts?Promise.all([document.fonts.load(FONT),document.fonts.load(FONT_SIZE+'px '+fontOptions.minecraft)]).then(()=>{widths.clear();meter.font=FONT}).catch(()=>{}):Promise.resolve();
 adjustShell();new ResizeObserver(adjustShell).observe(document.querySelector('.nav'));centerD();
 window.addEventListener('resize',()=>{adjustShell();schedule()});new ResizeObserver(schedule).observe(view);
-(async()=>{try{const r=await fetch('players.json?v=52');if(!r.ok)throw Error('Не удалось загрузить карту');const d=await r.json();await fontReady;if(!Array.isArray(d))throw Error('Неверный формат карты');players=d.filter(safeData).map(p=>({...p,scale:1,isLegend:String(p.color).toUpperCase()==='#FF0059'}));baseLoaded=true;render();const nick=new URLSearchParams(location.search).get('nick');if(nick){const p=players.find(p=>p.name.toLowerCase()===nick.toLowerCase());if(p&&visible(p)){search.value=p.name;look(p)}}await loadAdditions()}catch(e){toast(e.message,'error')}})();
+(async()=>{try{const r=await fetch('players.json?v=53');if(!r.ok)throw Error('Не удалось загрузить карту');const d=await r.json();await fontReady;if(!Array.isArray(d))throw Error('Неверный формат карты');players=d.filter(safeData).map(p=>({...p,scale:1,isLegend:String(p.color).toUpperCase()==='#FF0059'}));baseLoaded=true;render();const nick=initialNick;if(nick){const p=players.find(p=>p.name.toLowerCase()===nick.toLowerCase());if(p&&visible(p)){search.value=p.name;look(p)}}await loadAdditions()}catch(e){toast(e.message,'error')}})();
 init();
