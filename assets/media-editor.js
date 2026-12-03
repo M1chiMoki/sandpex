@@ -1,4 +1,4 @@
-import {el,btn,field,dialog,notice,toast,working} from './common.js?v=53';
+import {el,btn,field,dialog,notice,toast,working} from './common.js?v=54';
 const canvasFile=(canvas,name='edited.jpg',mime='image/jpeg')=>new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(new File([b],name,{type:mime})):reject(Error('Не удалось сохранить изображение')),mime,.92));
 export async function editImage(file,onSave){
  const image=await createImageBitmap(file),{body,close,dialog:d}=dialog('Редактор фотографии'),canvas=el('canvas',{class:'photo-canvas',tabindex:'0','aria-label':'Холст редактора'}),ctx=canvas.getContext('2d',{willReadFrequently:true});const scale=Math.min(1,1800/Math.max(image.width,image.height));canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));ctx.drawImage(image,0,0,canvas.width,canvas.height);image.close();

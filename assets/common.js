@@ -1,6 +1,6 @@
-import {initEvents,setEventAdmin,refreshEventNews} from './events.js?v=53';
+import {initEvents,setEventAdmin,refreshEventNews} from './events.js?v=54';
 import { CONFIG } from './config.js';
-import { preference,styleText } from './preferences.js?v=53';
+import { preference,styleText } from './preferences.js?v=54';
 
 export const $=(id)=>document.getElementById(id);
 export function el(tag, attrs={}, ...children){
@@ -21,7 +21,7 @@ export function btn(label,fn,style='secondary',small=false){
 }
 export function glyph(name,cls=''){
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.8');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');svg.setAttribute('aria-hidden','true');svg.setAttribute('class','glyph '+cls);
- const paths={smile:['M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0-18 0','M8 14.5q4 4 8 0','M9 9h.01M15 9h.01'],check:['M5 12l4 4L19 6'],double:['M2 12l4 4L16 6','M10 15l1 1L21 6'],heart:['M20.8 9.5c0-5-6-6.5-8.8-2.2C9.2 3 3.2 4.5 3.2 9.5c0 3.3 4.3 7 8.8 10.3 4.5-3.3 8.8-7 8.8-10.3Z'],chat:['M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2 1.5-6A7.5 7.5 0 1 1 20 11.5Z'],share:['M17 3l4 4-4 4','M21 7H9a5 5 0 0 0-5 5','M7 21l-4-4 4-4','M3 17h12a5 5 0 0 0 5-5'],dots:['M5 12h.01M12 12h.01M19 12h.01'],pin:['M16 3l5 5-4 1-3 3v4l-2 2-6-6 2-2h4l3-3 1-4','M9 15l-6 6'],edit:['M4 20l5-1 11-11-4-4L5 15l-1 5Z','M14 6l4 4'],trash:['M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5'],flag:['M5 21V4m0 1c5-4 9 4 14 0v10c-5 4-9-4-14 0'],image:['M4 4h16v16H4z','M7 16l4-4 3 3 2-2 4 4','M9 8h.01'],link:['M10 13l4-4M8 16l-2 2a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0M14 8l2-2a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0']};
+ const paths={home:['M3 11l9-8 9 8','M5 10v10h5v-6h4v6h5V10'],block:['M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0-18 0','M6 6l12 12'],arrow:['M20 12H4','M11 5l-7 7 7 7'],smile:['M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0-18 0','M8 14.5q4 4 8 0','M9 9h.01M15 9h.01'],check:['M5 12l4 4L19 6'],double:['M2 12l4 4L16 6','M10 15l1 1L21 6'],heart:['M20.8 9.5c0-5-6-6.5-8.8-2.2C9.2 3 3.2 4.5 3.2 9.5c0 3.3 4.3 7 8.8 10.3 4.5-3.3 8.8-7 8.8-10.3Z'],chat:['M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2 1.5-6A7.5 7.5 0 1 1 20 11.5Z'],share:['M17 3l4 4-4 4','M21 7H9a5 5 0 0 0-5 5','M7 21l-4-4 4-4','M3 17h12a5 5 0 0 0 5-5'],dots:['M5 12h.01M12 12h.01M19 12h.01'],pin:['M16 3l5 5-4 1-3 3v4l-2 2-6-6 2-2h4l3-3 1-4','M9 15l-6 6'],edit:['M4 20l5-1 11-11-4-4L5 15l-1 5Z','M14 6l4 4'],trash:['M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5'],flag:['M5 21V4m0 1c5-4 9 4 14 0v10c-5 4-9-4-14 0'],image:['M4 4h16v16H4z','M7 16l4-4 3 3 2-2 4 4','M9 8h.01'],link:['M10 13l4-4M8 16l-2 2a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0M14 8l2-2a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0']};
  for(const d of paths[name]||[]){const node=document.createElementNS(svg.namespaceURI,'path');node.setAttribute('d',d);if(name==='dots')node.setAttribute('stroke-width','3.3');svg.append(node)}return svg;
 }
 export function iconAction(name,label,fn,count=null,active=false){return el('button',{type:'button',class:'btn ghost action-icon'+(active?' active':''),title:label,'aria-label':label,onclick:fn},glyph(name),count===null?null:el('span',{class:'action-count'},count))}
@@ -55,6 +55,7 @@ export function dialog(title){
  document.body.append(d);d.showModal();if(toastNode?.isConnected){try{toastNode.hidePopover();d.append(toastNode);toastNode.showPopover()}catch{d.append(toastNode)}}d.addEventListener('close',()=>d.remove(),{once:true});
  return {body,dialog:d,close:()=>d.close()};
 }
+export function editTextDialog(title,value,onSave,{allowEmpty=false}={}){const {body,close}=dialog(title),text=field('Текст','textarea',{maxlength:2000,required:!allowEmpty,value}),save=el('button',{class:'btn primary',type:'submit'},'Сохранить'),f=el('form',{class:'form-grid'},text.row,save);text.input.value=value||'';f.onsubmit=e=>{e.preventDefault();working(save,async()=>{if(!allowEmpty&&!text.input.value.trim())throw Error('Напиши текст');await onSave(text.input.value);close();toast('Изменения сохранены')})};enterToSend(text.input,f,save);body.append(f);text.input.focus();text.input.setSelectionRange(text.input.value.length,text.input.value.length)}
 export function safeError(e){return String(e?.message||e||'Не удалось выполнить действие').slice(0,320)}
 export async function working(button,fn){
  if(button.disabled)return;button.disabled=true;
@@ -182,6 +183,13 @@ export async function openMfa(after){
   })});body.append(f)
  }catch(e){body.append(notice(safeError(e),'error'))}
 }
+function registrationTheme(){
+ let chosen=preference('theme')==='light'?'light':'dark';
+ const options=el('div',{class:'registration-themes',role:'group','aria-label':'Тема оформления'}),lights=el('button',{type:'button',class:'theme-option light-option'},el('span',{class:'theme-sample'},el('i'),el('i'),el('i')),el('strong',{},'Светлая')),dark=el('button',{type:'button',class:'theme-option dark-option'},el('span',{class:'theme-sample'},el('i'),el('i'),el('i')),el('strong',{},'Тёмная'),el('small',{},'Рекомендуем'));
+ const update=(theme,apply=true)=>{chosen=theme;for(const [b,key] of [[lights,'light'],[dark,'dark']]){b.classList.toggle('selected',key===theme);b.setAttribute('aria-pressed',String(key===theme))}if(apply)applyTheme(theme)};
+ lights.onclick=()=>update('light');dark.onclick=()=>update('dark');options.append(lights,dark);update(chosen,false);
+ return {row:el('section',{class:'registration-theme'},el('strong',{},'Выбери тему оформления'),el('p',{class:'muted smalltext'},'Рекомендуем тёмную тему. Позже её можно изменить в настройках.'),options),apply:()=>applyTheme(chosen)};
+}
 export function openAccount(){
  if(!requireDB())return;
  if(state.error&&!state.profile){const {body,close}=dialog('Проверка сессии');body.append(notice('Не удалось загрузить профиль. Попробуем ещё раз.','error'),btn('Повторить',async()=>{await refreshAuth(true);close();openAccount()},'primary'));return}
@@ -191,8 +199,8 @@ export function openAccount(){
   if(!state.terms){body.append(termsForm(async()=>{close();await refreshAuth();openAccount()}));return}
   if(!state.profile){
    const nick=field('Ваш игровой ник','input',{value:state.user.user_metadata?.nickname||'',maxlength:32,required:true,autocomplete:'nickname'});
-   const f=el('form',{class:'form-grid'},notice('Укажите игровой ник.'),nick.row,el('button',{class:'btn primary',type:'submit'},'Создать профиль'));
-   f.addEventListener('submit',e=>{e.preventDefault();working(f.querySelector('button'),async()=>{await rpc('ensure_profile',{p_nickname:nick.input.value.trim()});await refreshAuth();close();toast('Профиль создан')})});
+   const theme=registrationTheme();const f=el('form',{class:'form-grid'},notice('Укажите игровой ник.'),nick.row,theme.row,el('button',{class:'btn primary',type:'submit'},'Создать профиль'));
+   f.addEventListener('submit',e=>{e.preventDefault();working(f.querySelector('button[type=submit]'),async()=>{await rpc('ensure_profile',{p_nickname:nick.input.value.trim()});theme.apply();await refreshAuth();close();toast('Профиль создан')})});
    body.append(f);
   }else{
    body.append(el('div',{class:'row'},avatar(state.profile),profileLabel(state.profile),state.admin?el('span',{class:'tag rose'},'Администратор'):null),el('p',{class:'muted smalltext'},'Gmail скрыт от других пользователей. Ник и галочка видны всем.'));
@@ -218,19 +226,19 @@ export function openAccount(){
   let accepted=false;
   const consentStatus=el('span',{class:'muted smalltext'},'Условия ещё не приняты.');
   const acceptRules=btn('Прочитать условия',()=>{const {body:b,close:c}=dialog('Перед регистрацией');const check=el('input',{type:'checkbox'}),agree=btn('Принимаю условия',()=>{if(!check.checked){toast('Отметь согласие','error');return}accepted=true;consentStatus.textContent='✓ Условия приняты';acceptRules.textContent='Условия приняты';c()},'primary');b.append(el('div',{class:'panel stack'},el('h3',{},'Добро пожаловать в SandPex'),el('p',{},'Мы сохраняем историю сообщества. Уважай других, не публикуй личные данные без разрешения. Модерация может проверять обращения и конкретные переписки для безопасности с записью в журнал.'),el('a',{class:'textlink',href:'terms.html',target:'_blank',rel:'noopener'},'Полное пользовательское соглашение и конфиденциальность')),el('label',{class:'consent-row'},check,'Я прочитал(а) и принимаю условия'),agree)},'secondary');
-  const f=el('form',{class:'form-grid'},signup?nick.row:null,email.row,pw.row,signup?el('div',{class:'consent-card'},consentStatus,acceptRules):null,submit);
+  const theme=signup?registrationTheme():null;const f=el('form',{class:'form-grid'},signup?nick.row:null,email.row,pw.row,theme?.row,signup?el('div',{class:'consent-card'},consentStatus,acceptRules):null,submit);
 
   f.addEventListener('submit',e=>{e.preventDefault();working(submit,async()=>{
    if(signup&&!accepted){acceptRules.click();return}const address=email.input.value.trim().toLowerCase();
    if(!/@(gmail|googlemail)\.com$/.test(address))throw Error('Введите действующий адрес Gmail');
    const result=signup?await state.db.auth.signUp({email:address,password:pw.input.value,options:{data:{nickname:nick.input.value.trim(),saddit_signup_consent:'2026-12-03-v3'},emailRedirectTo:new URL('index.html?confirmed=1',location.href).href}}):await state.db.auth.signInWithPassword({email:address,password:pw.input.value});
    if(result.error)throw result.error;
-   close();
+   if(theme)theme.apply();close();
    if(signup&&!result.data.session){toast('Письмо отправлено. Открой ссылку: вход произойдёт автоматически.');return}
    await refreshAuth();
    if(state.user&&(!state.profile||!state.terms))openAccount();else toast('Вы вошли');
   })});
-  const google=btn('Продолжить через Google',()=>working(google,googleLogin),'secondary');
+  const google=btn('Продолжить через Google',()=>working(google,async()=>{if(theme)theme.apply();await googleLogin()}),'secondary');
   body.append(tabs,notice(signup?'После регистрации открой письмо и подтверди Gmail. Условия принимаются только один раз.':'Войди через Google или подтверждённый Gmail и пароль.'),f,google);
   if(!signup)body.append(btn('Забыли пароль?',()=>{close();const {body:b,close:c}=dialog('Восстановление пароля');const e=field('Ваш Gmail','input',{type:'email',required:true});const s=el('button',{class:'btn primary',type:'submit'},'Отправить ссылку');const ff=el('form',{class:'form-grid'},e.row,s);ff.addEventListener('submit',ev=>{ev.preventDefault();working(s,async()=>{const {error}=await state.db.auth.resetPasswordForEmail(e.input.value.trim(),{redirectTo:new URL('index.html',location.href).href});if(error)throw error;c();toast('Если адрес зарегистрирован, письмо будет отправлено')})});b.append(ff)},'ghost'));
  };
@@ -265,7 +273,7 @@ export async function openMyRequests(){
 export async function loadNews(target){
  if(!target)return;
  try{
-  const response=await fetch('news.json?v=53');if(!response.ok)throw Error();
+  const response=await fetch('news.json?v=54');if(!response.ok)throw Error();
   const data=await response.json();if(!Array.isArray(data))throw Error();
   target.replaceChildren();
   if(!data.length)target.append(el('p',{class:'muted smalltext'},'Пока нет обновлений'));
@@ -300,10 +308,20 @@ export async function getProfiles(ids){
  }return result
 }
 const videoExt=/\.(mp4|webm|mov)$/i;
+function imageViewer(items,index){
+ const {body,dialog:d,close}=dialog('Просмотр фотографий');d.classList.add('image-viewer');const img=el('img',{alt:'',decoding:'async'}),stage=el('div',{class:'image-viewer-stage'},img),counter=el('span',{class:'viewer-counter'});let zoom=false;
+ const prev=btn('‹',()=>show(index-1),'ghost'),next=btn('›',()=>show(index+1),'ghost'),zoomButton=btn('Увеличить',()=>changeZoom(!zoom),'ghost');
+ prev.title='Предыдущее фото';prev.setAttribute('aria-label','Предыдущее фото');next.title='Следующее фото';next.setAttribute('aria-label','Следующее фото');
+ function changeZoom(value){zoom=value;stage.classList.toggle('zoomed',zoom);zoomButton.textContent=zoom?'Уместить':'Увеличить';img.style.width=zoom?Math.max(img.naturalWidth||0,stage.clientWidth*1.6)+'px':'';if(!zoom){stage.scrollLeft=0;stage.scrollTop=0}}
+ function show(i){index=(i+items.length)%items.length;const item=items[index];changeZoom(false);img.src=item.src;img.alt=item.alt;counter.textContent=(index+1)+' / '+items.length;prev.hidden=next.hidden=items.length<2}
+ img.onclick=()=>changeZoom(!zoom);img.onload=()=>{if(zoom)changeZoom(true)};img.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();changeZoom(!zoom)}};img.tabIndex=0;
+ d.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'){e.preventDefault();show(index-1)}else if(e.key==='ArrowRight'){e.preventDefault();show(index+1)}});
+ body.append(stage,el('div',{class:'image-viewer-controls'},prev,counter,next,zoomButton));show(index)
+}
 export async function mediaGrid(paths){
  const grid=el('div',{class:'attachment-grid'});if(!paths?.length)return grid;
  const batch=[];for(let i=0;i<paths.length;i+=50){const {data,error}=await state.db.storage.from('memories').createSignedUrls(paths.slice(i,i+50),1800);if(!error&&data)batch.push(...data)}
- const signedByPath=new Map(batch.map(x=>[x.path,x]));for(const [i,path] of paths.entries()){const data=signedByPath.get(path);const wrapper=el('div',{class:'media-item','data-media-index':i+1});if(data?.error||!data?.signedUrl){wrapper.append(notice('Вложение недоступно'));grid.append(wrapper);continue}const url=new URL(data.signedUrl);if(url.origin!==new URL(CONFIG.supabaseUrl).origin)continue;if(videoExt.test(path))wrapper.append(el('video',{src:url.href,controls:true,preload:'metadata',playsinline:true}));else wrapper.append(el('img',{src:url.href,alt:'Скриншот '+(i+1),loading:'lazy'}));grid.append(wrapper)}
+ const images=[],signedByPath=new Map(batch.map(x=>[x.path,x]));for(const [i,path] of paths.entries()){const data=signedByPath.get(path);const wrapper=el('div',{class:'media-item','data-media-index':i+1});if(data?.error||!data?.signedUrl){wrapper.append(notice('Вложение недоступно'));grid.append(wrapper);continue}const url=new URL(data.signedUrl);if(url.origin!==new URL(CONFIG.supabaseUrl).origin)continue;if(videoExt.test(path))wrapper.append(el('video',{src:url.href,controls:true,preload:'metadata',playsinline:true}));else{const entry={src:url.href,alt:'Скриншот '+(i+1)},index=images.length;images.push(entry);const photo=el('button',{class:'media-zoom',type:'button',title:'Увеличить фотографию','aria-label':'Увеличить фотографию '+(i+1),onclick:()=>imageViewer(images,index)},el('img',{src:entry.src,alt:entry.alt,loading:'lazy'}));wrapper.append(photo)}grid.append(wrapper)}
  return grid
 }
 export async function openModeration(){
@@ -370,6 +388,7 @@ export async function refreshBadges(){try{if(state.profile)refreshNotifications(
 export async function openNotifications(){if(!state.profile){openAccount();return}const {body,dialog:d}=dialog('Уведомления');const list=el('div',{class:'stack'},notice('Загрузка…'));notificationPanel=list;const mark=btn('Отметить все прочитанными',()=>working(mark,async()=>{await rpc('read_notifications');await refreshNotifications(false)}),'secondary',true);const sound=btn(preference('notification-sound')==='off'?'🔇 Включить звук':'🔔 Звук включён',()=>{const on=preference('notification-sound')==='off';preference('notification-sound',on?'on':'off');sound.textContent=on?'🔔 Звук включён':'🔇 Включить звук';if(on){unlockNotificationSound();playNotificationSound(true)}},'ghost',true);body.append(el('div',{class:'row'},mark,sound),list);d.addEventListener('close',()=>{if(notificationPanel===list)notificationPanel=null});renderNotificationList();await refreshNotifications(false);try{const {data:suggested}=await query(state.db.from('profiles').select('*').neq('id',state.profile.id).eq('restricted',false).limit(4));if(suggested.length){body.append(el('h3',{},'Возможно, вы знакомы'));for(const p of suggested)body.append(el('div',{class:'row'},avatar(p),profileLabel(p)))}}catch(e){console.warn('Рекомендации недоступны')}}
 export function installHeader(){
  const account=$('account'),requests=$('requests'),nav=document.querySelector('.nav'),spacer=nav?.querySelector('.navspacer');
+ if(nav&&!nav.querySelector('.nav-home'))nav.prepend(el('a',{class:'nav-home',href:'saddit.html',title:'На главную: воспоминания'},glyph('arrow'),el('span',{},'На главную')));
  if(account){account.disabled=true;account.textContent='...';account.onclick=()=>{if(state.user&&state.profile&&state.terms)location.href='saddit.html?me=1';else openAccount()}}
  if(requests)requests.onclick=()=>state.staff?openModeration():openMfa(openModeration);
  const make=(id,title,icon,href,action)=>{let b=$(id);if(!b){b=href?el('a',{id,class:'btn ghost nav-icon',href,title,'aria-label':title},icon):el('button',{id,class:'btn ghost nav-icon',type:'button',title,'aria-label':title},icon);nav.insertBefore(b,account||null)}else{b.textContent=icon;b.title=title;b.setAttribute('aria-label',title);b.classList.add('nav-icon')}if(action)b.onclick=action;return b};
