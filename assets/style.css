@@ -442,3 +442,17 @@ html[data-chess-access-hint] #chess-link[hidden]{display:inline-flex!important}
 
 /* The player map has its own memories navigation. */
 .map-page .nav-home{display:none!important}
+
+/* Batch inline-photo picker. The post remains open underneath it. */
+.rich-area .inline-media img{aspect-ratio:auto 4/3}
+.multi-photo-dialog{width:min(740px,calc(100vw - 24px))}
+.multi-photo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(125px,1fr));gap:10px;max-height:48dvh;overflow:auto;padding:3px}
+.multi-photo-choice{display:grid;gap:7px;min-width:0;padding:7px;background:var(--card);border:1px solid var(--line);border-radius:11px;cursor:pointer}
+.multi-photo-choice:has(input:checked){border-color:var(--pink);box-shadow:0 0 0 1px var(--pink)}
+.multi-photo-choice.already-inserted{opacity:.55;cursor:default}
+.multi-photo-choice>img{width:100%;aspect-ratio:4/3;object-fit:contain;display:block;background:var(--paper);border-radius:7px}
+.multi-photo-label{display:flex;align-items:flex-start;gap:7px;font-size:12px;min-width:0}
+.multi-photo-label input[type=checkbox]{width:17px;height:17px;flex:none;margin:1px 0;accent-color:var(--pink)}
+.multi-photo-label>span{min-width:0;overflow-wrap:anywhere}
+.multi-photo-label small{display:block}
+@media(max-width:440px){.multi-photo-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}

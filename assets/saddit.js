@@ -1,8 +1,8 @@
 import {attachMentionPreview,closeMentionPreview} from './mention-preview.js?v=69';
 import {renderProfile,topUsers,suggested,peopleDirectory} from './social.js?v=69';
-import {richEditor,formattedPost} from './rich-editor.js?v=69';
+import {richEditor,formattedPost} from './rich-editor.js?v=72';
 import {styleText} from './preferences.js?v=69';
-import {albumEditor} from './media-editor.js?v=69';
+import {albumEditor} from './media-editor.js?v=72';
 import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,updateHomeLink,openAccount,requireProfile,requireDB,rpc,query,dateText,statusBadge,profileLabel,avatar,getProfiles,mediaGrid,loadNews,safeError,copyLink,openReport,getStats,enterToSend,glyph,iconAction,editTextDialog,attachContext,copyText} from './common.js?v=69';
 const feed=$('feed'),more=$('more'),sort=$('sort'),search=$('feed-search'),info=$('filter-info');
 const params=new URLSearchParams(location.search);
