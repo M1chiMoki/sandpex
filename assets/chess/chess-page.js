@@ -1,7 +1,7 @@
 import {el,btn,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openAccount,avatar,profileLabel,getProfiles,dateText} from '../common.js?v=69';
 import {Chess,replay,record,labels,LEVELS,BOT_ORDER,analyze} from './engine.js?v=69';
 import {premoveDestinations,legalPremove} from './premove.js?v=69';
-import {TIME_CONTROLS,validControl,modeLabel,clockRemaining,formatClock} from './clock.js?v=69';
+import {TIME_CONTROLS,validControl,modeLabel,clockRemaining,formatClock} from './clock.js?v=71';
 import {attachMentionPreview} from '../mention-preview.js?v=69';
 const main=document.getElementById('chess-main'),params=new URLSearchParams(location.search);
 const files='abcdefgh',pieces={k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'};

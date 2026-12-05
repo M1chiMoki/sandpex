@@ -36,6 +36,24 @@
         
         #crack-canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 11; }
 
+        .bot-vibrate { animation: damageShake .42s ease-out; }
+        @keyframes damageShake {0%,100%{transform:translate(0,0)}19%{transform:translate(-5px,2px)}39%{transform:translate(6px,-2px)}62%{transform:translate(-4px,-1px)}82%{transform:translate(2px,1px)}}
+        #boss-hud{position:absolute;top:82px;left:50%;transform:translateX(-50%);width:340px;max-width:75%;text-align:center;z-index:8;pointer-events:none;color:#b21943;font-size:12px}
+        #boss-hud[hidden]{display:none}
+        #boss-health{height:9px;border-radius:8px;overflow:hidden;border:1px solid #ad3658;background:#d7acb4;margin:6px auto}
+        #boss-health-fill{height:100%;width:100%;background:linear-gradient(90deg,#f58b95,#d72250);transition:width .24s ease}
+        #boss-hint{font-size:11px;opacity:.85}
+        #game-stage.boss-mode #ready-banner{top:140px}
+        #game-stage.boss-final{animation:none;background:radial-gradient(ellipse at 50% 25%,#392432,#131526 63%,#090a14);border-color:#b95873;box-shadow:0 0 42px #b51a5444}
+        #game-stage.boss-final #boss-hud{color:#f7b7c8}
+        #game-stage.boss-final .player-paddle{border-color:#bcd3ff;color:#e5efff;background:#182641}
+        #game-stage.boss-final .bot-paddle{color:#fff2f3;background:#6c263c;border-color:#ff8ba6}
+        #game-stage.boss-final #scoreboard{opacity:.12}
+        .boss-impact{position:absolute;width:18px;height:18px;border:3px solid #fff4ed;border-radius:50%;pointer-events:none;z-index:14;animation:impactRing .65s ease-out forwards}
+        @keyframes impactRing{from{transform:translate(-50%,-50%) scale(.6);opacity:1}to{transform:translate(-50%,-50%) scale(14);opacity:0}}
+        .boss-fragment{position:absolute;background:linear-gradient(140deg,#ffe8ec,#ba2c56 70%);clip-path:polygon(0 10%,95% 0,74% 100%,15% 69%);pointer-events:none;z-index:12;will-change:transform,opacity}
+        #code-feedback{color:#ffb5c2;min-height:1.6em;font-size:12px;margin:6px 0}
+        #code-notice{display:none;position:absolute;bottom:85px;left:50%;transform:translateX(-50%);z-index:30;padding:8px 14px;background:#1a293a;color:white;border:1px solid #627b92;border-radius:10px;font-size:12px;pointer-events:none}
         .bot-heavy-shake-1 { animation: heavyShake1 0.4s ease-in-out; }
         .bot-heavy-shake-2 { animation: heavyShake2 0.4s ease-in-out; }
         .bot-heavy-shake-3 { animation: heavyShake3 0.6s ease-in-out; }
@@ -123,6 +141,8 @@
     <div id="game-stage">
         <button id="settings-btn">⏸</button>
         <div id="ready-banner">Are you ready?</div>
+        <div id="boss-hud" hidden><div id="boss-phase"></div><div id="boss-health" role="progressbar" aria-label="Прочность противника" aria-valuemin="0" aria-valuemax="10"><div id="boss-health-fill"></div></div><div id="boss-hint"></div></div>
+        <div id="code-notice" role="status"></div>
         
         <div id="left-ribbon" class="side-ribbon"><div id="left-track" class="ribbon-track"></div></div>
         <div id="right-ribbon" class="side-ribbon"><div id="right-track" class="ribbon-track"></div></div>
@@ -149,9 +169,10 @@
     <div id="console-overlay">
         <div class="console-box">
             <div class="input-row">
-                <input type="text" id="cheat-input" placeholder="" autocomplete="off">
+                <input type="text" id="cheat-input" placeholder="" aria-label="Код" autocomplete="off" autocapitalize="off" spellcheck="false">
                 <button id="submit-arrow-btn">➔</button>
             </div>
+            <div id="code-feedback" role="status"></div>
             <button class="btn" id="console-restart-btn" style='font-size:12px; padding:8px 16px; background: #e74c3c;'>Рестарт</button>
             <button class="btn" id="console-close-btn" style='font-size:12px; padding:8px 16px; margin-top: 5px;'>Вернуться</button>
         </div>
@@ -190,6 +211,8 @@
         const cheatInput = document.getElementById("cheat-input");
         const submitArrowBtn = document.getElementById("submit-arrow-btn");
         const gameTitle = document.getElementById("game-title");
+        const bossHud = document.getElementById("boss-hud"), bossPhase = document.getElementById("boss-phase"), bossHealth = document.getElementById("boss-health"), bossFill = document.getElementById("boss-health-fill"), bossHint = document.getElementById("boss-hint");
+        const codeFeedback=document.getElementById("code-feedback"),codeNotice=document.getElementById("code-notice");
         const countdownOverlay = document.getElementById("countdown-overlay");
         const countdownNumber = document.getElementById("countdown-number");
         const leftTrack = document.getElementById("left-track");
@@ -233,92 +256,100 @@
         let nextAttackSpawnTime = 0;
         let isPadOverAttack = false;
         let isFinalSequence = false;
-        function runCountdown(callback) {
-            inPause = true;
-            countdownOverlay.style.display = "flex";
-            let count = 3;
-            countdownNumber.textContent = count;
-            let timer = setInterval(() => {
-                count--;
-                if (count > 0) {
-                    countdownNumber.textContent = count;
-                } else {
-                    clearInterval(timer);
-                    countdownOverlay.style.display = "none";
-                    inPause = false;
-                    if (callback) callback();
-                }
-            }, 1000);
+        let consoleOpen=false,roundPending=false,roundTimer=0,countdownTimer=0,runEpoch=0,codeNoticeTimer=0;
+        let bossName="", damageRendered=0;
+        const syncPause=()=>{inPause=consoleOpen||roundPending};
+        function cancelRoundTimers(){
+            clearTimeout(roundTimer);clearInterval(countdownTimer);roundTimer=countdownTimer=0;
+            roundPending=false;countdownOverlay.style.display="none";syncPause();
         }
-
+        function startLoop(){
+            if(animationFrameId!==null)cancelAnimationFrame(animationFrameId);
+            lastGameTick=0;animationFrameId=requestAnimationFrame(gameLoop);
+        }
+        function runCountdown(){
+            cancelRoundTimers();roundPending=true;syncPause();
+            countdownOverlay.style.display="flex";let count=3;countdownNumber.textContent=count;
+            const epoch=runEpoch;
+            countdownTimer=setInterval(()=>{
+                if(epoch!==runEpoch){clearInterval(countdownTimer);return}
+                if(consoleOpen)return;
+                if(--count>0){countdownNumber.textContent=count;return}
+                clearInterval(countdownTimer);countdownTimer=0;countdownOverlay.style.display="none";
+                roundPending=false;syncPause();
+            },1000);
+        }
+        function closeConsole(){
+            consoleOpen=false;consoleOverlay.style.display="none";cheatInput.value="";codeFeedback.textContent="";syncPause();
+        }
+        function openConsole(){
+            if(isFinalSequence||(!gameActive&&overlay.style.display!=="flex"))return;
+            consoleOpen=true;syncPause();consoleOverlay.style.display="flex";codeFeedback.textContent="";cheatInput.focus();
+        }
+        function flashCode(message){
+            clearTimeout(codeNoticeTimer);codeNotice.textContent=message;codeNotice.style.display="block";
+            codeNoticeTimer=setTimeout(()=>{codeNotice.style.display="none"},1900);
+        }
+        function normalizeCode(value){
+            const russian="йцукенгшщзхъфывапролджэячсмитьбюё",latin="qwertyuiop[]asdfghjkl;'zxcvbnm,.`";
+            return String(value).normalize("NFKC").toLowerCase().replace(/\s+/g,"").replace(/[а-яё]/g,c=>latin[russian.indexOf(c)]||c);
+        }
+        function setTestScore(score){
+            runEpoch++;cancelRoundTimers();clearHardcoreElements();removeAsh();
+            stage.classList.remove("boss-final");botEl.style.display="flex";botEl.style.opacity="1";
+            bossName="";attackHits=0;damageRendered=0;canvasCracks=[];crackGlow=false;botEl.className="paddle bot-paddle";botEl.style.filter="none";
+            plasmaGlobalTimer=0;plasmaNextSpawnTime=3000;nextAttackSpawnTime=0;
+            playerScore=score;botScore=0;scorePlayerEl.textContent=score;scoreBotEl.textContent="0";
+            readyBanner.style.display="none";overlay.style.display="none";
+            setRoundNames();updateBossEnvironment();measurePaddles();paintBossDamage();resetPositions();
+            ballEl.style.display="flex";gameActive=true;startLoop();
+        }
         function executeCheatCheck() {
-            const code = cheatInput.value.trim().toLowerCase();
-            const cheatMap = {
-                "25xtest": () => { playerScore = 25; },   
-                "50xtest": () => { playerScore = 50; },   
-                "100xtest": () => { playerScore = 100; }, 
-                "200xtest": () => { playerScore = 200; }, 
-                "249xtest": () => { playerScore = 249; }, 
-                "250xtest": () => { playerScore = 250; }, 
-                "255xtest": () => { playerScore = 255; }, 
-                "godtest": () => { godModeActive = true; },   
-                "mortaltest": () => { godModeActive = false; },
-                "freezebot": () => { isBotFrozen = true; },
-                "unfreezebot": () => { isBotFrozen = false; }
-            };
-
-            if (cheatMap[code] !== undefined) {
-                cheatMap[code]();
-                scorePlayerEl.textContent = playerScore;
-                updateBossEnvironment();
-                clearHardcoreElements();
-                resetPositions();
-                ballEl.style.display = "flex";
+            if(isFinalSequence)return;
+            const code=normalizeCode(cheatInput.value);
+            const score=/^(\d{1,3})xtest$/.exec(code);
+            let message="";
+            if(score&&Number(score[1])<=255){
+                setTestScore(Number(score[1]));message="Счёт установлен: "+playerScore;
+            }else if(code==="bosstest"||code==="finaltest"){
+                setTestScore(code==="bosstest"?250:255);message="Этап загружен";
+            }else if(code==="godtest"||code==="mortaltest"){
+                godModeActive=code==="godtest";message=godModeActive?"Неуязвимость включена":"Неуязвимость выключена";
+            }else if(code==="freezebot"||code==="unfreezebot"){
+                isBotFrozen=code==="freezebot";message=isBotFrozen?"Бот остановлен":"Бот разблокирован";
+            }else{
+                codeFeedback.textContent=code?"Неизвестный код":"Введи код";
+                cheatInput.focus();cheatInput.select();return;
             }
-            consoleOverlay.style.display = "none";
-            cheatInput.value = "";
-            inPause = false;
+            closeConsole();flashCode(message);
         }
+        submitArrowBtn.addEventListener("click",executeCheatCheck);
+        cheatInput.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();executeCheatCheck()}else if(e.key==="Escape"){e.preventDefault();closeConsole()}});
+        consoleRestartBtn.addEventListener("click",()=>{closeConsole();triggerFullReset()});
+        consoleCloseBtn.addEventListener("click",closeConsole);
 
-        submitArrowBtn.addEventListener("click", executeCheatCheck);
-        cheatInput.addEventListener("keydown", e => { if (e.key === "Enter") executeCheatCheck(); });
-        consoleRestartBtn.addEventListener("click", () => { consoleOverlay.style.display = "none"; cheatInput.value = ""; triggerFullReset(); });
-        consoleCloseBtn.addEventListener("click", () => { consoleOverlay.style.display = "none"; cheatInput.value = ""; inPause = false; });
-        async function initGame() {
-            try {
-                const r = await fetch("players.json?v=58");
-                if (r.ok) {
-                    const all = await r.json();
-                    legends = all.filter(p => p.layer === 2 || p.description === "Легенда");
-                    ordinaryPlayers = all.filter(p => p.layer !== 2 && p.description !== "Легенда");
-                }
-            } catch(e) { console.log(e); }
-            
-            if (legends.length === 0) { legends = [{ name: "Mendaly" }, { name: "SadFile" }, { name: "VOLONTER" }]; }
-            if (ordinaryPlayers.length === 0) { ordinaryPlayers = [{ name: "Mokinas48888" }, { name: "faret2" }, { name: "vladimat5" }]; }
-            
-            if (playerScore >= 250) {
-                playerEl.textContent = "You";
-            } else {
-                playerEl.textContent = getRandomLegend();
-            }
-            botTextEl.textContent = getRandomLegend();
-            
-            buildRibbons();
-            updateBossEnvironment();
-            
-            setTimeout(() => {
-                playerWidth = playerEl.offsetWidth || 120;
-                botWidth = botEl.offsetWidth || 120;
-                crackCanvas.width = botWidth;
-                crackCanvas.height = 35;
-                resetPositions();
-                gameActive = true;
-                if (animationFrameId) cancelAnimationFrame(animationFrameId);
-                runCountdown(() => {
-                    animationFrameId = requestAnimationFrame(gameLoop);
-                });
-            }, 50);
+        // Start immediately with fallback nicknames; the archive loads in the background.
+        async function initGame(){
+            legends=[{name:"Mendaly"},{name:"SadFile"},{name:"VOLONTER"}];
+            ordinaryPlayers=[{name:"Mokinas48888"},{name:"faret2"},{name:"vladimat5"}];
+            triggerFullReset();
+            try{
+                const r=await fetch("players.json?v=58");if(!r.ok)return;
+                const all=await r.json();if(!Array.isArray(all))return;
+                const l=all.filter(p=>p&&typeof p.name==="string"&&(p.layer===2||p.description==="Легенда"||String(p.color).toUpperCase()==="#FF0059"));
+                const o=all.filter(p=>p&&typeof p.name==="string"&&!l.includes(p));
+                if(l.length)legends=l;if(o.length)ordinaryPlayers=o;
+                if(playerScore===0&&countdownTimer&&roundPending){setRoundNames();measurePaddles();resetPositions()}
+            }catch(e){console.warn("Архив ников недоступен",e)}
+        }
+        function setRoundNames(){
+            playerEl.textContent=playerScore>=250?"You":getRandomLegend();
+            if(playerScore>=250){if(!bossName)bossName=botTextEl.textContent||getRandomLegend();botTextEl.textContent=bossName}
+            else botTextEl.textContent=getRandomLegend();
+        }
+        function measurePaddles(){
+            playerWidth=playerEl.offsetWidth||120;botWidth=botEl.offsetWidth||120;
+            crackCanvas.width=botWidth;crackCanvas.height=35;redrawCracks();
         }
 
         function getRandomLegend() { return legends[Math.floor(Math.random() * legends.length)].name; }
@@ -346,6 +377,8 @@
                 document.getElementById("left-ribbon").style.display = "block";
                 document.getElementById("right-ribbon").style.display = "block";
                 playerEl.textContent = "You";
+                if(!leftTrack.children.length)buildRibbons();
+                bossHud.hidden=false;paintBossHud();
                 
                 if (ashParticles.length === 0) {
                     for (let i = 0; i < 20; i++) {
@@ -362,12 +395,11 @@
                     }
                 }
                 
-                if (playerScore === 255) {
-                    nextAttackSpawnTime = Date.now() + (4000 + Math.random() * 4000);
-                }
+                if(playerScore===255&&!nextAttackSpawnTime)nextAttackSpawnTime=Date.now()+2400;
             } else {
                 document.body.style.background = "#ffffff";
-                stage.classList.remove("boss-mode");
+                stage.classList.remove("boss-mode","boss-final");
+                bossHud.hidden=true;
                 gameTitle.textContent = "sandpex — Легендарный Пинг-Понг";
                 document.getElementById("left-ribbon").style.display = "none";
                 document.getElementById("right-ribbon").style.display = "none";
@@ -382,6 +414,24 @@
                 canvasCracks = [];
                 crackCtx.clearRect(0, 0, crackCanvas.width, crackCanvas.height);
             }
+        }
+        function damageCount(){return Math.max(0,Math.min(10,playerScore-250+attackHits))}
+        function paintBossHud(){
+            if(playerScore<250)return;
+            const hp=10-damageCount();bossPhase.textContent="Фаза "+Math.min(6,playerScore-249)+"/6 · Прочность "+hp+"/10";
+            bossFill.style.width=(hp*10)+"%";bossHealth.setAttribute("aria-valuenow",hp);
+            bossHint.textContent=isFinalSequence?"Последний удар":playerScore===255?"Лови зелёные атаки ракеткой · "+attackHits+"/5":"Отбей атаку и пробей защиту";
+        }
+        function paintBossDamage(){
+            if(playerScore<250)return;
+            const damage=damageCount();
+            while(damageRendered<damage){damageRendered++;addStageCracks(Math.min(4,Math.ceil(damageRendered/2)))}
+            if(damage>0)botEl.style.filter="drop-shadow(0 0 "+Math.min(15,damage*1.6)+"px #ff003c)";
+            redrawCracks();paintBossHud();
+        }
+        function shakeBoss(){
+            botEl.classList.remove("bot-vibrate");void botEl.offsetWidth;botEl.classList.add("bot-vibrate");
+            const epoch=runEpoch;setTimeout(()=>{if(epoch===runEpoch)botEl.classList.remove("bot-vibrate")},450);
         }
         function removeAsh() {
             ashParticles.forEach(p => p.el.remove());
@@ -522,139 +572,86 @@
             playerEl.style.left = playerX + "px";
             botEl.style.left = botX + "px";
             playerPaddleHits = 0;
-            orbSpeedMultiplier = 1.0 + (playerScore - 250) * 0.04;
+            orbSpeedMultiplier = 1.0 + Math.max(0,playerScore - 250) * 0.04;
+            ballEl.style.left=ballX+"px";ballEl.style.top=ballY+"px";
         }
 
-        stage.addEventListener("pointermove", e => {
+        function movePaddle(e) {
             if (!gameActive || inPause || isFinalSequence) return;
             const rect = stage.getBoundingClientRect();
             let relativeX = (e.clientX - rect.left) * 900 / rect.width - (playerWidth / 2);
             playerX = Math.max(0, Math.min(900 - playerWidth, relativeX));
             playerEl.style.left = playerX + "px";
-        });
-
-        window.addEventListener("click", e => {
-            if (!gameActive || inPause || playerScore !== 255 || !attackButton || !isPadOverAttack || isFinalSequence) return;
-            
-            attackHits++;
-            removeAttackButton();
-            
-            if (attackHits <= 4) {
-                botEl.classList.add("bot-vibrate");
-                addStageCracks(attackHits);
-                
-                if (attackHits === 1) botEl.style.filter = "drop-shadow(0 0 4px #ff003c)";
-                else if (attackHits === 2) botEl.style.filter = "drop-shadow(0 0 6px #ff003c) blur(0.3px)";
-                else if (attackHits === 3) botEl.style.filter = "drop-shadow(0 0 9px #ff003c) blur(0.5px)";
-                else if (attackHits === 4) botEl.style.filter = "drop-shadow(0 0 14px #ff003c) invert(0.1) blur(0.8px)";
-                
-                setTimeout(() => { botEl.classList.remove("bot-vibrate"); }, 500);
-                nextAttackSpawnTime = Date.now() + (4000 + Math.random() * 4000);
-            } else if (attackHits >= 5) {
-                triggerThreeHeavyShakes();
-            }
-        });
-        function triggerThreeHeavyShakes() {
-            isFinalSequence = true;
-            clearHardcoreElements();
-            removeAsh();
-
-            botEl.classList.add("bot-heavy-shake-1");
-            
-            setTimeout(() => {
-                botEl.classList.remove("bot-heavy-shake-1");
-                crackGlow = true;
-                redrawCracks();
-                botEl.classList.add("bot-heavy-shake-2");
-                
-                setTimeout(() => {
-                    botEl.classList.remove("bot-heavy-shake-2");
-                    botEl.classList.add("bot-heavy-shake-3");
-                    
-                    setTimeout(() => {
-                        botEl.classList.remove("bot-heavy-shake-3");
-                        slowDropWhiteBall();
-                    }, 700);
-                }, 500);
-            }, 500);
         }
-
-        function slowDropWhiteBall() {
-            let proj = document.createElement("div");
-            proj.className = "final-projectile";
-            proj.style.left = (botX + (botWidth / 2) - 8) + "px";
-            proj.style.top = "-30px";
+        stage.addEventListener("pointermove",movePaddle);
+        stage.addEventListener("pointerdown",e=>{if(e.target!==settingsBtn)movePaddle(e)});
+        function hitBoss(){
+            if(!gameActive||inPause||playerScore!==255||!attackButton||!isPadOverAttack||isFinalSequence)return false;
+            removeAttackButton();attackHits++;paintBossDamage();shakeBoss();
+            if(attackHits>=5)triggerThreeHeavyShakes();
+            else nextAttackSpawnTime=Date.now()+2800+Math.random()*2400;
+            return true;
+        }
+        stage.addEventListener("click",hitBoss);
+        window.addEventListener("keydown",e=>{
+            if(e.target===cheatInput||e.repeat)return;
+            if(e.code==="Space"&&hitBoss())e.preventDefault();
+            if(e.key==="Escape"){if(consoleOpen)closeConsole();else openConsole()}
+        });
+        function triggerThreeHeavyShakes(){
+            if(isFinalSequence)return;
+            isFinalSequence=true;gameActive=false;cancelRoundTimers();closeConsole();
+            if(animationFrameId!==null)cancelAnimationFrame(animationFrameId);animationFrameId=null;
+            clearHardcoreElements();removeAsh();ballEl.style.display="none";settingsBtn.disabled=true;
+            stage.classList.add("boss-final");botEl.classList.remove("bot-vibrate");paintBossHud();
+            const epoch=runEpoch,steps=["bot-heavy-shake-1","bot-heavy-shake-2","bot-heavy-shake-3"];
+            function step(i){
+                if(epoch!==runEpoch)return;
+                botEl.classList.remove(...steps);
+                if(i===steps.length){slowDropWhiteBall();return}
+                crackGlow=true;redrawCracks();botEl.classList.add(steps[i]);
+                setTimeout(()=>step(i+1),[590,650,850][i]);
+            }
+            step(0);
+        }
+        function slowDropWhiteBall(){
+            const epoch=runEpoch,proj=document.createElement("div");
+            proj.className="final-projectile";proj.style.left=(botX+botWidth/2-8)+"px";proj.style.top="0px";
             stage.appendChild(proj);
-            
-            let curY = -30;
-            let targetY = 35;
-            
-            function animateProj() {
-                curY += 1.2;
-                proj.style.transform = `translate3d(0, ${curY}px, 0)`;
-                if (curY < targetY) {
-                    requestAnimationFrame(animateProj);
-                } else {
-                    proj.remove();
-                    executeShatterExplosion();
-                }
+            const start=performance.now(),from=-25,to=30+paddleHeight/2-8;
+            function animateProj(now){
+                if(epoch!==runEpoch){proj.remove();return}
+                const t=Math.min(1,(now-start)/1150),y=from+(to-from)*t*t;
+                proj.style.transform="translate3d(0,"+y+"px,0)";
+                if(t<1)requestAnimationFrame(animateProj);else{proj.remove();executeShatterExplosion()}
             }
             requestAnimationFrame(animateProj);
         }
-
-        function executeShatterExplosion() {
-            const rect = botEl.getBoundingClientRect();
-            const stageRect = stage.getBoundingClientRect();
-            const botLeftRelative = (rect.left - stageRect.left) * 900 / stageRect.width;
-            const botTopRelative = (rect.top - stageRect.top) * 600 / stageRect.height;
-            
-            botEl.style.opacity = "0";
-            ballEl.style.display = "none";
-            crackCtx.clearRect(0, 0, crackCanvas.width, crackCanvas.height);
-            
-            for (let i = 0; i < 65; i++) {
-                let shard = document.createElement("div");
-                shard.className = "bot-particle-shard";
-                shard.textContent = Math.random() > 0.5 ? "⚡" : "✦";
-                shard.style.left = (botLeftRelative + Math.random() * botWidth) + "px";
-                shard.style.top = (botTopRelative + Math.random() * 25) + "px";
+        function executeShatterExplosion(){
+            const epoch=runEpoch;
+            botEl.style.opacity="0";ballEl.style.display="none";crackCtx.clearRect(0,0,crackCanvas.width,crackCanvas.height);
+            const ring=document.createElement("div");ring.className="boss-impact";ring.style.left=(botX+botWidth/2)+"px";ring.style.top="48px";stage.appendChild(ring);
+            setTimeout(()=>ring.remove(),680);
+            for(let i=0;i<64;i++){
+                const shard=document.createElement("div");shard.className="boss-fragment";
+                const x=botX+Math.random()*botWidth,y=30+Math.random()*paddleHeight,w=3+Math.random()*8;
+                shard.style.left=x+"px";shard.style.top=y+"px";shard.style.width=w+"px";shard.style.height=(w*(.65+Math.random()))+"px";
                 stage.appendChild(shard);
-                
-                shatterParticles.push({
-                    el: shard,
-                    x: parseFloat(shard.style.left),
-                    y: parseFloat(shard.style.top),
-                    vx: (Math.random() - 0.5) * 3.5,
-                    vy: (Math.random() - 0.3) * 2.8,
-                    alpha: 1.0,
-                    fade: 0.005 + Math.random() * 0.008
-                });
+                shatterParticles.push({el:shard,x:0,y:0,vx:(Math.random()-.5)*8,vy:(Math.random()-.35)*5,angle:Math.random()*360,spin:(Math.random()-.5)*10,life:1000+Math.random()*650});
             }
-            
-            function runShatterLoop() {
-                if (shatterParticles.length === 0) {
-                    try {
-                        let perms = JSON.parse(localStorage.getItem("user_permissions") || "[]");
-                        if (!perms.includes("pingpongwin")) {
-                            perms.push("pingpongwin");
-                            localStorage.setItem("user_permissions", JSON.stringify(perms));
-                        }
-                    } catch(e) { console.error(e); }
-                    
-                    triggerVictorySequence();
-                    return;
+            let previous=performance.now(),start=previous;
+            function runShatterLoop(now){
+                if(epoch!==runEpoch)return;
+                const dt=Math.max(.1,Math.min(3,(now-previous)/16.667));previous=now;
+                for(let i=shatterParticles.length-1;i>=0;i--){
+                    const p=shatterParticles[i],alpha=Math.max(0,1-(now-start)/p.life);
+                    if(alpha<=0){p.el.remove();shatterParticles.splice(i,1);continue}
+                    p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=.035*dt;p.angle+=p.spin*dt;
+                    p.el.style.transform="translate3d("+p.x+"px,"+p.y+"px,0) rotate("+p.angle+"deg)";p.el.style.opacity=alpha;
                 }
-                for (let i = shatterParticles.length - 1; i >= 0; i--) {
-                    let p = shatterParticles[i];
-                    p.x += p.vx; p.y += p.vy; p.vy += 0.02; p.alpha -= p.fade;
-                    if (p.alpha <= 0) {
-                        p.el.remove(); shatterParticles.splice(i, 1);
-                    } else {
-                        p.el.style.transform = `translate3d(${p.x - parseFloat(p.el.style.left)}px, ${p.y - parseFloat(p.el.style.top)}px, 0)`;
-                        p.el.style.opacity = p.alpha;
-                    }
-                }
-                requestAnimationFrame(runShatterLoop);
+                if(shatterParticles.length){requestAnimationFrame(runShatterLoop);return}
+                try{const saved=JSON.parse(localStorage.getItem("user_permissions")||"[]"),perms=Array.isArray(saved)?saved:[];if(!perms.includes("pingpongwin")){perms.push("pingpongwin");localStorage.setItem("user_permissions",JSON.stringify(perms))}}catch{}
+                triggerVictorySequence();
             }
             requestAnimationFrame(runShatterLoop);
         }
@@ -683,76 +680,41 @@
             readyBanner.textContent = "YOU WIN";
             readyBanner.style.display = "block";
             
-            setTimeout(() => {
-                triggerSpiralCurtain();
-            }, 2000);
+            const epoch=runEpoch;setTimeout(()=>{if(epoch===runEpoch)triggerSpiralCurtain()},1800);
         }
 
         function triggerSpiralCurtain(){
             curtain.style.display='block';curtain.style.opacity='0';curtain.style.transition='opacity .8s';requestAnimationFrame(()=>curtain.style.opacity='1');
-            setTimeout(()=>{curtain.style.display='none';overlay.style.display='flex';document.getElementById('overlay-title').textContent='Победа!';if(!document.getElementById('next-challenge')){const a=document.createElement('a');a.id='next-challenge';a.href='gd.html';a.className='btn';a.textContent='Следующее испытание';overlay.append(a)}},900)
+            const epoch=runEpoch;setTimeout(()=>{if(epoch!==runEpoch)return;curtain.style.display='none';overlay.style.display='flex';document.getElementById('overlay-title').textContent='Победа!';if(!document.getElementById('next-challenge')){const a=document.createElement('a');a.id='next-challenge';a.href='gd.html';a.className='btn';a.textContent='Следующее испытание';overlay.append(a)}},900)
         }
-        function handleGoal(isPlayerGoal) {
-            inPause = true;
-            if (isPlayerGoal) {
-                playerScore++;
-                scorePlayerEl.textContent = playerScore;
-            } else {
-                botScore++;
-                scoreBotEl.textContent = botScore;
+        function handleGoal(isPlayerGoal){
+            if(isFinalSequence||roundPending)return;
+            roundPending=true;syncPause();
+            if(isPlayerGoal){playerScore=Math.min(255,playerScore+1);scorePlayerEl.textContent=playerScore}
+            else{botScore++;scoreBotEl.textContent=botScore}
+            ballEl.style.display="none";clearHardcoreElements();
+            if(botScore>=5&&!godModeActive){
+                gameActive=false;cancelAnimationFrame(animationFrameId);document.getElementById("overlay-title").textContent="Вы проиграли!";overlay.style.display="flex";return;
             }
-
-            ballEl.style.display = "none";
-            clearHardcoreElements();
-
-            if (botScore === 5 && !godModeActive) {
-                gameActive = false;
-                if (animationFrameId) cancelAnimationFrame(animationFrameId);
-                document.getElementById("overlay-title").textContent = "Вы проиграли!";
-                overlay.style.display = "flex";
-                return;
+            if(playerScore>=250){
+                updateBossEnvironment();paintBossDamage();
+                if(isPlayerGoal&&playerScore>250)shakeBoss();
             }
-
-            if (playerScore >= 256) {
-                triggerVictorySequence();
-                return;
-            }
-
-            let delay = 1000;
-            if (playerScore === 250 && isPlayerGoal) {
-                delay = 3000;
-                readyBanner.style.display = "block";
-                updateBossEnvironment();
-            }
-
-            setTimeout(() => {
-                readyBanner.style.display = "none";
-                if (playerScore >= 250) {
-                    playerEl.textContent = "You";
-                } else {
-                    playerEl.textContent = getRandomLegend();
-                }
-                botTextEl.textContent = getRandomLegend();
-                
-                setTimeout(() => {
-                    playerWidth = playerEl.offsetWidth || 120;
-                    botWidth = botEl.offsetWidth || 120;
-                    crackCanvas.width = botWidth;
-                    crackCanvas.height = 35;
-                    redrawCracks();
-                    
-                    resetPositions();
-                    ballEl.style.display = "flex";
-                    inPause = false;
-                }, 20);
-            }, delay); 
+            const delay=playerScore===250&&isPlayerGoal?2700:1000;
+            if(playerScore===250&&isPlayerGoal)readyBanner.style.display="block";
+            const epoch=runEpoch;
+            roundTimer=setTimeout(()=>{
+                if(epoch!==runEpoch||!gameActive)return;
+                readyBanner.style.display="none";setRoundNames();measurePaddles();paintBossDamage();resetPositions();
+                if(playerScore===255)nextAttackSpawnTime=Date.now()+2200;
+                ballEl.style.display="flex";roundPending=false;roundTimer=0;syncPause();
+            },delay);
         }
 
         let lastGameTick=0;
         function gameLoop(ts=performance.now()) {
+            if(!gameActive||isFinalSequence)return;
             if(lastGameTick && ts-lastGameTick<12){animationFrameId=requestAnimationFrame(gameLoop);return}const dt=lastGameTick?Math.min(2,Math.max(.5,(ts-lastGameTick)/16.667)):1;lastGameTick=ts;
-            if (!gameActive) return;
-
             if (!inPause && !isFinalSequence) {
                 currentBallSpeedX += (ballSpeedX - currentBallSpeedX) * startLerpFactor;
                 currentBallSpeedY += (ballSpeedY - currentBallSpeedY) * startLerpFactor;
@@ -784,7 +746,7 @@
                     if (Math.random() < 0.008) spawnRedOrb();
 
                     if (playerScore >= 250 && playerScore <= 255) {
-                        plasmaGlobalTimer += 16.66;
+                        plasmaGlobalTimer += 16.66*dt;
                         if (plasmaGlobalTimer >= plasmaNextSpawnTime) {
                             plasmaGlobalTimer = 0;
                             
@@ -822,7 +784,7 @@
                         for (let i = activePlasmas.length - 1; i >= 0; i--) {
                             let p = activePlasmas[i];
                             let el = plasmaZones[p.nodeIndex];
-                            p.timer += 16.66;
+                            p.timer += 16.66*dt;
                             
                             if (p.state === 1) {
                                 if (p.timer >= 600) {
@@ -857,9 +819,9 @@
                             spawnAttackButton();
                         }
                         if (attackButton) {
-                            attackButton.x += attackButton.speedX;
-                            attackButton.y += attackButton.speedY;
-                            attackButton.angle += attackButton.rotSpeed;
+                            attackButton.x += attackButton.speedX*dt;
+                            attackButton.y += attackButton.speedY*dt;
+                            attackButton.angle += attackButton.rotSpeed*dt;
                             
                             if (attackButton.x <= 100 || attackButton.x >= 800 - attackButton.w) attackButton.speedX = -attackButton.speedX;
                             if (attackButton.y > 620) {
@@ -874,6 +836,8 @@
                                     attackButton.x + attackButton.w >= playerX && attackButton.x <= playerX + playerWidth) {
                                     isPadOverAttack = true;
                                     attackButton.el.style.background = "#27ae60";
+                                    // Catching the attack is a hit on both touch and desktop.
+                                    hitBoss();if(isFinalSequence)return;
                                 } else {
                                     isPadOverAttack = false;
                                     attackButton.el.style.background = "#2ecc71";
@@ -957,63 +921,20 @@
             ballEl.style.left = ballX + "px";
             ballEl.style.top = ballY + "px";
 
-            animationFrameId = requestAnimationFrame(gameLoop);
+            if(gameActive&&!isFinalSequence)animationFrameId = requestAnimationFrame(gameLoop);
         }
-        function triggerFullReset() {
-            document.getElementById("next-challenge")?.remove();lastGameTick=0;
-            if (animationFrameId) cancelAnimationFrame(animationFrameId);
-            playerScore = 0;
-            botScore = 0;
-            attackHits = 0;
-            godModeActive = false;
-            isBotFrozen = false;
-            isFinalSequence = false;
-            crackGlow = false;
-            scorePlayerEl.textContent = "0";
-            scoreBotEl.textContent = "0";
-            scorePlayerEl.className = "";
-            scoreBotEl.className = "";
-            readyBanner.textContent = "Are you ready?";
-            overlay.style.display = "none";
-            stage.classList.remove("boss-mode");
-            gameTitle.textContent = "sandpex — Легендарный Пинг-Понг";
-            document.body.style.setProperty("background", "#ffffff", "important");
-            botEl.style.opacity = "1";
-            ballEl.style.display = "flex";
-            
-            shatterParticles.forEach(p => p.el.remove());
-            shatterParticles = [];
-            
-            clearHardcoreElements();
-            removeAsh();
-            
-            leftTrack.innerHTML = "";
-            rightTrack.innerHTML = "";
-            document.getElementById("left-ribbon").style.display = "none";
-            document.getElementById("right-ribbon").style.display = "none";
-            
-            playerEl.textContent = getRandomLegend();
-            botTextEl.textContent = getRandomLegend();
-            botEl.style.filter = "none";
-            botEl.className = "paddle bot-paddle";
-            
-            canvasCracks = [];
-            if (crackCanvas.width && crackCanvas.height) {
-                crackCtx.clearRect(0, 0, crackCanvas.width, crackCanvas.height);
-            }
-            
-            setTimeout(() => {
-                playerWidth = playerEl.offsetWidth || 120;
-                botWidth = botEl.offsetWidth || 120;
-                crackCanvas.width = botWidth;
-                crackCanvas.height = 35;
-                resetPositions();
-                ballEl.style.display = "flex";
-                gameActive = true;
-                runCountdown(() => {
-                    animationFrameId = requestAnimationFrame(gameLoop);
-                });
-            }, 50);
+        function triggerFullReset(){
+            runEpoch++;cancelRoundTimers();closeConsole();clearTimeout(codeNoticeTimer);codeNotice.style.display="none";
+            if(animationFrameId!==null)cancelAnimationFrame(animationFrameId);animationFrameId=null;
+            document.getElementById("next-challenge")?.remove();stage.querySelectorAll(".final-projectile,.boss-impact,.boss-fragment").forEach(e=>e.remove());
+            shatterParticles=[];clearHardcoreElements();removeAsh();
+            playerScore=botScore=attackHits=damageRendered=0;bossName="";godModeActive=isBotFrozen=isFinalSequence=crackGlow=false;
+            plasmaGlobalTimer=0;plasmaNextSpawnTime=3000;nextAttackSpawnTime=0;lastGameTick=0;
+            scorePlayerEl.textContent=scoreBotEl.textContent="0";scorePlayerEl.className=scoreBotEl.className="";
+            readyBanner.textContent="Are you ready?";readyBanner.style.display="none";overlay.style.display="none";curtain.style.display="none";
+            botEl.style.display="flex";botEl.style.opacity="1";botEl.style.filter="none";botEl.className="paddle bot-paddle";ballEl.style.display="flex";settingsBtn.disabled=false;
+            canvasCracks=[];setRoundNames();updateBossEnvironment();measurePaddles();resetPositions();gameActive=true;
+            runCountdown();startLoop();
         }
 
         function getBotSpeed() {
@@ -1055,12 +976,7 @@
             clearHardcoreElements(); removeAsh(); window.location.href = "index.html";
         });
 
-        settingsBtn.addEventListener("click", () => {
-            if (!gameActive) return;
-            inPause = true;
-            consoleOverlay.style.display = "flex";
-            cheatInput.focus();
-        });
+        settingsBtn.addEventListener("click",openConsole);
 
         initGame();
     

@@ -63,7 +63,8 @@ const captured=new Chess();for(const move of ['e4','d5','exd5','Qxd5'])assert(ca
 console.log('PASS screenshot regression, exact opening positions, premove validation');
 const clocks=await import('../assets/chess/clock.js');
 const {flagWinnerForPosition}=await import('../supabase/functions/sandpex-chess/timeout.js');
-assert.deepEqual(Object.values(clocks.TIME_CONTROLS).map(x=>[x.base,x.increment]),[[60000,1000],[600000,0],[1800000,30000]]);
+assert.deepEqual(Object.values(clocks.TIME_CONTROLS).map(x=>[x.base,x.increment]),[[60000,60000],[600000,0],[1800000,1800000]]);
+const serverClocks=await import('../supabase/functions/sandpex-chess/clock.js');assert.deepEqual(clocks.TIME_CONTROLS,serverClocks.TIME_CONTROLS);
 const anchor=Date.now();const timed={mode:'ranked',time_control:'blitz',status:'active',clock_w_ms:60000,clock_b_ms:60000,clock_turn:'w',turn_started_at:new Date(anchor).toISOString()};
 assert.equal(clocks.clockRemaining(timed,'w',anchor+3500),56500);
 assert.equal(clocks.clockRemaining(timed,'b',anchor+3500),60000);

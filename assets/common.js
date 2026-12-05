@@ -419,7 +419,7 @@ export function updateHomeLink(){
  const nav=document.querySelector('.nav');if(!nav)return;
  const u=new URL(location.href),home=u.pathname.endsWith('/saddit.html')&&!['post','profile','me','community','people'].some(k=>u.searchParams.has(k));
  const existing=nav.querySelector('.nav-home');
- if(home){existing?.remove();return}
+ if(home||document.body.classList.contains('map-page')){existing?.remove();return}
  if(!existing)nav.prepend(el('a',{class:'nav-home',href:'saddit.html',title:'На главную: воспоминания'},glyph('arrow'),el('span',{},'На главную')));
 }
 export function installHeader(){

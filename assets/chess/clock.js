@@ -1,7 +1,7 @@
 export const TIME_CONTROLS=Object.freeze({
- blitz:{name:'Блиц',label:'1+1',base:60000,increment:1000,detail:'1 минута + 1 секунда за ход'},
+ blitz:{name:'Блиц',label:'1+1',base:60000,increment:60000,detail:'1 минута + 1 минута за ход'},
  standard:{name:'Стандарт',label:'10',base:600000,increment:0,detail:'10 минут без добавления'},
- long:{name:'Долгая',label:'30+30',base:1800000,increment:30000,detail:'30 минут + 30 секунд за ход'}
+ long:{name:'Долгая',label:'30+30',base:1800000,increment:1800000,detail:'30 минут + 30 минут за ход'}
 });
 export const validControl=value=>Object.hasOwn(TIME_CONTROLS,value);
 export const modeLabel=value=>validControl(value)?TIME_CONTROLS[value].name+' · '+TIME_CONTROLS[value].label:'Без часов';

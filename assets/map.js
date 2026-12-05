@@ -1,4 +1,4 @@
-import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openNickRequest,query,rpc,profileLabel,dateText} from './common.js?v=69';
+import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openNickRequest,query,rpc,profileLabel,dateText} from './common.js?v=71';
 import {fractureResult,primeSearchAudio} from './search-feedback.js?v=69';
 const view=$('map-view'),canvas=$('world'),search=$('map-search-input'),matches=$('matches'),selection=$('selection');
 const initialUrl=new URL(location.href),initialNick=initialUrl.searchParams.get('nick');let pendingInitialNick=initialNick;if(initialNick){initialUrl.searchParams.delete('nick');history.replaceState(null,'',initialUrl.href)}
@@ -153,7 +153,7 @@ function specialClick(p){
  const now=Date.now(),key=p.name.toLowerCase(),prev=clicks.get(key),n=prev&&now-prev.at<3000?prev.n+1:1;
  clicks.set(key,{at:now,n});
  if(p.name==='jeb_'&&n===3){rainbowUntil=now+10000;clicks.delete(key);schedule()}
- if(key==='horvard'&&n===10){clicks.delete(key);location.href='file1.html'}
+ if(key==='horvard'&&n===10){clicks.delete(key);location.href='file1.html?v=71'}
  if(key==='mokinas48888'&&n===10){clicks.delete(key);location.href='chess.html?training=1'}
  if(key==='topcaper'&&n===10){clicks.delete(key);location.href='file2.html'}
  if(p.name==='AC/DC')window.open('https://www.youtube.com/@acdc','_blank','noopener,noreferrer');
