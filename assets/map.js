@@ -1,5 +1,5 @@
 import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openNickRequest,query,rpc,profileLabel,dateText} from './common.js?v=58';
-import {fractureResult,primeSearchAudio} from './search-feedback.js?v=60';
+import {fractureResult,primeSearchAudio} from './search-feedback.js?v=61';
 const view=$('map-view'),canvas=$('world'),search=$('map-search-input'),matches=$('matches'),selection=$('selection');
 const initialUrl=new URL(location.href),initialNick=initialUrl.searchParams.get('nick');if(initialNick){initialUrl.searchParams.delete('nick');history.replaceState(null,'',initialUrl.href)}
 const editor=$('editor'),pointers=new Map(),ctx=canvas.getContext('2d',{alpha:false});

@@ -1,5 +1,5 @@
 // Local, cancellable visual feedback. All sound is synthesized; no media downloads.
-let audioContext=null,noise=null;
+let audioContext=null;
 export function primeSearchAudio(){
  try{
   const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)return;
@@ -7,49 +7,59 @@ export function primeSearchAudio(){
   if(audioContext.state==='suspended')audioContext.resume().catch(()=>{});
  }catch{}
 }
-// An original dry, splintering impact, followed by a long damped echo on the last hit.
+// Procedural one-shot percussion: a compact, low-fi crack with a hard onset.
+// No external sample, music, or game audio is used.
+function impactWave(sampleRate,strength,last=false,random=Math.random){
+ const length=Math.ceil(sampleRate*(last?.31:.21)),data=new Float32Array(length);
+ const loAlpha=1-Math.exp(-2*Math.PI*320/sampleRate),midAlpha=1-Math.exp(-2*Math.PI*2450/sampleRate);
+ let low=0,mid=0,phase=0,grain=0,nextGrain=0;
+ const steps=Math.max(1,Math.floor(sampleRate/14500));
+ const burst=(t,at,decay)=>t>=at?Math.exp(-(t-at)/decay)*Math.min(1,(t-at)/.0007):0;
+ for(let i=0;i<length;i++){
+  const t=i/sampleRate;
+  if(i>=nextGrain){grain=random()*2-1;nextGrain=i+steps}
+  low+=loAlpha*(grain-low);mid+=midAlpha*(grain-mid);
+  const rough=mid-low,edge=grain-mid;
+  const attack=Math.min(1,t/.00065),tail=Math.exp(-t/(last?.041:.026));
+  phase+=2*Math.PI*(48+(last?110:74)*Math.exp(-t/.025))/sampleRate;
+  const weight=Math.sin(phase)*Math.exp(-t/.038)*attack;
+  const knock=(Math.sin(t*2*Math.PI*285)+.45*Math.sin(t*2*Math.PI*517))*Math.exp(-t/.016)*attack;
+  // Micro-fractures merge into a single forceful attack rather than a chain of little tinks.
+  const breaks=burst(t,.010,.010)*.52+burst(t,.025,.014)*.37+(last?burst(t,.052,.025)*.52+burst(t,.089,.021)*.20:0);
+  const crunch=(rough*.92+edge*.18)*(.97*attack*tail+breaks);
+  const raw=weight*(last?.43:.37)+knock*.20+crunch*1.35;
+  const finish=Math.min(1,(length-i)/(sampleRate*.017));
+  data[i]=Math.round(Math.tanh(raw*2.15)*Math.min(1.15,strength)*finish*440)/512
+ }
+ return data;
+}
 function impactSound(strength,last=false){
  try{
   const ac=audioContext;if(!ac||ac.state!=='running')return null;
-  const start=ac.currentTime+.006,master=ac.createGain(),compressor=ac.createDynamicsCompressor(),output=ac.createGain();
-  const nodes=[master,compressor,output];
-  master.gain.value=.78;compressor.threshold.value=-17;compressor.knee.value=9;compressor.ratio.value=3.5;compressor.attack.value=.002;compressor.release.value=.14;
-  master.connect(compressor);compressor.connect(output);output.connect(ac.destination);
+  const start=ac.currentTime+.006,source=ac.createBufferSource(),body=ac.createBiquadFilter(),compressor=ac.createDynamicsCompressor(),output=ac.createGain();
+  const nodes=[source,body,compressor,output];
+  const samples=impactWave(ac.sampleRate,strength,last),buf=ac.createBuffer(1,samples.length,ac.sampleRate);
+  buf.getChannelData(0).set(samples);source.buffer=buf;
+  body.type='lowpass';body.frequency.value=4600;body.Q.value=.55;
+  compressor.threshold.value=-12;compressor.knee.value=6;compressor.ratio.value=2.8;compressor.attack.value=.001;compressor.release.value=.10;
+  output.gain.value=.83;
+  source.connect(body);body.connect(compressor);compressor.connect(output);output.connect(ac.destination);
   let disposed=false,releaseTimer=0;
   const dispose=()=>{if(disposed)return;disposed=true;clearTimeout(releaseTimer);for(const n of nodes){try{n.disconnect()}catch{}}};
-  const stop=()=>{if(disposed)return;try{const t=ac.currentTime;output.gain.cancelScheduledValues(t);output.gain.setValueAtTime(output.gain.value,t);output.gain.linearRampToValueAtTime(0,t+.04)}catch{}clearTimeout(releaseTimer);releaseTimer=setTimeout(dispose,65)};
-  if(!noise){noise=ac.createBuffer(1,Math.ceil(ac.sampleRate*.65),ac.sampleRate);const data=noise.getChannelData(0);for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1}
-  // Each partial is short and non-melodic; the low strike and jagged noise transients are separate.
-  const tone=(freq,end,t,d,level,type='triangle')=>{
-   const o=ac.createOscillator(),g=ac.createGain();nodes.push(o,g);o.type=type;o.frequency.setValueAtTime(freq,t);o.frequency.exponentialRampToValueAtTime(end,t+d);
-   g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(level,t+.0015);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g);g.connect(master);o.start(t);o.stop(t+d+.006)
-  };
-  const snap=(t,d,level,frequency,q=.95)=>{
-   const src=ac.createBufferSource(),bp=ac.createBiquadFilter(),g=ac.createGain();nodes.push(src,bp,g);src.buffer=noise;bp.type='bandpass';bp.frequency.value=frequency;bp.Q.value=q;
-   g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(level,t+.0015);g.gain.exponentialRampToValueAtTime(.0001,t+d);
-   src.connect(bp);bp.connect(g);g.connect(master);src.start(t,Math.random()*.045,d+.005);src.stop(t+d+.009)
-  };
-  const scale=last?1.12:strength;
-  tone(last?147:113,45,start,.12,.19*scale);
-  snap(start,.047,.30*scale,960,.8);
-  snap(start+.002,.065,.37*scale,2830,1.05);
-  snap(start+.019,.057,.22*scale,1650,1.1);
-  snap(start+.036,.055,.17*scale,3700,.82);
-  snap(start+.077,.075,.09*scale,1180,.7);
+  const stop=()=>{if(disposed)return;try{const t=ac.currentTime;output.gain.cancelScheduledValues(t);output.gain.setValueAtTime(output.gain.value,t);output.gain.linearRampToValueAtTime(0,t+.035)}catch{}clearTimeout(releaseTimer);releaseTimer=setTimeout(dispose,60)};
   if(last){
-   // A wider crash with a few irregular secondary bits, followed by an actual feedback delay.
-   snap(start+.009,.16,.28,650,.72);tone(175,65,start+.012,.16,.10);
-   for(let i=0;i<10;i++){const t=start+.055+i*.024+Math.random()*.021;const f=1200+Math.random()*3400;snap(t,.044+Math.random()*.055,.12*(1-i/15),f,.9)}
-   const delay=ac.createDelay(1.5),damp=ac.createBiquadFilter(),feedback=ac.createGain(),wet=ac.createGain();
+   // A compact room-like tail, instead of the previous long corridor echo.
+   const delay=ac.createDelay(.8),damp=ac.createBiquadFilter(),feedback=ac.createGain(),wet=ac.createGain();
    nodes.push(delay,damp,feedback,wet);
-   delay.delayTime.value=.43;damp.type='lowpass';damp.frequency.value=2350;damp.Q.value=.45;feedback.gain.value=.69;wet.gain.value=.58;
-   master.connect(delay);delay.connect(damp);damp.connect(feedback);feedback.connect(delay);damp.connect(wet);wet.connect(compressor);
-   // A quieter early reflection makes the first repeats feel like a large empty room.
-   const early=ac.createDelay(.8),earlyFilter=ac.createBiquadFilter(),earlyGain=ac.createGain();nodes.push(early,earlyFilter,earlyGain);
-   early.delayTime.value=.17;earlyFilter.type='lowpass';earlyFilter.frequency.value=3500;earlyGain.gain.value=.25;
-   master.connect(early);early.connect(earlyFilter);earlyFilter.connect(earlyGain);earlyGain.connect(compressor);
+   delay.delayTime.value=.235;damp.type='lowpass';damp.frequency.value=1900;damp.Q.value=.43;feedback.gain.value=.46;wet.gain.value=.47;
+   body.connect(delay);delay.connect(damp);damp.connect(feedback);feedback.connect(delay);damp.connect(wet);wet.connect(compressor);
+   const early=ac.createDelay(.3),earlyFilter=ac.createBiquadFilter(),earlyGain=ac.createGain();nodes.push(early,earlyFilter,earlyGain);
+   early.delayTime.value=.083;earlyFilter.type='lowpass';earlyFilter.frequency.value=2900;earlyGain.gain.value=.18;
+   body.connect(early);early.connect(earlyFilter);earlyFilter.connect(earlyGain);earlyGain.connect(compressor);
+   output.gain.setValueAtTime(.83,start+1.85);output.gain.linearRampToValueAtTime(0,start+2.16);
   }
-  releaseTimer=setTimeout(dispose,last?8200:650);
+  source.start(start);source.stop(start+samples.length/ac.sampleRate+.006);
+  releaseTimer=setTimeout(dispose,last?2250:420);
   return stop;
  }catch{return null}
 }
