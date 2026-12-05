@@ -1,10 +1,62 @@
 import {el,btn,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openAccount} from '../common.js?v=65';
-import {Chess,replay,record,labels,LEVELS} from './engine.js?v=66';
+import {Chess,replay,record,labels,LEVELS,analyze} from './engine.js?v=67';
+import {premoveDestinations,legalPremove} from './premove.js?v=67';
 const main=document.getElementById('chess-main'),params=new URLSearchParams(location.search);
 const files='abcdefgh',pieces={k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'};
 const pieceNames={k:'король',q:'ферзь',r:'ладья',b:'слон',n:'конь',p:'пешка'};
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 let lobby=null,game=null,chess=null,review=-1,selected=null,flipped=false,arrows=[],marks=new Set(),draft=null,arrowMode=false,boardWrap,board,svg,boardStatus,moveList,assessment,actionArea,topPlayer,bottomPlayer,mouse=null,ghost=null,pending=false,loading=false,userId=null,lastLobbyKey='',polling=false,loadGeneration=0,lastLobbyPoll=0,lastGamePoll=0,provisional=null,pieceLayer,annotationLayer,cellNodes=new Map(),pieceNodes=new Map(),flashMove=null,flashTimer=0;
+let premove=null,premovesEnabled=true,rematchWaiting=null,postgameBusy=false,waitingOpponent=null;
+let analysisCache=new Map(),analysisJobs=new Map(),analysisWorker=null,analysisFailed=new Set();
+const settingKey=()=> 'sandpex-chess-settings:'+userId;
+const analysisStorageKey=()=> 'sandpex-chess-analysis-v3:'+userId;
+function loadChessSettings(){try{const data=JSON.parse(localStorage.getItem(settingKey())||'{}');premovesEnabled=data.premoves!==false}catch{premovesEnabled=true}}
+function saveChessSettings(){try{localStorage.setItem(settingKey(),JSON.stringify({premoves:premovesEnabled}))}catch{}}
+function openChessSettings(){
+ const {body,close}=dialog('Настройки шахмат');
+ const toggle=el('input',{type:'checkbox'});toggle.checked=premovesEnabled;
+ toggle.addEventListener('change',()=>{premovesEnabled=toggle.checked;saveChessSettings();if(!premovesEnabled)clearPremove();});
+ body.append(el('label',{class:'chess-setting'},el('div',{},el('b',{},'Предходы'),el('p',{class:'chess-help'},'Задай один ход заранее во время ожидания соперника. Он выполнится только если останется законным.')),toggle),btn('Готово',close,'primary'));
+}
+function loadAnalysisCache(){analysisCache=new Map();analysisFailed.clear();try{const data=JSON.parse(localStorage.getItem(analysisStorageKey())||'[]');if(Array.isArray(data))for(const [k,v] of data.slice(-240))if(typeof k==='string'&&v?.method==='expected-v3'&&labels[v.label])analysisCache.set(k,v)}catch{}}
+function saveAnalysisCache(){while(analysisCache.size>240)analysisCache.delete(analysisCache.keys().next().value);try{localStorage.setItem(analysisStorageKey(),JSON.stringify([...analysisCache]))}catch{}}
+function cancelAnalysisJobs(){analysisWorker?.terminate();analysisWorker=null;analysisJobs.clear();analysisFailed.clear()}
+function analysisKey(m,i){return game.id+':'+i+':'+m.from+m.to+(m.promotion||'')}
+function rawHistory(){return provisional?[...game.history,provisional]:game.history}
+function getOwnAnalysis(m,i){if(game?.mode!=='training'||m?.color!==game.color)return null;return analysisCache.get(analysisKey(m,i))||m.analysis||null}
+function assessedIndex(){
+ if(game?.mode!=='training')return -1;const h=rawHistory(),i=atPly()-1;
+ if(review!==-1)return h[i]?.color===game.color?i:-1;
+ for(let j=i;j>=0;j--)if(h[j].color===game.color)return j;
+ return -1;
+}
+function finishAnalysis(key,a){
+ const job=analysisJobs.get(key);if(!job)return;analysisJobs.delete(key);
+ if(job.gen!==loadGeneration)return;
+ if(a&&labels[a.label]){analysisCache.set(key,a);saveAnalysisCache()}else analysisFailed.add(key);
+ if(game?.id!==job.gameId||game.mode!=='training')return;
+ const i=assessedIndex(),m=rawHistory()[i];
+ if(a&&m&&analysisKey(m,i)===key&&job.fresh&&review===-1&&chess?.get(m.to)?.color===game.color)playFlash({...m,analysis:a});
+ renderHistory();renderAnnotation();
+}
+function runFallback(job){
+ setTimeout(()=>{if(!analysisJobs.has(job.key))return;try{finishAnalysis(job.key,analyze(replay(job.history),job.move,job.history.length,{maxDepth:5,budgetMs:230,maxNodes:150000}))}catch{finishAnalysis(job.key,null)}},0)
+}
+function requestCurrentAnalysis(){
+ const i=assessedIndex();if(i<0)return;const h=rawHistory(),m=h[i],key=analysisKey(m,i);
+ if(getOwnAnalysis(m,i)?.method==='expected-v3'||analysisJobs.has(key)||analysisFailed.has(key))return;
+ const job={key,history:h.slice(0,i).map(({from,to,promotion})=>({from,to,...(promotion?{promotion}:{})})),move:{from:m.from,to:m.to,...(m.promotion?{promotion:m.promotion}:{})},gen:loadGeneration,gameId:game.id,fresh:!!provisional&&i===h.length-1};
+ analysisJobs.set(key,job);
+ if(typeof Worker==='undefined'){runFallback(job);return}
+ try{
+  if(!analysisWorker){
+   analysisWorker=new Worker(new URL('assets/chess/analysis-worker.js?v=67',location.href),{type:'module'});
+   analysisWorker.onmessage=({data})=>finishAnalysis(data.key,data.analysis);
+   analysisWorker.onerror=()=>{analysisWorker?.terminate();analysisWorker=null;for(const j of analysisJobs.values())runFallback(j)};
+  }
+  analysisWorker.postMessage({key,history:job.history,move:job.move});
+ }catch{runFallback(job)}
+}
 function errorText(e){return String(e?.message||e||'Не удалось выполнить действие')}
 async function api(action,extra={}){
  if(!state.db||!state.user)throw Error('Войдите в аккаунт SandPex');
@@ -23,12 +75,15 @@ function lobbyView(){
  const hero=el('section',{class:'chess-hero'},el('div',{},el('div',{class:'chess-kicker'},'SandPex · Шахматный клуб'),el('h1',{},p.cleared===3?'Добро пожаловать в клуб':'Три шахматных испытания'),el('p',{},p.cleared===3?'Приглашай друзей, улучшай рейтинг и играй в своём темпе.':'Победи ботов по очереди, чтобы открыть рейтинговые партии с друзьями.')),p.cleared===3?el('div',{class:'chess-rating'},'♜ ',p.rating,el('small',{},'ELO')):el('div',{class:'chess-emblem','aria-hidden':'true'},'♞'));
  const levels=el('section',{class:'chess-lobby-grid'});
  LEVELS.forEach((v,i)=>{const level=i+1,done=p.cleared>=level,locked=level>p.cleared+1,b=btn(training?.level===level?'Продолжить':done?'Сыграть снова':locked?'Закрыто':'Начать партию',()=>working(b,async()=>{if(training?.level===level)return openGame(training.id);const r=await api('start',{level});await openGame(r.game_id)}),done?'secondary':'primary');b.disabled=locked||!!training&&training.level!==level;levels.append(el('div',{class:'chess-card chess-level'},el('div',{class:'chess-level-mark'},['♟','♞','♜'][i]),el('span',{class:'tag '+(done?'green':'')},done?'✓ Пройдено':locked?'Закрыто':'Испытание '+level),el('h2',{},v.name),el('small',{},'Примерная сила: '+v.elo+' ELO'),b))});
- const children=[hero,el('h2',{},'Испытания · '+p.cleared+'/3'),levels];
+ const children=[hero,el('div',{class:'chess-lobby-title'},el('h2',{},'Испытания · '+p.cleared+'/3'),btn('⚙ Настройки',openChessSettings,'ghost',true)),levels];
  if(p.cleared===3){
+  if(!ratingGame){
+   children.push(el('section',{class:'chess-card chess-match-card'},el('div',{},el('h2',{},'Рейтинговая игра'),el('p',{class:'chess-help'},'Выбери соперника из друзей, которые открыли клуб.')),btn('Найти игру',()=>beginSearch().catch(displayError),'primary')));
+  }
   const friends=el('div',{class:'chess-list'}),invites=el('div',{class:'chess-list'}),history=el('div',{class:'chess-list'});
   for(const f of lobby.friends){const b=btn('Пригласить',()=>working(b,async()=>{await api('invite',{target:f.id});toast('Приглашение отправлено');await refreshLobby(true)}),'primary',true);b.disabled=f.cleared<3||!!ratingGame||lobby.invites.some(i=>i.sender_id===f.id||i.recipient_id===f.id);friends.append(el('div',{class:'chess-person'},el('div',{},el('b',{},f.nickname),el('small',{},f.cleared===3?f.rating+' ELO':'Не прошёл три уровня ('+f.cleared+'/3)')),b))}
   if(!lobby.friends.length)friends.append(empty('Добавь друзей в SandPex, чтобы пригласить их.'));
-  for(const i of lobby.invites){const incoming=i.recipient_id===userId;const accept=btn('Принять',()=>working(accept,async()=>{const r=await api('accept',{target:i.id});await openGame(r.game_id)}),'primary',true);accept.disabled=!!ratingGame;const decline=btn(incoming?'Отклонить':'Отменить',()=>working(decline,async()=>{await api(incoming?'decline':'cancel',{target:i.id});await refreshLobby(true)}),'ghost',true);invites.append(el('div',{class:'chess-person'},el('div',{},el('b',{},i.nickname),el('small',{},incoming?'Входящее приглашение':'Ожидает ответа')),el('div',{class:'row'},incoming?accept:null,decline)))}
+  for(const i of lobby.invites){const incoming=i.recipient_id===userId;const accept=btn('Принять',()=>working(accept,async()=>{const r=await api('accept',{target:i.id});await openGame(r.game_id)}),'primary',true);accept.disabled=!!ratingGame;const decline=btn(incoming?'Отклонить':'Отменить',()=>working(decline,async()=>{await api(incoming?'decline':'cancel',{target:i.id});await refreshLobby(true)}),'ghost',true);invites.append(el('div',{class:'chess-person'},el('div',{},el('b',{},i.nickname),el('small',{},i.rematch_game_id?(incoming?'Предложение реванша':'Реванш · ожидает ответа'):(incoming?'Входящее приглашение':'Ожидает ответа'))),el('div',{class:'row'},incoming?accept:null,decline)))}
   if(!lobby.invites.length)invites.append(empty('Нет приглашений'));
   if(ratingGame){const b=btn('Открыть партию',()=>openGame(ratingGame.id).catch(displayError),'primary');children.push(el('section',{class:'chess-card'},el('h2',{},'Активная партия'),el('p',{},'Соперник: '+describeGame(ratingGame)),b))}
   for(const g of lobby.games.filter(g=>g.mode==='ranked'&&g.status==='finished')){const color=g.white_id===userId?'w':'b',delta=color==='w'?g.delta_w:g.delta_b;history.append(el('div',{class:'chess-game-row'},el('div',{},el('b',{},describeGame(g)),el('small',{},(g.winner==='draw'?'Ничья':g.winner===color?'Победа':'Поражение')+' · '+signed(delta)+' ELO')),btn('Партия',()=>openGame(g.id).catch(displayError),'ghost',true)))}
@@ -43,12 +98,59 @@ function lobbyView(){
 }
 async function refreshLobby(force=false){
  if(!state.profile||loading)return;loading=true;const id=state.profile.id,gen=loadGeneration;
- try{const data=await api('lobby');if(gen!==loadGeneration||id!==state.profile?.id)return;lobby=data;const key=JSON.stringify(data);if(force||key!==lastLobbyKey){lastLobbyKey=key;lobbyView()}}
+ try{const data=await api('lobby');if(gen!==loadGeneration||id!==state.profile?.id)return;lobby=data;const key=JSON.stringify(data);if(force||key!==lastLobbyKey){lastLobbyKey=key;lobbyView();if(game?.status==='finished'&&game.mode==='ranked')renderControls()}}
  finally{loading=false}
 }
+async function beginSearch(previous=null){
+ if(pending||postgameBusy)return;
+ await refreshLobby(true);if(!lobby)return;
+ const active=lobby.games.find(g=>g.mode==='ranked'&&g.status==='active');if(active)return openGame(active.id);
+ const previousOpponent=previous&&game?(game.white_id===userId?game.black_id:game.white_id):null;
+ const rating=lobby.progress.rating;
+ const eligible=lobby.friends.filter(f=>f.cleared===3).sort((a,b)=>
+   Number(a.id===previousOpponent)-Number(b.id===previousOpponent)||Math.abs(a.rating-rating)-Math.abs(b.rating-rating));
+ const {body,close}=dialog('Найти новую игру');
+ body.append(el('p',{class:'chess-help'},'Доступные соперники, сначала с близким рейтингом. Партия начнётся после согласия друга.'));
+ const list=el('div',{class:'chess-list'});
+ for(const f of eligible){
+  const inv=lobby.invites.find(i=>i.sender_id===f.id||i.recipient_id===f.id),incoming=inv?.recipient_id===userId;
+  const b=btn(incoming?'Принять':inv?'Ожидает ответа':'Пригласить',()=>working(b,async()=>{
+   const r=await api(incoming?'accept':'invite',{target:incoming?inv.id:f.id});
+   close();if(r.game_id){waitingOpponent=null;await openGame(r.game_id);return}
+   waitingOpponent=f.id;toast('Приглашение отправлено');if(game)await backLobby();else await refreshLobby(true)
+  }),'primary',true);b.disabled=!!inv&&!incoming;
+  list.append(el('div',{class:'chess-person'},el('div',{},el('b',{},f.nickname),el('small',{},f.rating+' ELO'+(f.id===previousOpponent?' · предыдущий соперник':''))),b))
+ }
+ body.append(eligible.length?list:empty('Пока нет друзей, которые прошли все три уровня.'),btn('Закрыть',close,'ghost'))
+}
+async function postgameAction(action,target){
+ if(!game||game.status!=='finished'||postgameBusy)return;const id=game.id,gen=loadGeneration;postgameBusy=true;renderControls();
+ try{
+  const r=await api(action,action==='rematch'?{game:id}:{target});
+  if(gen!==loadGeneration||game?.id!==id)return;
+  if(r.game_id){rematchWaiting=null;await openGame(r.game_id);return}
+  rematchWaiting=action==='rematch'?id:null;
+  if(action==='rematch')toast('Предложение реванша отправлено');
+  await refreshLobby(true)
+ }catch(e){if(gen===loadGeneration){displayError(e);await refreshLobby(true).catch(()=>{})}}
+ finally{if(gen===loadGeneration){postgameBusy=false;if(game?.id===id)renderControls()}}
+}
+function rematchInvite(){
+ if(!game)return null;const opponent=game.white_id===userId?game.black_id:game.white_id;
+ return lobby?.invites.find(i=>(i.sender_id===userId&&i.recipient_id===opponent)||(i.recipient_id===userId&&i.sender_id===opponent))
+}
+async function pollPostgame(){
+ const id=game?.id,gen=loadGeneration;await refreshLobby();
+ if(gen!==loadGeneration||game?.id!==id)return;
+ const invite=rematchInvite();
+ if(invite?.sender_id===userId)rematchWaiting=id;
+ const active=lobby?.games.find(g=>g.mode==='ranked'&&g.status==='active'&&g.id!==id&&((g.white_id===game.white_id&&g.black_id===game.black_id)||(g.white_id===game.black_id&&g.black_id===game.white_id)));
+ if(rematchWaiting===id&&active){rematchWaiting=null;await openGame(active.id)}
+ else if(rematchWaiting===id&&!invite){rematchWaiting=null;renderControls()}
+}
 function setUrl(id){const u=new URL(location.href);u.searchParams.delete('training');id?u.searchParams.set('game',id):u.searchParams.delete('game');history.replaceState(null,'',u)}
-async function openGame(id){if(!uuid.test(id))return;const gen=loadGeneration;const g=await api('get',{game:id});if(gen!==loadGeneration)return;await refreshLobby();if(gen!==loadGeneration)return;game=g;review=-1;selected=null;provisional=null;clearFlash();arrows=[];marks.clear();draft=null;flipped=game.color==='b';setUrl(id);buildGame();updateGame()}
-async function backLobby(){if(pending){toast('Подожди окончания текущего запроса');return}clearFlash();game=null;chess=null;provisional=null;setUrl(null);lastLobbyKey='';await refreshLobby(true)}
+async function openGame(id){if(!uuid.test(id))return;const gen=loadGeneration;const g=await api('get',{game:id});if(gen!==loadGeneration)return;await refreshLobby();if(gen!==loadGeneration)return;game=g;review=-1;selected=null;provisional=null;premove=null;waitingOpponent=null;rematchWaiting=null;clearFlash();arrows=[];marks.clear();draft=null;flipped=game.color==='b';setUrl(id);buildGame();updateGame()}
+async function backLobby(){if(pending){toast('Подожди окончания текущего запроса');return}clearFlash();premove=null;game=null;chess=null;provisional=null;setUrl(null);lastLobbyKey='';await refreshLobby(true)}
 function playerNode(){const n=el('div',{class:'chess-player'});return n}
 function buildGame(){
  topPlayer=playerNode();bottomPlayer=playerNode();boardStatus=el('div',{class:'chess-state',role:'status'});moveList=el('div',{class:'chess-move-list'});assessment=el('div');actionArea=el('div',{class:'chess-actions'});
@@ -61,9 +163,12 @@ function buildGame(){
  const head=el('div',{class:'row'},btn('‹ К клубу',()=>backLobby().catch(displayError),'ghost',true),el('strong',{},game.mode==='training'?LEVELS[game.level-1].name+' · бот '+LEVELS[game.level-1].elo:'Рейтинговая партия'));
  main.replaceChildren(head,el('div',{class:'chess-play'},el('section',{class:'chess-board-area'},topPlayer,boardWrap,bottomPlayer,el('div',{class:'chess-mobile-tools'},flip,arrow,clear),el('p',{class:'chess-help'},'ПКМ: проведи от клетки к клетке для стрелки, нажми на клетку для отметки. На телефоне включи «Стрелки».')),el('aside',{class:'chess-panel'},game.mode==='training'?el('section',{class:'chess-card chess-analysis-card'},el('div',{class:'chess-card-title'},el('span',{class:'chess-analysis-symbol'},'✧'),'Анализ хода'),assessment):null,el('section',{class:'chess-card'},boardStatus,actionArea),el('section',{class:'chess-card'},el('h3',{},'Ходы'),moveList,nav))))
 }
-const visibleHistory=()=>provisional?[...game.history,provisional]:game.history;
-const atPly=()=>review===-1?visibleHistory().length:review;
-function setReview(ply){if(!game||pending)return;review=ply===game.history.length?-1:ply;selected=null;clearFlash();updateGame()}
+const visibleHistory=()=>rawHistory().map((m,i)=>{
+ if(game.mode!=='training'||m.color!==game.color){if(!m.analysis)return m;const {analysis,...safe}=m;return safe}
+ const a=getOwnAnalysis(m,i);return a&&a!==m.analysis?{...m,analysis:a}:m
+});
+const atPly=()=>review===-1?rawHistory().length:review;
+function setReview(ply){if(!game||pending)return;review=ply===game.history.length?-1:ply;selected=null;premove=null;clearFlash();updateGame()}
 function gameResult(){return game.winner==='draw'?'Ничья':game.winner===game.color?'Победа!':'Поражение'}
 function renderPlayers(){
  const info=lobby?.games.find(x=>x.id===game.id);const make=(node,c)=>{
@@ -85,7 +190,7 @@ function movePiece(from,to,animate){
  const node=pieceNodes.get(from);if(!node)return;removePiece(to);pieceNodes.delete(from);pieceNodes.set(to,node);node.style.opacity='';setPiecePosition(node,to,animate)
 }
 function renderBoard(motions=[],animate=true){
- if(!game)return;const g=chess,check=g.in_check(),last=visibleHistory()[atPly()-1],legal=new Set(selected&&canPlay()?g.moves({square:selected,verbose:true}).map(m=>m.to):[]),rows=[];
+ if(!game)return;const g=chess,check=g.in_check(),last=visibleHistory()[atPly()-1],legal=new Set(selected?(canPlay()?g.moves({square:selected,verbose:true}).map(m=>m.to):canQueuePremove()?premoveDestinations(g,selected,game.color):[]):[]),rows=[];
  // Keep the 64 cells and the piece layer mounted; only positions and highlights are updated.
  for(const m of motions){
   movePiece(m.from,m.to,animate);
@@ -93,7 +198,7 @@ function renderBoard(motions=[],animate=true){
  }
  const occupied=new Set();
  for(let y=0;y<8;y++)for(let x=0;x<8;x++){const f=flipped?7-x:x,r=flipped?y+1:8-y,s=files[f]+r,p=g.get(s);
-  const c='chess-square'+((x+y)%2?' dark':'')+(last&&(last.from===s||last.to===s)?' last':'')+(selected===s?' selected':'')+(legal.has(s)?' legal':'')+(p?' occupied':'')+(p?.type==='k'&&p.color===g.turn()&&check?' check':'');
+  const c='chess-square'+((x+y)%2?' dark':'')+(last&&(last.from===s||last.to===s)?' last':'')+(selected===s?' selected':'')+(premove&&(premove.from===s||premove.to===s)?' premove':'')+(legal.has(s)?' legal':'')+(p?' occupied':'')+(p?.type==='k'&&p.color===g.turn()&&check?' check':'');
   let cell=cellNodes.get(s);
   if(!cell){const node=el('button',{type:'button','data-square':s,onkeydown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();tap(s)}},onclick:e=>{if(e.detail===0)tap(s)}});const rankLabel=el('span',{class:'chess-coordinate rank'}),fileLabel=el('span',{class:'chess-coordinate file'});node.append(rankLabel,fileLabel);cell={node,rankLabel,fileLabel};cellNodes.set(s,cell)}
   cell.node.className=c;cell.node.setAttribute('aria-label',s+(p?' '+(p.color==='w'?'белый ':'чёрный ')+pieceNames[p.type]:''));cell.rankLabel.textContent=r;cell.rankLabel.hidden=x!==0;cell.fileLabel.textContent=files[f];cell.fileLabel.hidden=y!==7;rows.push(cell.node);
@@ -104,12 +209,22 @@ function renderBoard(motions=[],animate=true){
  if(board.firstElementChild!==rows[0]||board.childElementCount!==64)board.replaceChildren(...rows);
  renderArrows();renderAnnotation()
 }
-function assessedMove(){if(game?.mode!=='training')return null;const h=visibleHistory(),last=h[atPly()-1];return review===-1?(last?.color===game.color?last:h[atPly()-2]):last}
+function assessedMove(){const i=assessedIndex();if(i<0)return null;const m=visibleHistory()[i];if(m.analysis&&m.analysis.method!=='expected-v3'){const {analysis,...fresh}=m;return fresh}return m}
 function clearFlash(){clearTimeout(flashTimer);flashMove=null;flashTimer=0}
-function playFlash(m){if(game?.mode!=='training'||!['great','brilliant'].includes(m?.analysis?.label))return;clearFlash();flashMove=m;flashTimer=setTimeout(()=>{flashMove=null;if(game)renderAnnotation()},1150)}
+function playFlash(m){if(game?.mode!=='training'||m?.color!==game.color||!['great','brilliant'].includes(m?.analysis?.label))return;clearFlash();flashMove=m;flashTimer=setTimeout(()=>{flashMove=null;if(game)renderAnnotation()},1150)}
 function renderAnnotation(){
- if(!annotationLayer)return;annotationLayer.replaceChildren();if(game?.mode!=='training')return;
- const m=flashMove||assessedMove(),a=m?.analysis;if(!a||!m.to)return;const [x,y]=coords(m.to),lab=labels[a.label]||labels.good;
+ if(!annotationLayer)return;annotationLayer.replaceChildren();
+ if(game?.status==='finished'&&game.reason==='Мат'&&atPly()===game.history.length&&game.winner!=='draw'){
+  const loser=game.winner==='w'?'b':'w';
+  for(let r=1;r<=8;r++)for(const f of files){const sq=f+r,p=chess.get(sq);if(p?.type==='k'&&p.color===loser){
+   const [x,y]=coords(sq),ring=el('div',{class:'chess-mate-ring','aria-hidden':'true'}),tag=el('div',{class:'chess-mate-tag'},'Мат!');
+   ring.style.left=x*12.5+'%';ring.style.top=y*12.5+'%';tag.style.left=Math.max(15,Math.min(85,(x+.5)*12.5))+'%';tag.style.top=Math.max(5,Math.min(88,(y+.2)*12.5))+'%';annotationLayer.append(ring,tag);return
+  }}
+ }
+ if(game?.mode!=='training')return;
+ const m=flashMove||assessedMove(),a=m?.analysis;
+ // Never attach our rating to the opponent's piece, an emptied square, or an opponent ply in review.
+ if(!a||m.color!==game.color||!m.to||chess.get(m.to)?.color!==game.color)return;const [x,y]=coords(m.to),lab=labels[a.label]||labels.good;
  const mark=el('div',{class:'chess-square-rating','data-label':a.label,title:lab[1]},lab[0]);
  mark.style.left=((x+1)*12.5)+'%';mark.style.top=(y*12.5)+'%';annotationLayer.append(mark);
  if(flashMove){const flash=el('div',{class:'chess-special-flash','data-label':a.label},el('span',{class:'chess-flash-icon'},lab[0]),el('strong',{},lab[1]));
@@ -122,18 +237,45 @@ function renderArrows(){if(!svg)return;svg.replaceChildren();for(const m of mark
   svg.append(svgEl('line',{x1:sx,y1:sy,x2:bx,y2:by,stroke:'#e9a23c','stroke-width':.18,'stroke-linecap':'round',opacity:.86}),svgEl('polygon',{points:[ex+ux*.09+','+(ey+uy*.09),bx-uy*.25+','+(by+ux*.25),bx+uy*.25+','+(by-ux*.25)].join(' '),fill:'#e9a23c',opacity:.92}))
  }}
 function canPlay(){return game?.status==='active'&&review===-1&&!pending&&chess.turn()===game.color}
+function canQueuePremove(){return premovesEnabled&&game?.status==='active'&&review===-1&&!!chess&&((pending&&!!provisional)||(!pending&&chess.turn()!==game.color))}
+function clearPremove(){premove=null;selected=null;if(game&&chess){renderBoard();renderControls()}}
+function queuePremove(move){if(!canQueuePremove())return;premove=move;selected=null;renderBoard();renderControls()}
+function schedulePremove(){
+ if(!premove||!game)return;
+ if(game.status!=='active'){clearPremove();return}
+ if(!canPlay())return;
+ const id=game.id;setTimeout(()=>{
+  if(game?.id!==id||!premove||!canPlay())return;
+  const queued=premove;const m=legalPremove(chess,queued,game.color);premove=null;selected=null;
+  if(!m){renderBoard();renderControls();toast('Предход отменён: ход стал невозможен');return}
+  performMove(queued)
+ },0)
+}
 function pointerDown(e){
  if(!game||mouse||!(e.button===0||e.button===2))return;const s=squareAt(e);if(!s)return;e.preventDefault();boardWrap.setPointerCapture(e.pointerId);const annotate=e.button===2||arrowMode;mouse={id:e.pointerId,from:s,annotate,x:e.clientX,y:e.clientY,moved:false};if(annotate){draft={from:s,to:s};return}
- const p=chess.get(s);if(canPlay()&&p?.color===game.color){mouse.piece=p}
+ const p=chess.get(s);if((canPlay()||canQueuePremove())&&p?.color===game.color){mouse.piece=p}
 }
 function pointerMove(e){if(!mouse||e.pointerId!==mouse.id)return;const s=squareAt(e);if(mouse.annotate){if(s){draft={from:mouse.from,to:s};renderArrows()}return}if(Math.hypot(e.clientX-mouse.x,e.clientY-mouse.y)>7)mouse.moved=true;if(mouse.piece&&mouse.moved){if(!ghost){ghost=el('span',{class:'chess-piece chess-drag-ghost '+(mouse.piece.color==='b'?'black':'')},pieces[mouse.piece.type]);document.body.append(ghost);const node=pieceNodes.get(mouse.from);if(node)node.style.opacity='0';const size=boardWrap.getBoundingClientRect().width/8;ghost.style.fontSize=Math.round(size*.85)+'px'}ghost.style.left=e.clientX+'px';ghost.style.top=e.clientY+'px'}}
 function cancelPointer(){const node=mouse&&pieceNodes.get(mouse.from);if(node)node.style.opacity='';mouse=null;draft=null;ghost?.remove();ghost=null;if(svg)renderArrows()}
 function pointerUp(e){if(!mouse||e.pointerId!==mouse.id)return;const m=mouse,s=squareAt(e);cancelPointer();if(!s)return;if(m.annotate){if(m.from===s){marks.has(s)?marks.delete(s):marks.add(s)}else{const idx=arrows.findIndex(a=>a.from===m.from&&a.to===s);if(idx>=0)arrows.splice(idx,1);else arrows.push({from:m.from,to:s})}renderArrows();return}if(m.moved&&m.piece&&m.from!==s){selected=m.from;tap(s,true)}else tap(s)}
-function tap(s,dragged=false){if(!canPlay())return;const p=chess.get(s);if(selected===s){selected=null;renderBoard();return}
+function tap(s,dragged=false){
+ const normal=canPlay(),pre=canQueuePremove();if(!normal&&!pre)return;const p=chess.get(s);
+ if(pre){
+  if(selected===s){selected=null;renderBoard();return}
+  if(selected&&premoveDestinations(chess,selected,game.color).includes(s)){
+   const from=selected,fig=chess.get(from);
+   if(fig?.type==='p'&&s[1]===(game.color==='w'?'8':'1')){
+    const {body,close}=dialog('Превращение пешки · предход');const row=el('div',{class:'chess-promotion'});
+    for(const promotion of ['q','r','b','n'])row.append(btn(pieces[promotion],()=>{close();if(canPlay())performMove({from,to:s,promotion});else queuePremove({from,to:s,promotion})},'ghost'));body.append(row);return
+   }
+   queuePremove({from,to:s});return
+  }
+  selected=p?.color===game.color?s:null;renderBoard();return
+ }if(selected===s){selected=null;renderBoard();return}
  if(selected){const valid=chess.moves({square:selected,verbose:true}).filter(m=>m.to===s);if(valid.length){const from=selected;if(valid.some(m=>m.promotion)){const {body,close}=dialog('Превращение пешки');const row=el('div',{class:'chess-promotion'});for(const m of valid){row.append(btn(pieces[m.promotion],()=>{close();performMove({from,to:s,promotion:m.promotion},dragged)},'ghost'))}body.append(row);return}performMove({from,to:s},dragged);return}}
  selected=p?.color===game.color?s:null;renderBoard()
 }
-async function performMove(move,dragged=false){if(!canPlay())return;selected=null;arrows=[];marks.clear();clearFlash();await mutate('move',{move},dragged)}
+async function performMove(move,dragged=false){if(!canPlay())return;premove=null;selected=null;arrows=[];marks.clear();clearFlash();await mutate('move',{move},dragged)}
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function mutate(action,extra={},dragged=false){
  if(pending||!game)return;const id=game.id,gen=loadGeneration,revision=game.revision,oldLength=game.history.length,start=Date.now();pending=true;
@@ -141,35 +283,58 @@ async function mutate(action,extra={},dragged=false){
   if(action==='move'){
    const local=replay(game.history);provisional=record(local,extra.move);review=-1;updateGame([provisional],!dragged)
   }else updateGame();
-  const g=await api(action,{game:id,revision,...extra});
+  const g=await api(action,{game:id,revision,...extra,...(action==='move'&&game.mode==='training'?{local_analysis:true}:{})});
   // The user's piece settles before the bot's move is animated.
   if(action==='move'&&g.history.length>oldLength+1)await delay(Math.max(0,190-(Date.now()-start)));
   if(game?.id!==id||gen!==loadGeneration)return;
   const localMove=provisional,confirmed=g.history[oldLength],confirmedLocal=localMove&&confirmed&&localMove.from===confirmed.from&&localMove.to===confirmed.to&&localMove.promotion===confirmed.promotion;
-  game=g;review=-1;provisional=null;pending=false;
-  if(action==='move'&&g.mode==='training')playFlash(confirmed);
+  game=g;review=-1;provisional=null;pending=false;if(g.status!=='active')premove=null;
+  if(action==='move'&&g.mode==='training'&&confirmed?.analysis?.method==='expected-v3')playFlash(confirmed);
   const motions=action==='move'&&confirmedLocal?g.history.slice(oldLength+1):[];
-  updateGame(motions);
+  updateGame(motions);schedulePremove();
   if(game.status==='finished'){await refreshLobby(true);toast(gameResult()+(game.mode==='ranked'?' · '+signed(game.delta)+' ELO':''))}
  }catch(e){
   if(game?.id!==id||gen!==loadGeneration)return;
-  displayError(e);provisional=null;updateGame();
+  displayError(e);provisional=null;premove=null;updateGame();
   try{const g=await api('get',{game:id});if(game?.id===id&&gen===loadGeneration){game=g;review=-1}}catch{}
   if(game?.id===id&&gen===loadGeneration){pending=false;updateGame()}
  }finally{if(game?.id===id&&gen===loadGeneration&&pending){provisional=null;pending=false;updateGame()}}
 }
 function renderHistory(){
- const h=visibleHistory(),nodes=[];for(let i=0;i<h.length;i+=2){nodes.push(el('small',{},(i/2+1)+'.'));for(let j=i;j<Math.min(i+2,h.length);j++){const m=h[j],b=el('button',{type:'button',class:atPly()===j+1?'current':'',onclick:()=>setReview(j+1)},m.san,game.mode==='training'&&m.analysis?el('span',{class:'chess-annotation-badge','data-label':m.analysis.label,title:labels[m.analysis.label]?.[1]},labels[m.analysis.label]?.[0]):null);nodes.push(b)}if(i+1===h.length)nodes.push(el('span'))}
+ const h=visibleHistory(),nodes=[];for(let i=0;i<h.length;i+=2){nodes.push(el('small',{},(i/2+1)+'.'));for(let j=i;j<Math.min(i+2,h.length);j++){const m=h[j],b=el('button',{type:'button',class:atPly()===j+1?'current':'',onclick:()=>setReview(j+1)},m.san,game.mode==='training'&&m.color===game.color&&m.analysis?el('span',{class:'chess-annotation-badge','data-label':m.analysis.label,title:labels[m.analysis.label]?.[1]},labels[m.analysis.label]?.[0]):null);nodes.push(b)}if(i+1===h.length)nodes.push(el('span'))}
  moveList.replaceChildren(...nodes);if(atPly()===h.length)moveList.scrollTop=moveList.scrollHeight;
  assessment.replaceChildren();if(game.mode!=='training')return;
  const m=assessedMove();
- if(provisional&&pending){assessment.append(el('div',{class:'chess-analysis-wait'},el('span',{class:'chess-analysis-spinner'}),'Оцениваем ход ',el('strong',{},provisional.san),'…'));return}
- if(m?.analysis){const a=m.analysis,lab=labels[a.label]||labels.good;assessment.append(el('div',{class:'chess-assessment','data-label':a.label},el('div',{class:'chess-assessment-heading'},el('span',{class:'chess-analysis-badge'},lab[0]),el('div',{},el('strong',{},lab[1]),el('div',{class:'chess-analysis-san'},m.san)),el('span',{class:'chess-analysis-eval'},Math.abs(a.score)>=9999?(a.score>0?'+Мат':'−Мат'):signed(Math.round(a.score)/100))),el('div',{class:'chess-analysis-details'},el('span',{},'Лучший найденный ход'),el('b',{},a.best)),typeof a.expectedLoss==='number'?el('div',{class:'chess-analysis-details'},el('span',{},'Потеря шансов (оценка)'),el('b',{},Math.round(a.expectedLoss*100)+' п. п.')):null,el('div',{class:'chess-help'},a.method==='expected-v2'?'Оценка SandPex · глубина '+a.depth:'Предыдущий алгоритм оценки')))}
- else assessment.append(el('p',{class:'chess-help'},'После твоего хода здесь появится оценка.'))
+ if(m&&!m.analysis){requestCurrentAnalysis();const key=analysisKey(m,assessedIndex());
+  if(analysisFailed.has(key))assessment.append(el('p',{class:'chess-help'},'Не удалось оценить твой ход. ',btn('Повторить',()=>{analysisFailed.delete(key);renderHistory()},'ghost',true)));
+  else assessment.append(el('div',{class:'chess-analysis-wait'},el('span',{class:'chess-analysis-spinner'}),'Оцениваем твой ход ',el('strong',{},m.san),'…'));
+  return
+ }
+ if(m?.analysis){const a=m.analysis,lab=labels[a.label]||labels.good;assessment.append(el('div',{class:'chess-assessment','data-label':a.label},el('div',{class:'chess-assessment-heading'},el('span',{class:'chess-analysis-badge'},lab[0]),el('div',{},el('strong',{},lab[1]),el('div',{class:'chess-analysis-san'},'Твой ход · '+m.san)),el('span',{class:'chess-analysis-eval'},Math.abs(a.score)>=9999?(a.score>0?'+Мат':'−Мат'):signed(Math.round(a.score)/100))),el('div',{class:'chess-analysis-details'},el('span',{},'Лучший найденный ход'),el('b',{},a.best)),typeof a.expectedLoss==='number'?el('div',{class:'chess-analysis-details'},el('span',{},'Потеря шансов (оценка)'),el('b',{},Math.round(a.expectedLoss*100)+' п. п.')):null,el('div',{class:'chess-help'},['expected-v2','expected-v3'].includes(a.method)?'Оценка SandPex · глубина '+a.depth:'Предыдущий алгоритм оценки')))}
+ else assessment.append(el('p',{class:'chess-help'},review!==-1&&atPly()>0?'Ход бота не оценивается. Выбери свой ход в истории.':'После твоего хода здесь появится оценка.'))
 }
 function renderControls(){
  boardStatus.textContent=game.status==='finished'?gameResult()+' · '+game.reason:pending?(provisional?(game.mode==='training'?'Бот думает…':'Ход отправляется…'):'Сохранение…'):review!==-1?'Просмотр позиции · '+review+'/'+game.history.length:chess.turn()===game.color?(chess.in_check()?'Твой ход · шах':'Твой ход'):(game.mode==='training'?'Ход бота':'Ход соперника');
- actionArea.replaceChildren();if(game.status==='finished'){if(game.mode==='ranked')actionArea.append(el('div',{class:'chess-result'},el('strong',{},signed(game.delta)+' ELO'),el('div',{class:'smalltext'},game.winner==='draw'?'Ничья · рейтинг не изменился':'Бонусы за сильные ходы: +'+game.bonus)));else if(game.winner==='w')actionArea.append(el('div',{class:'chess-result'},'Уровень пройден!'));actionArea.append(btn('К клубу',()=>backLobby().catch(displayError),'primary'));return}
+ actionArea.replaceChildren();
+ if(game.status==='finished'){
+  premove=null;
+  if(game.mode==='ranked'){
+   actionArea.append(el('div',{class:'chess-result'},el('strong',{},signed(game.delta)+' ELO'),el('div',{class:'smalltext'},game.winner==='draw'?'Ничья · рейтинг не изменился':'Бонусы за сильные ходы: +'+game.bonus)));
+   const invite=rematchInvite(),incoming=invite?.recipient_id===userId;
+   const active=lobby?.games.find(g=>g.mode==='ranked'&&g.status==='active');
+   if(active){actionArea.append(btn('Открыть новую партию',()=>openGame(active.id).catch(displayError),'primary'))}
+   else{
+    const rematch=btn(incoming?'Принять реванш':invite?'Реванш отправлен':'Реванш',()=>postgameAction(incoming?'accept':'rematch',invite?.id),'primary');
+    rematch.disabled=postgameBusy||!!invite&&!incoming;
+    actionArea.append(rematch);
+    if(invite){const decline=btn(incoming?'Отклонить':'Отменить реванш',()=>postgameAction(incoming?'decline':'cancel',invite.id),'ghost',true);decline.disabled=postgameBusy;actionArea.append(decline)}
+    const find=btn('Найти новую игру',()=>beginSearch(game.id).catch(displayError),'secondary');find.disabled=postgameBusy;actionArea.append(find)
+   }
+  }else if(game.winner==='w')actionArea.append(el('div',{class:'chess-result'},'Уровень пройден!'));
+  actionArea.append(btn('К клубу',()=>backLobby().catch(displayError),'ghost'));return
+ }
+ if(premove){const cancel=btn('Отменить предход',clearPremove,'ghost',true);actionArea.append(el('div',{class:'chess-premove-status'},el('span',{},'Предход: '+premove.from+' → '+premove.to),cancel))}
+
  const resign=btn('Сдаться',()=>{const {body,close}=dialog('Сдаться?');body.append(el('p',{},'Партия завершится поражением.'),btn('Сдаться',()=>{close();mutate('resign')},'danger'),btn('Отмена',close,'ghost'))},'danger',true);resign.disabled=pending;actionArea.append(resign);
  if(game.mode==='training'){const b=btn('Завершить вничью',()=>{const {body,close}=dialog('Ничья');body.append(el('p',{},'Уровень не будет считаться пройденным.'),btn('Ничья',()=>{close();mutate('offer_draw')},'primary'),btn('Отмена',close,'ghost'))},'ghost',true);b.disabled=pending;actionArea.append(b)}
  if(game.mode==='ranked'){if(!game.draw_by){const b=btn('Предложить ничью',()=>mutate('offer_draw'),'ghost',true);b.disabled=pending;actionArea.append(b)}else if(game.draw_by===userId)actionArea.append(el('p',{class:'chess-help'},'Предложение ничьей отправлено'));else{const a=btn('Принять ничью',()=>mutate('accept_draw'),'primary',true),b=btn('Отклонить',()=>mutate('decline_draw'),'ghost',true);a.disabled=b.disabled=pending;actionArea.append(a,b)}}
@@ -184,15 +349,19 @@ async function poll(){
    const id=game.id,gen=loadGeneration,oldLength=game.history.length;
    const g=await api('get',{game:id,known_revision:game.revision});
    if(!g.unchanged&&game?.id===id&&gen===loadGeneration&&!pending&&g.revision>game.revision){
-    game=g;selected=null;updateGame(review===-1?g.history.slice(oldLength):[]);if(game.status==='finished')await refreshLobby(true)
+    game=g;selected=null;if(g.status!=='active')premove=null;updateGame(review===-1?g.history.slice(oldLength):[]);schedulePremove();if(game.status==='finished')await refreshLobby(true)
    }
-  }else if(!game&&Date.now()-lastLobbyPoll>=6500){lastLobbyPoll=Date.now();await refreshLobby()}
+  }else if(game?.mode==='ranked'&&game.status==='finished'&&Date.now()-lastLobbyPoll>=2800){lastLobbyPoll=Date.now();await pollPostgame()}else if(!game&&Date.now()-lastLobbyPoll>=(waitingOpponent?2800:6500)){
+   lastLobbyPoll=Date.now();await refreshLobby();
+   if(waitingOpponent){const active=lobby?.games.find(g=>g.mode==='ranked'&&g.status==='active'&&[g.white_id,g.black_id].includes(waitingOpponent));if(active){waitingOpponent=null;await openGame(active.id)}else if(!lobby?.invites.some(i=>i.sender_id===userId&&i.recipient_id===waitingOpponent))waitingOpponent=null}
+  }
  }catch(e){console.warn('Chess refresh:',errorText(e))}finally{polling=false}
 }
 async function onAuth(){
  if(!state.ready)return;const id=state.profile?.id||null;if(id===userId&&(lobby||loading))return;
- if(id!==userId){userId=id;loadGeneration++;lobby=null;game=null;chess=null;lastLobbyKey='';provisional=null;clearFlash();pending=false;loading=false}
+ if(id!==userId){cancelAnalysisJobs();userId=id;loadGeneration++;lobby=null;game=null;chess=null;lastLobbyKey='';provisional=null;premove=null;waitingOpponent=null;rematchWaiting=null;postgameBusy=false;clearFlash();pending=false;loading=false;loadChessSettings();loadAnalysisCache()}
  if(!id||!state.confirmed||!state.terms||state.profile?.restricted){showWelcome();return}
  try{await refreshLobby(true);const requested=new URL(location.href).searchParams.get('game');if(requested&&uuid.test(requested)&&!game)await openGame(requested)}catch(e){main.replaceChildren(el('section',{class:'chess-card'},el('h2',{},'Шахматы недоступны'),notice(errorText(e),'error'),btn('Повторить',()=>onAuth(),'primary'),link('На карту','index.html')))}
 }
+window.addEventListener('keydown',e=>{if(e.key==='Escape'&&premove&&game)clearPremove()});
 installHeader();subscribe(()=>onAuth());init().then(onAuth);setInterval(poll,1000);window.addEventListener('focus',poll);document.addEventListener('visibilitychange',poll);

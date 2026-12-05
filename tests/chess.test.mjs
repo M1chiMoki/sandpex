@@ -23,7 +23,7 @@ function checkAnalysis(fen,move,allowed){
  const a=server.analyze(position,move,12);
  assert(allowed.includes(a.label),JSON.stringify({move,a,allowed}));
  assert.equal(position.fen(),before,'analysis must not alter the position');
- assert.equal(a.method,'expected-v2');assert(a.depth>=2);
+ assert.equal(a.method,'expected-v3');assert(a.depth>=2);
  assert(a.expectedLoss>=0&&a.expectedLoss<=1);
  assert.equal(a.bonus,a.label==='brilliant'?10:a.label==='great'?5:0);
  return a;
@@ -48,3 +48,16 @@ for(const fen of ['r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1','7k/P7/8/8/8/8/8/7K w -
  assert.deepEqual(rated,legal);
 }
 console.log('PASS expected-score regressions, true blunder, unique critical move, brilliant queen sacrifice, routine capture, checkmate, castling/promotion/en passant parity');
+
+// Regression from the user's comparison position: Bb5 is the uniquely strong
+// move; different positions must not get an opening annotation by coordinates.
+const bb5=new server.Chess('r2qkb1r/p1p1pp1p/1pn2np1/4p3/3P2b1/2N2N2/PPP2PPP/R1BQKB1R w KQkq - 0 10');
+assert.equal(server.analyze(bb5,{from:'f1',to:'b5'},18,{maxDepth:4,budgetMs:1200,maxNodes:300000}).label,'great');
+const offBook=new server.Chess();for(const m of ['e4','h5','Nf3','a5'])assert(offBook.move(m));
+assert.notEqual(server.analyze(offBook,{from:'b1',to:'c3'},4).label,'book');
+const theory=new server.Chess();for(const m of ['e4','e5','Nf3','Nc6','Bb5','a6','Ba4','Nf6'])assert(theory.move(m));
+assert.equal(server.analyze(theory,{from:'e1',to:'g1'},8).label,'book');
+const {premoveDestinations,legalPremove}=await import('../assets/chess/premove.js');
+const waiting=new Chess();waiting.move('e4');assert(premoveDestinations(waiting,'g1','w').includes('f3'));assert.equal(legalPremove(waiting,{from:'g1',to:'f3'},'w'),null);waiting.move('e5');assert(legalPremove(waiting,{from:'g1',to:'f3'},'w'));
+const captured=new Chess();for(const move of ['e4','d5','exd5','Qxd5'])assert(captured.move(move));assert.equal(legalPremove(captured,{from:'d5',to:'d6'},'w'),null);
+console.log('PASS screenshot regression, exact opening positions, premove validation');

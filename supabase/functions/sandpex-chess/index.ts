@@ -6,8 +6,10 @@ const reply=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const sq=/^[a-h][1-8]$/;
 function safeGame(g:any,uid:string){
- const {bonus_w,bonus_b,delta_w,delta_b,...rest}=g;
- return {...rest,...(g.status==='finished'?{bonus:g.winner==='draw'?0:g.white_id===uid?bonus_w:bonus_b,delta:g.white_id===uid?delta_w:delta_b}:{}),color:g.white_id===uid?'w':'b'};
+ const {bonus_w,bonus_b,delta_w,delta_b,history,...rest}=g;
+ const color=g.white_id===uid?'w':'b';
+ const safeHistory=history.map(({analysis,...m}:any)=>g.mode==='training'&&m.color===color&&analysis?{...m,analysis}:m);
+ return {...rest,history:safeHistory,...(g.status==='finished'?{bonus:g.winner==='draw'?0:g.white_id===uid?bonus_w:bonus_b,delta:g.white_id===uid?delta_w:delta_b}:{}),color:g.white_id===uid?'w':'b'};
 }
 Deno.serve(async req=>{
  if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
@@ -23,6 +25,18 @@ Deno.serve(async req=>{
   const uid=user.id,action=input.action;
   const rpc=async(name:string,args:any)=>{const {data,error}=await admin.rpc(name,args);if(error)throw Error(error.message);return data};
   if(action==='lobby')return reply(await rpc('chess_lobby',{p_uid:uid}));
+  if(action==='rematch'){
+    if(!uuid.test(input.game||''))throw Error('Партия не найдена');
+    const {data:previous,error:previousError}=await admin.from('chess_games').select('white_id,black_id').eq('id',input.game).eq('mode','ranked').eq('status','finished').or('white_id.eq.'+uid+',black_id.eq.'+uid).maybeSingle();
+    if(previousError||!previous)throw Error('Партия недоступна');
+    const opponent=previous.white_id===uid?previous.black_id:previous.white_id;
+    // Use existing protected invitations: the other player must accept, and
+    // ordinary friendship, blocks, unlock and active-game checks still apply.
+    const {data:invite,error:inviteError}=await admin.from('chess_invites').select('id,sender_id,recipient_id').eq('status','pending').gt('created_at',new Date(Date.now()-7*86400000).toISOString()).or('and(sender_id.eq.'+uid+',recipient_id.eq.'+opponent+'),and(sender_id.eq.'+opponent+',recipient_id.eq.'+uid+')').maybeSingle();
+    if(inviteError)throw Error('Не удалось проверить приглашение');
+    if(invite?.sender_id===uid)return reply({ok:true});
+    return reply(await rpc('chess_control',{p_uid:uid,p_action:invite?'accept':'invite',p_target:invite?invite.id:opponent,p_level:null}));
+  }
   if(['start','invite','accept','decline','cancel'].includes(action)){
     if(action==='start'&&(!Number.isInteger(input.level)||input.level<1||input.level>3))throw Error('Неизвестный уровень');
     if(action!=='start'&&!uuid.test(input.target||''))throw Error('Некорректный запрос');
@@ -52,11 +66,13 @@ Deno.serve(async req=>{
     if(!m||typeof m.from!=='string'||typeof m.to!=='string'||!sq.test(m.from)||!sq.test(m.to)||m.promotion!==undefined&&!['q','r','b','n'].includes(m.promotion))throw Error('Некорректный ход');
     const priorPositions=new Set<string>(),game=replay(history,priorPositions);if(game.turn()!==color||outcome(game))throw Error('Сейчас не ваш ход');
     const move={from:m.from,to:m.to,...(m.promotion?{promotion:m.promotion}:{})};
-    const analysis=analyze(game,move,history.length);
+    // Training feedback can be calculated locally in a worker. It never grants
+    // rating or progress; authoritative move validation and the bot stay here.
+    const analysis=g.mode==='ranked'||input.local_analysis!==true?analyze(game,move,history.length):undefined;
     // Ranked feedback is never returned per move. Bonus is calculated by the server.
     // Repeated positions are not bonus-eligible to discourage farming.
     if(g.mode==='ranked'){
-       if(!priorPositions.has(positionKey(game)))bonus=analysis.bonus;
+       if(!priorPositions.has(positionKey(game)))bonus=analysis!.bonus;
     }
     history=[...history,record(game,move,g.mode==='training'?analysis:undefined)];
     let result=outcome(game);

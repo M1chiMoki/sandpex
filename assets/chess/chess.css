@@ -89,3 +89,12 @@
 @media(max-width:1040px){.chess-lobby-shell{grid-template-columns:minmax(0,1fr) minmax(200px,240px);gap:12px}.chess-lobby-grid{grid-template-columns:1fr}}
 @media(max-width:760px){.chess-lobby-shell{grid-template-columns:1fr}.chess-leaderboard{position:static}.chess-rank-row{padding:10px 8px}.chess-analysis-card{order:-1}}
 @media(prefers-reduced-motion:reduce){.chess-special-flash,.chess-special-highlight,.chess-analysis-spinner{animation:none}}
+.chess-lobby-title{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}.chess-lobby-title h2{margin:0}
+.chess-setting{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:14px 0;margin-bottom:12px;cursor:pointer}.chess-setting input{width:24px;height:24px;accent-color:#4fac9a;flex:none}.chess-setting p{margin:5px 0 0}
+.chess-match-card{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-top:16px}.chess-match-card>div{flex:1;min-width:180px}.chess-match-card h2{margin:0 0 6px}
+.chess-square.premove{box-shadow:inset 0 0 0 100px #e57a7057,inset 0 0 0 3px #be4d50ab}.chess-premove-status{display:flex;justify-content:space-between;align-items:center;gap:8px;flex:1 0 100%;padding:8px;border-radius:8px;color:#df7779;background:#d66a6b16;border:1px solid #d66a6b44;font-size:12px}
+.chess-mate-ring{width:12.5%;height:12.5%;position:absolute;background:radial-gradient(circle,#ce4a5542 35%,#d25365ba 72%,#ee7a85 95%);border:2px solid #ffc1ba;box-sizing:border-box;box-shadow:inset 0 0 14px #b72b50;animation:mate-ring .8s cubic-bezier(.16,.76,.35,1) both;z-index:2}
+.chess-mate-tag{position:absolute;transform:translate(-50%,-30%);color:#fff3ec;background:#8f3548;border:1px solid #ffaba4;border-radius:8px;padding:5px 12px;font-weight:900;font-size:clamp(12px,3cqw,20px);box-shadow:0 4px 12px #511e3577;z-index:4;animation:chess-mate-pop .45s ease-out both}
+@keyframes mate-ring{0%{opacity:0;transform:scale(1.45)}65%{opacity:1;transform:scale(.92)}100%{opacity:.9;transform:scale(1)}}
+@keyframes chess-mate-pop{0%{opacity:0;transform:translate(-50%,-60%) scale(.6)}100%{opacity:1;transform:translate(-50%,-30%) scale(1)}}
+@media(prefers-reduced-motion:reduce){.chess-mate-ring,.chess-mate-tag{animation:none}}

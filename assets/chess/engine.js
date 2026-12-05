@@ -1,4 +1,4 @@
-import {rankPosition} from './vendor/garbo.js?v=66';
+import {rankPosition} from './vendor/garbo.js?v=67';
 import {Chess} from './rules.js?v=65';
 export {Chess};
 export const LEVELS=[{name:'Лёгкий',elo:'100',noise:850,random:.58},{name:'Средний',elo:'300',noise:380,random:.24},{name:'Сложный',elo:'750+',noise:95,random:.04}];
@@ -22,7 +22,25 @@ function search(g,depth,alpha,beta,ply){if(depth===0)return g.fastHasMove()?sign
 }
 export function rank(g,depth=2){const arr=[];for(const m of g.fastMoves()){const coord=g.fastCoordinates(m);g.fastPlay(m);const score=-search(g,depth-1,-Infinity,Infinity,1);g.fastUndo();arr.push({...coord,score})}return arr.sort((a,b)=>b.score-a.score)}
 export function chooseBot(g,level,random=Math.random){const cfg=LEVELS[level-1];const r=rank(g,level===3?3:2);if(!r.length)return null;if(random()<cfg.random)return r[Math.floor(random()*r.length)];const pool=r.slice(0,Math.min(8,r.length));return pool.map(m=>({...m,weight:m.score+random()*cfg.noise})).sort((a,b)=>b.weight-a.weight)[0]}
-const opening=new Set(['e2e4','d2d4','c2c4','g1f3','e7e5','c7c5','d7d5','e7e6','g8f6','b8c6','b1c3','d7d6','c1f4','f1c4','f1b5','f8c5','f8b4','g7g6','c7c6','c2c3','d2d3','f1e2','e1g1','e8g8']);
+// Opening membership is keyed by the exact board and side to move, not by
+// coordinates that might happen to recur in a completely different position.
+const bookLines=["e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 d6", "e4 e5 Nf3 Nc6 Bb5 Nf6 O-O Nxe4 d4 Nd6 Bxc6 dxc6", "e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d4 exd4 cxd4 Bb4+", "e4 e5 Nf3 Nc6 Bc4 Nf6 d3 Bc5 O-O d6 c3 O-O", "e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Na5 Bb5+ c6", "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nf6 Nc3 Bb4 Nxc6 bxc6", "e4 e5 Nf3 Nf6 Nxe5 d6 Nf3 Nxe4 d4 d5 Bd3", "e4 e5 Nf3 d6 d4 exd4 Nxd4 Nf6 Nc3 Be7", "e4 e5 Bc4 Nf6 d3 Nc6 Nf3 Bc5", "e4 e5 Nc3 Nf6 f4 d5 fxe5 Nxe4", "e4 e5 f4 exf4 Nf3 g5 h4 g4 Ne5", "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be3 e5", "e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 Nf6 Nc3 e5 Ndb5 d6", "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 g6 Be3 Bg7", "e4 c5 Nf3 e6 d4 cxd4 Nxd4 Nc6 Nc3 Qc7", "e4 c5 c3 Nf6 e5 Nd5 d4 cxd4 Nf3 Nc6", "e4 c5 Nc3 Nc6 f4 g6 Nf3 Bg7 Bc4 e6", "e4 e6 d4 d5 Nc3 Bb4 e5 c5 a3 Bxc3+ bxc3", "e4 e6 d4 d5 Nd2 Nf6 e5 Nfd7 Bd3 c5", "e4 e6 d4 d5 e5 c5 c3 Nc6 Nf3 Qb6", "e4 e6 d4 d5 exd5 exd5 Nf3 Nf6 Bd3 Bd6", "e4 c6 d4 d5 Nc3 dxe4 Nxe4 Bf5 Ng3 Bg6 h4 h6", "e4 c6 d4 d5 e5 Bf5 Nf3 e6 Be2 c5", "e4 c6 d4 d5 exd5 cxd5 Bd3 Nc6 c3 Nf6", "e4 d5 exd5 Qxd5 Nc3 Qa5 d4 Nf6 Nf3 c6", "e4 d5 exd5 Nf6 d4 Nxd5 Nf3 g6", "e4 d6 d4 Nf6 Nc3 g6 Be3 Bg7 Qd2 O-O", "e4 g6 d4 Bg7 Nc3 d6 Nf3 Nf6", "e4 Nf6 e5 Nd5 d4 d6 Nf3 dxe5 Nxe5", "d4 d5 c4 e6 Nc3 Nf6 Bg5 Be7 e3 O-O Nf3", "d4 d5 c4 dxc4 Nf3 Nf6 e3 e6 Bxc4 c5 O-O", "d4 d5 c4 c6 Nf3 Nf6 Nc3 dxc4 a4 Bf5", "d4 Nf6 c4 e6 Nc3 Bb4 e3 O-O Bd3 d5 Nf3", "d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O Be2 e5", "d4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3 Bg7", "d4 Nf6 c4 e6 Nf3 b6 g3 Ba6 Qa4 Bb7", "d4 Nf6 Nf3 g6 Bf4 Bg7 e3 O-O Be2 d6", "d4 d5 Nf3 Nf6 Bf4 e6 e3 c5 c3 Nc6", "d4 d5 Nc3 Nf6 Bg5 e6 e4 dxe4 Nxe4", "c4 e5 Nc3 Nf6 g3 d5 cxd5 Nxd5 Bg2", "c4 c5 Nc3 Nc6 g3 g6 Bg2 Bg7 Nf3", "Nf3 d5 g3 Nf6 Bg2 g6 O-O Bg7 d3 O-O", "Nf3 Nf6 c4 g6 g3 Bg7 Bg2 O-O O-O d6"];
+let openingBook;
+function bookMove(g,move,ply){
+ if(ply>=16)return false;
+ if(!openingBook){
+  openingBook=new Map();
+  for(const line of bookLines){
+   const b=new Chess();
+   for(const san of line.split(' ')){
+    const pos=positionKey(b),m=b.move(san);if(!m)throw Error('Invalid opening line: '+line+' / '+san);
+    if(!openingBook.has(pos))openingBook.set(pos,new Set());
+    openingBook.get(pos).add(m.from+m.to+(m.promotion||''));
+   }
+  }
+ }
+ return openingBook.get(positionKey(g))?.has(move.from+move.to+(move.promotion||''))===true;
+}
 // Expected score (win + half the draw probability), using a smooth centipawn
 // model. This is intentionally not a replica of a proprietary rating model.
 export const expectedScore=cp=>cp>=90000?1:cp<=-90000?0:1/(1+Math.exp(-cp/215));
@@ -30,11 +48,12 @@ const uci=m=>m.from+m.to+(m.promotion||'');
 const cpDisplay=cp=>Math.max(-9999,Math.min(9999,Math.round(cp)));
 const material=(g,color)=>g.board().flat().reduce((s,p)=>s+(p?(p.color===color?1:-1)*val[p.type]:0),0);
 const fromUci=s=>({from:s.slice(0,2),to:s.slice(2,4),...(s.length>4?{promotion:s[4]}:{})});
-export function analyze(g,move,ply){
+export function analyze(g,move,ply,options={}){
  const beforeFen=g.fen(),color=g.turn(),beforeMaterial=material(g,color);
  const legal=g.moves({verbose:true}),played=legal.find(x=>same(x,move));
  if(!played)throw Error('Нелегальный ход');
- const key=uci(played), result=rankPosition(beforeFen);
+ const theoretical=bookMove(g,played,ply);
+ const key=uci(played), result=rankPosition(beforeFen,options);
  let ranked=result.moves.map(x=>({...fromUci(x.uci),score:x.score})), depth=result.depth;
  // A rare engine timeout must not prevent a legal move, or award a bonus.
  if(!ranked.length||!ranked.some(x=>same(x,played))){ranked=rank(g,2);depth=0}
@@ -58,9 +77,9 @@ export function analyze(g,move,ply){
    const prevSecond=result.previous[1];
    // A check, capture or mate on its own is never a special annotation.
    // Great = uniquely critical choice, supported by consecutive iterations.
-   const critical=depth>=3&&nearBest&&pBest>=.48&&pBest-secondExpected>=.17&&
-     ((pBest>=.70&&secondExpected<.58)||secondExpected<.40)&&
-     !!prevSecond&&expectedScore(prevBest.score)-expectedScore(prevSecond.score)>=.10&&
+   const critical=!!second&&depth>=3&&nearBest&&pBest>=.55&&pBest-secondExpected>=.145&&best.score-second.score>=135&&
+     ((pBest>=.55&&secondExpected<.47)||(pBest>=.72&&secondExpected<.59))&&
+     !!prevSecond&&expectedScore(prevBest.score)-expectedScore(prevSecond.score)>=.08&&
      prevBest.uci===key&&ply>=6;
    // Brilliant = a real non-pawn sacrifice with a sound continuation.
    // Check the opponent accepting the offer, and rule out ordinary trades.
@@ -87,7 +106,7 @@ export function analyze(g,move,ply){
    else if(finished?.winner===color)label='best';
    else if(brilliant)label='brilliant';
    else if(critical)label='great';
-   else if(ply<8&&expectedLoss<=.02&&opening.has(move.from+move.to))label='book';
+   else if(theoretical&&expectedLoss<=.055)label='book';
    else if(loss<=12||uci(best)===key)label='best';
    else if(expectedLoss<=.02)label='excellent';
    else if(expectedLoss<=.05)label='good';
@@ -95,7 +114,7 @@ export function analyze(g,move,ply){
    else if(expectedLoss<=.20||depth<3||(depth<4&&prevLoss!==null&&prevLoss<.10))label='mistake';
    else if(pBest>=.85&&pPlayed>=.35&&pPlayed<=.65&&prevLoss!==null&&prevLoss>=.12)label='miss';
    else label='blunder';
-   return {label,score:cpDisplay(score),loss:Math.min(9999,Math.round(loss)),best:uci(best),expectedLoss:Math.round(expectedLoss*1000)/1000,depth,method:'expected-v2',bonus:label==='brilliant'?10:label==='great'?5:0};
+   return {label,score:cpDisplay(score),loss:Math.min(9999,Math.round(loss)),best:uci(best),expectedLoss:Math.round(expectedLoss*1000)/1000,depth,method:'expected-v3',bonus:label==='brilliant'?10:label==='great'?5:0};
  }finally{g.undo()}
 }
 export function record(g,move,analysis){const m=g.move(move);if(!m)throw Error('Нелегальный ход');return {from:m.from,to:m.to,...(m.promotion?{promotion:m.promotion}:{}),san:m.san,color:m.color,...(analysis?{analysis}:{})}}
