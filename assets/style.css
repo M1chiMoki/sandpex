@@ -535,3 +535,24 @@ html[data-chess-access-hint] #chess-link[hidden]{display:inline-flex!important}
 .inline-drag-selected{outline:2px solid #e81961!important;outline-offset:2px}
 .folder-inline-ref,.folder-post-ref{display:inline-block;max-width:100%;overflow-wrap:anywhere;vertical-align:baseline}
 @media(prefers-reduced-motion:reduce){.photo-upload-drop{transition:none}}
+
+/* WYSIWYG post composition: match the real post-body width, not the modal
+   chrome. Both renderers use exactly the same typography and float rules. */
+.post-editor-dialog{width:min(calc(100vw - 8px),calc(var(--post-content-width,900px) + 104px));max-width:calc(100vw - 8px);max-height:94dvh}
+.post-editor-dialog .form-grid,.post-editor-dialog .field,.post-editor-dialog .rich-editor{min-width:0}
+.rich-scroll{overflow:auto;max-height:60dvh;min-height:180px;padding:12px;scrollbar-gutter:stable;background:var(--card)}
+.rich-scroll .rich-area,.rich-published-preview{width:var(--post-content-width,100%);box-sizing:content-box;max-width:none;min-width:0}
+.rich-scroll .rich-area{padding:0;max-height:none;overflow:visible;min-height:180px}
+.rich-scroll .rich-area[hidden],.rich-published-preview[hidden]{display:none}
+.rich-published-preview .formatted-post{margin:0}
+.rich-area,.formatted-post,.rich-published-preview{font-family:inherit;font-size:15px;font-weight:400;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.rich-area b,.rich-area strong{font-weight:800}
+.rich-area [data-media-id],.rich-area [data-folder-id]{line-height:1}
+.rich-area .inline-ref,.formatted-post .shot-ref{font-weight:700;line-height:1.5;white-space:pre-wrap;vertical-align:baseline}
+.formatted-post .textlink:not(.shot-ref){font:inherit;line-height:inherit;white-space:pre-wrap;vertical-align:baseline;padding:0;border:0}
+.rich-toolbar.previewing>:not(:last-child){opacity:.42;pointer-events:none}
+.rich-area::highlight(sandpex-editor-active),::highlight(sandpex-editor-active){color:#b7144e}
+[data-theme=dark] .rich-area::highlight(sandpex-editor-active),[data-theme=dark] ::highlight(sandpex-editor-active){color:#ff84ad}
+::highlight(sandpex-editor-unknown){color:var(--muted)}
+[data-theme=dark] ::highlight(sandpex-editor-unknown){color:var(--muted)}
+@media(max-width:850px){.post-editor-dialog{width:min(calc(100vw - 4px),calc(var(--post-content-width,100vw) + 62px));max-width:calc(100vw - 4px);max-height:96dvh}.post-editor-dialog .dialog-body{padding:8px}.rich-scroll{padding:5px;max-height:62dvh}.post-editor-dialog .dialog-head{padding:12px}}

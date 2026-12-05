@@ -1,10 +1,10 @@
-import {trustedPublisher,folderSummaries,folderLink,folderEditor,uploadFolderPlan,removeGalleryFiles,imageReplyUrl,folderUrl,photoPath} from './gallery.js?v=76';
-import {attachMentionPreview,closeMentionPreview} from './mention-preview.js?v=76';
-import {renderProfile,topUsers,suggested,peopleDirectory} from './social.js?v=76';
-import {richEditor,formattedPost} from './rich-editor.js?v=76';
+import {trustedPublisher,folderSummaries,folderLink,folderEditor,uploadFolderPlan,removeGalleryFiles,imageReplyUrl,folderUrl,photoPath} from './gallery.js?v=77';
+import {attachMentionPreview,closeMentionPreview} from './mention-preview.js?v=77';
+import {renderProfile,topUsers,suggested,peopleDirectory} from './social.js?v=77';
+import {richEditor,formattedPost,postTokenRegex} from './rich-editor.js?v=77';
 import {styleText} from './preferences.js?v=69';
-import {albumEditor} from './media-editor.js?v=76';
-import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,updateHomeLink,openAccount,requireProfile,requireDB,rpc,query,dateText,statusBadge,profileLabel,avatar,getProfiles,mediaGrid,loadNews,safeError,copyLink,openReport,getStats,enterToSend,glyph,iconAction,editTextDialog,attachContext,copyText} from './common.js?v=76';
+import {albumEditor} from './media-editor.js?v=77';
+import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,updateHomeLink,openAccount,requireProfile,requireDB,rpc,query,dateText,statusBadge,profileLabel,avatar,getProfiles,mediaGrid,loadNews,safeError,copyLink,openReport,getStats,enterToSend,glyph,iconAction,editTextDialog,attachContext,copyText} from './common.js?v=77';
 const feed=$('feed'),more=$('more'),sort=$('sort'),search=$('feed-search'),info=$('filter-info');
 const params=new URLSearchParams(location.search);
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -16,15 +16,15 @@ const escapeLike=s=>s.replace(/[\\%_]/g,'\\$&');
 function filterBy(tag){community=people=null;ownMode=false;onlyPost=null;onlyProfile=null;sort.value='new';search.value=tag;history.replaceState(null,'','saddit.html');updateHomeLink();loadFeed(true)}
 function urlFor(post,comment){const u=new URL('saddit.html',location.href);u.searchParams.set('post',post);if(comment)u.hash='comment-'+comment;return u.href}
 function richText(text,profiles={},allowLinks=true){
- const n=el('span',{class:'item-text'}),re=/(post:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|https?:\/\/[^\s]+|@[\p{L}\p{N}_-]{1,32}|#[\p{L}\p{N}_-]{1,60})/gu;
+ const n=el('span',{class:'item-text'}),re=postTokenRegex();
  let last=0;
  for(const m of String(text||'').matchAll(re)){
   n.append(document.createTextNode(text.slice(last,m.index)));const token=m[0];last=m.index+token.length;
   if(token.startsWith('#'))n.append(attachMentionPreview(el('button',{class:'textlink',type:'button',onclick:()=>filterBy(token)},token),'tag',token));
   else if(token.startsWith('@')){
-   const p=Object.values(profiles).find(p=>p.nickname.toLowerCase()===token.slice(1).toLowerCase()&&p.verified);
-   if(p)n.append(attachMentionPreview(el('a',{class:'textlink',href:'saddit.html?profile='+encodeURIComponent(p.id)},token),'profile',p.id));else n.append(el('span',{class:'muted'},token))
-  }else if(token.startsWith('post:')){const id=token.slice(5);n.append(attachMentionPreview(el('a',{class:'textlink',href:urlFor(id)},'↗ Пост'),'post',id))}
+   const p=Object.values(profiles).find(p=>p.nickname.toLowerCase()===token.slice(1).toLowerCase()&&(p.verified||!!state.user));
+   if(p)n.append(attachMentionPreview(el('a',{class:'textlink',href:'saddit.html?profile='+encodeURIComponent(p.id)},token),'profile',p.id));else n.append(el('span',{class:'muted post-inactive-mention'},token))
+  }else if(token.toLowerCase().startsWith('post:')){const id=token.slice(5);n.append(attachMentionPreview(el('a',{class:'textlink',href:urlFor(id)},'↗ Пост'),'post',id))}
   else{try{const u=new URL(token),ownPage=new URL('saddit.html',location.href),postId=u.searchParams.get('post'),profileId=u.searchParams.get('profile');
    if(u.origin===ownPage.origin&&u.pathname===ownPage.pathname&&uuid.test(postId||'')){n.append(attachMentionPreview(el('a',{class:'textlink',href:u.href},'↗ Пост'),'post',postId))}
    else if(u.origin===ownPage.origin&&u.pathname===ownPage.pathname&&uuid.test(profileId||'')){n.append(attachMentionPreview(el('a',{class:'textlink',href:u.href},'↗ Профиль'),'profile',profileId))}
@@ -34,13 +34,15 @@ function richText(text,profiles={},allowLinks=true){
  }
  n.append(document.createTextNode(String(text||'').slice(last)));return n
 }
+async function lookupMentionNames(names,base={}){
+ const unique=[...new Set(names.map(n=>n.toLowerCase()))].slice(0,30);
+ await Promise.all(unique.filter(name=>!Object.values(base).some(p=>p.nickname.toLowerCase()===name&&(p.verified||!!state.user))).map(async name=>{
+  let q=state.db.from('profiles').select('id,nickname,verified').ilike('nickname',escapeLike(name)).limit(3);if(!state.user)q=q.eq('verified',true);const {data}=await query(q);for(const p of data||[])base[p.id]=p
+ }));return base
+}
 async function mentionProfiles(texts,base={}){
- const names=[...new Set(texts.flatMap(s=>[...String(s||'').matchAll(/@([\p{L}\p{N}_-]{1,32})/gu)].map(m=>m[1])))].slice(0,30);
- for(const name of names){
-  if(Object.values(base).some(p=>p.nickname.toLowerCase()===name.toLowerCase()))continue;
-  const {data}=await query(state.db.from('profiles').select('id,nickname,verified').eq('verified',true).ilike('nickname',escapeLike(name)).limit(3));
-  for(const p of data||[])base[p.id]=p
- }return base
+ const names=texts.flatMap(s=>[...String(s||'').matchAll(postTokenRegex())].map(m=>m[0]).filter(t=>t.startsWith('@')).map(t=>t.slice(1)));
+ return lookupMentionNames(names,base)
 }
 function textComposer({placeholder,label,onSend,max=2000}){
  const canPhoto=!!(state.profile?.verified&&state.profile?.legend&&!state.profile?.restricted),input=field(label,'textarea',{required:!canPhoto,maxlength:max,placeholder});
@@ -185,16 +187,21 @@ const extMime=Object.fromEntries(Object.entries(mimeExt).map(([k,v])=>[v,k]));
 async function setupLimit(album,label){try{const max=Number(await rpc('memory_limit'));if(max>0){album.setVideoLimit(max);label.textContent=((state.admin||state.profile?.role==='admin')?'ADMIN: без ограничения количества вложений. Фото до 15 МБ, видео до ':'До 15 фото (15 МБ каждое) и 2 видео (')+Math.floor(max/1048576)+((state.admin||state.profile?.role==='admin')?' МБ.':' МБ каждое).')+(max<209715200?' Лимит видео зависит от тарифа хранилища.':'')}}catch{label.textContent=(state.admin||state.profile?.role==='admin')?'ADMIN: без ограничения количества, действуют лимиты хранилища.':'До 15 фото по 15 МБ и 2 видео по 25 МБ.'}}
 async function existingMedia(paths,sizes={}){if(!paths?.length)return [];const data=[];for(let i=0;i<paths.length;i+=50){const r=await state.db.storage.from('memories').createSignedUrls(paths.slice(i,i+50),1800);if(r.error)throw r.error;data.push(...r.data)}return paths.map((path,i)=>{const entry=data.find(r=>r.path===path),ext=path.split('.').at(-1).toLowerCase();if(!entry?.signedUrl)throw Error('Не удалось получить вложение '+(i+1));return {path,name:'Вложение '+(i+1)+'.'+ext,type:extMime[ext]||'image/jpeg',url:entry.signedUrl,imageWidth:sizes?.[path]?.[0],imageHeight:sizes?.[path]?.[1]}})}
 async function uploadAlbum(items,progress,created){const paths=[];for(const [i,item] of items.entries()){if(item.path){paths.push(item.path);continue}progress.textContent='Загрузка '+(i+1)+' из '+items.length+'…';const file=item.file,path=state.user.id+'/'+crypto.randomUUID()+'.'+mimeExt[item.type];const {error}=await state.db.storage.from('memories').upload(path,file,{contentType:item.type,upsert:false,cacheControl:'60'});if(error)throw error;created.push(path);paths.push(path)}return paths}
+function matchPostEditorWidth(d){
+ d.classList.add('post-editor-dialog');
+ const measure=()=>{if(!feed.isConnected||!d.isConnected)return;let card=feed.querySelector('.post-card');const temporary=!card;if(!card){card=el('article',{class:'post-card',style:'position:absolute;visibility:hidden;pointer-events:none;inset:auto;'});feed.append(card)}const css=getComputedStyle(card),outer=temporary?feed.getBoundingClientRect().width:card.getBoundingClientRect().width,inner=outer-['paddingLeft','paddingRight','borderLeftWidth','borderRightWidth'].reduce((sum,k)=>sum+(parseFloat(css[k])||0),0);if(temporary)card.remove();if(inner>0)d.style.setProperty('--post-content-width',inner+'px')};
+ measure();const observer=typeof ResizeObserver==='function'?new ResizeObserver(measure):null;observer?.observe(feed);window.addEventListener('resize',measure,{passive:true});d.addEventListener('close',()=>{observer?.disconnect();window.removeEventListener('resize',measure)},{once:true})
+}
 function postForm(post=null){
  if(!requireProfile())return;
- const {body,dialog:d,close}=dialog(post?'Редактировать пост':'Новый пост'),title=field('Заголовок','input',{required:true,maxlength:160,placeholder:'Что ты помнишь о SandPex?',value:post?.title||''}),text=richEditor(post?.body||'',post?.formatting||[]);
+ const {body,dialog:d,close}=dialog(post?'Редактировать пост':'Новый пост'),title=field('Заголовок','input',{required:true,maxlength:160,placeholder:'Что ты помнишь о SandPex?',value:post?.title||''}),text=richEditor(post?.body||'',post?.formatting||[],{lookupMentions:names=>lookupMentionNames(names),renderPreviewText:(value,profiles)=>richText(value,profiles)});matchPostEditorWidth(d);
  const attach=field('Добавить фотографии и видео','input',{type:'file',multiple:true,accept:[...Object.keys(mimeExt),'.avi','video/avi','video/msvideo'].join(',')}),limitText=el('p',{class:'muted smalltext'},'Проверяем лимиты хранилища…'),album=albumEditor(attach.input,{unlimited:state.admin||state.profile?.role==='admin'}),progress=el('div',{class:'muted smalltext',role:'status'}),legend=trustedPublisher()&&post?.status!=='rejected'&&!(post?.status==='pending'&&post.reason),submit=el('button',{class:'btn primary',type:'submit'},post?'Сохранить изменения':legend?'Опубликовать':'Отправить на модерацию');
  const folders=legend?folderEditor(post):null;
  if(folders)folders.onChange(text.bindFolders);else if(!post)text.bindFolders([]);
  attach.row.classList.add('photo-upload-drop');attach.row.append(el('small',{class:'upload-drop-hint'},'Можно перетащить файлы сюда'));
  const f=el('form',{class:'form-grid'},title.row,text.row,attach.row,limitText,album.element,folders?.element,progress,submit);
  body.append(notice(legend?'Этот пост можно опубликовать сразу.':post?.status==='approved'?'Правки отправятся на проверку. Опубликованная версия останется в ленте.':'Новые публикации проходят модерацию. Не публикуй личные данные без разрешения.',legend?'':'error'),f);
- d.addEventListener('close',album.dispose,{once:true});setupLimit(album,limitText);
+ d.addEventListener('close',()=>{album.dispose();text.dispose()},{once:true});text.refreshMentions();setupLimit(album,limitText);
  let saving=false;const editorArea=text.row.querySelector('.rich-area');
  const fileDrag=e=>Array.from(e.dataTransfer?.types||[]).includes('Files');
  const nearUpload=e=>{const r=attach.row.getBoundingClientRect();return e.clientX>=r.left-24&&e.clientX<=r.right+24&&e.clientY>=r.top-65&&e.clientY<=r.bottom+65&&!editorArea.contains(e.target)};

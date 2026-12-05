@@ -1,14 +1,36 @@
-import {el,btn,state,emojiPicker,toast,dialog} from './common.js?v=76';
+import {el,btn,state,emojiPicker,toast,dialog} from './common.js?v=77';
 import {fontOptions,fontLabels,styleText} from './preferences.js?v=69';
 const fontKey=value=>{let v=String(value||'').replace(/["']/g,'').split(',')[0].trim().toLowerCase();return Object.keys(fontOptions).find(k=>fontOptions[k].replace(/["']/g,'').split(',')[0].trim().toLowerCase()===v)||'system'};
 const sizes=[12,14,16,18,24,32,36];
 const markerRegex=/\[\[(?:photo:(\d{1,6}):(left|right|center|inline):(\d{2,3})|shot:(\d{1,6})|folder:([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}))\]\]/g;
 const limitWidth=n=>Math.max(25,Math.min(100,Number(n)||45));
 function hexColor(s){if(/^#[0-9a-f]{6}$/i.test(s))return s;const m=String(s).match(/^rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)$/);return m?'#'+m.slice(1).map(x=>Number(x).toString(16).padStart(2,'0')).join(''):null}
-export function richEditor(initial='',format=[]){
+// One token grammar for the editor and published posts. A URL is matched
+// before its internal @ or # characters, so it isn't mistaken for a tag.
+export const postTokenRegex=()=>/(post:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|https?:\/\/[^\s]+|@[\p{L}\p{N}_-]{1,32}|#[\p{L}\p{N}_-]{1,60})/giu;
+// Read media markers from the complete body, even if a legacy formatting
+// run splits a marker. Emit text runs and media at the same top level.
+export function postSegments(body,format=[]){
+ body=String(body||'');const runs=Array.isArray(format)&&format.length&&format.map(x=>x.text).join('')===body?format:[{text:body,style:{}}];
+ let offset=0;const spans=runs.map(r=>{const start=offset;offset+=r.text.length;return {start,end:offset,style:r.style||{}}}),segments=[];
+ const plain=(from,to)=>{for(const r of spans){const left=Math.max(from,r.start),right=Math.min(to,r.end);if(left<right)segments.push({text:body.slice(left,right),style:r.style})}};
+ const text=(from,to)=>{let pos=from;for(const m of body.slice(from,to).matchAll(postTokenRegex())){const start=from+m.index;plain(pos,start);segments.push({text:m[0],style:spans.find(r=>r.start<=start&&r.end>start)?.style||{}});pos=start+m[0].length}plain(pos,to)};
+ let pos=0;for(const m of body.matchAll(markerRegex)){text(pos,m.index);segments.push({marker:m,text:m[0]});pos=m.index+m[0].length}text(pos,body.length);return segments
+}
+// Resolved mentions are visual highlights, not extra text formatting. Scan
+// adjacent text nodes across bold/italic runs, but never inside photos,
+// folder links or temporary drag previews.
+export function editorTokenRanges(area){
+ const result=[],parts=[];let value='';
+ const finish=()=>{if(!value)return;for(const m of value.matchAll(postTokenRegex())){const start=m.index,end=start+m[0].length,a=parts.find(p=>p.end>start),b=parts.find(p=>p.end>=end);if(a&&b)result.push({token:m[0],startNode:a.n,startOffset:start-a.start,endNode:b.n,endOffset:end-b.start})}parts.length=0;value=''};
+ const walk=n=>{if(n.nodeType===3){const text=n.nodeValue||'',start=value.length;value+=text;if(text)parts.push({n,start,end:value.length});return}
+ if(n.nodeType!==1)return;if(n.dataset.mediaId||n.dataset.folderId||n.dataset.dropPreview||n.tagName==='BR'){finish();return}const block=n!==area&&['DIV','P','LI'].includes(n.tagName);if(block)finish();for(const child of n.childNodes)walk(child);if(block)finish()};
+ walk(area);finish();return result
+}
+export function richEditor(initial='',format=[],{lookupMentions=null,renderPreviewText=null}={}){
  const canColor=state.staff===true;
  const area=el('div',{class:'rich-area',contenteditable:'true',role:'textbox','aria-multiline':'true','aria-label':'Текст поста',spellcheck:'true','data-placeholder':'Напиши пост, добавь @ник или #тег…'});
- if(format?.length&&format.map(x=>x.text).join('')===initial){for(const r of format)area.append(styleText(el('span',{},r.text),canColor?r.style:{...r.style,color:undefined}))}else area.textContent=initial;
+ if(format?.length&&format.map(x=>x.text).join('')===initial){for(const r of postSegments(initial,format))area.append(r.marker?document.createTextNode(r.text):styleText(el('span',{class:'post-text-part'},r.text),canColor?r.style:{...r.style,color:undefined}))}else area.textContent=initial;
  let saved=null,items=[],selected=null,hydrated=false,folderHydrated=false,folderItems=[],boundAlbum=null,dragNodes=[],multiSelected=new Set(),dropMarker=null,dropSignature="",lastDragPoint=null,scrollRevision=0;
  const saveSelection=()=>{const sel=getSelection();if(sel?.rangeCount&&area.contains(sel.anchorNode)&&area.contains(sel.focusNode))saved=sel.getRangeAt(0).cloneRange()};
  for(const event of ['mouseup','keyup','input','pointerup','blur'])area.addEventListener(event,saveSelection);
@@ -87,8 +109,8 @@ export function richEditor(initial='',format=[]){
  const folderRemove=btn('Убрать ссылку',()=>{if(selected?.dataset.folderId){selected.remove();selected=null}},'ghost',true);
  for(const b of [folderInsert,folderRemove])b.onmousedown=e=>e.preventDefault();
  const folderControls=el('div',{class:'inline-tools folder-tools',hidden:true},el('div',{class:'row'},folderSelect,folderInsert,folderRemove));
- function bindFolders(next){keepScroll(()=>{folderItems=[...next];const previous=folderSelect.value;folderSelect.replaceChildren(...folderItems.map(f=>el('option',{value:f.ref_key||f.id},f.title||'Без названия')));if(folderItems.some(f=>(f.ref_key||f.id)===previous))folderSelect.value=previous;folderInsert.disabled=!folderItems.length;hydrate(true);for(const n of area.querySelectorAll('[data-folder-id]'))n.textContent=folderLabel(n.dataset.folderId);folderControls.hidden=!folderItems.length&&!area.querySelector('[data-folder-id]')})}
- const insertPhoto=btn('Вставить фото',()=>{const item=items.find(i=>i.id===attachment.value);if(!item?.type.startsWith('image/')){toast('Выбери фотографию','error');return}insertNodes([makeNode(item,'photo',align.value,width.value)])},'secondary',true);
+ function bindFolders(next){keepScroll(()=>{folderItems=[...next];const previous=folderSelect.value;folderSelect.replaceChildren(...folderItems.map(f=>el('option',{value:f.ref_key||f.id},f.title||'Без названия')));if(folderItems.some(f=>(f.ref_key||f.id)===previous))folderSelect.value=previous;folderInsert.disabled=!folderItems.length;hydrate(true);for(const n of area.querySelectorAll('[data-folder-id]'))n.textContent=folderLabel(n.dataset.folderId);folderControls.hidden=previewing||!folderItems.length&&!area.querySelector('[data-folder-id]');if(previewing)drawPreview()})}
+ const insertPhoto=btn('Вставить фото',()=>{const item=items.find(i=>i.id===attachment.value);if(!item?.type.startsWith('image/')){toast('Выбери фотографию','error');return}const duplicate=[...area.querySelectorAll('[data-kind="photo"]')].some(n=>n.dataset.mediaId===item.id);if(duplicate){toast('Эта фотография уже в тексте. Перетащи её или вставь ссылку «тык».');return}insertNodes([makeNode(item,'photo',align.value,width.value)])},'secondary',true);
  const insertRef=btn('Вставить ссылку «тык»',()=>{const item=items.find(i=>i.id===attachment.value);if(item)insertNodes([makeNode(item,'shot')])},'secondary',true);
  const insertMultiple=btn('Выбрать несколько фото',openPhotoPicker,'secondary',true);
  for(const b of [insertPhoto,insertRef,insertMultiple])b.onmousedown=e=>e.preventDefault();
@@ -152,22 +174,62 @@ export function richEditor(initial='',format=[]){
  function placeDragged(nodes,r,snapshot){if(!nodes.length)return;keepScroll(()=>{const anchor=document.createTextNode('');r.insertNode(anchor);const frag=document.createDocumentFragment();let tail;for(const n of nodes){tail=document.createTextNode(' ');frag.append(n,tail)}const insertion=document.createRange();insertion.setStartBefore(anchor);insertion.collapse(true);insertion.insertNode(frag);anchor.remove();insertion.setStartAfter(tail);insertion.collapse(true);restore(insertion);saveSelection();select(nodes.at(-1))},snapshot)}
  area.addEventListener('keydown',e=>{if(e.key==='Escape')hideMarker()});
  area.ondragover=e=>{if(!supports(e)||area.getAttribute('contenteditable')==='false')return;e.preventDefault();e.dataTransfer.dropEffect=types(e).includes('Files')?'copy':'move';showMarker(e)};
- area.ondragleave=e=>{if(area.contains(e.relatedTarget))return;const b=area.getBoundingClientRect?.();if(b&&e.clientX>b.left&&e.clientX<b.right&&e.clientY>b.top&&e.clientY<b.bottom)return;hideMarker()};
+ area.ondragleave=e=>{if(area.contains(e.relatedTarget))return;const b=(area.closest('.rich-scroll')||area).getBoundingClientRect?.();if(b&&e.clientX>b.left&&e.clientX<b.right&&e.clientY>b.top&&e.clientY<b.bottom)return;hideMarker()};
  area.ondrop=e=>{if(!supports(e))return;e.preventDefault();e.stopPropagation();const snapshot=captureScroll(),r=hideMarker()||dropRange(e);if(!boundAlbum||area.getAttribute('contenteditable')==='false')return;try{
   if(types(e).includes('Files')){const files=Array.from(e.dataTransfer.files||[]);if(!files.length)return;const next=boundAlbum.addFiles(files,{inline:true});insertNodes(next.map(i=>makeNode(i,'photo','inline',45)),r,snapshot);return}
   if(types(e).includes('application/x-sandpex-inline')){const nodes=dragNodes.length?dragNodes:[...area.querySelectorAll('[data-media-id]')].filter(n=>n.dataset.mediaId===e.dataTransfer.getData('application/x-sandpex-inline')).slice(0,1);if(nodes.some(n=>n.contains(r.startContainer)))return;placeDragged(nodes,r,snapshot);dragNodes=[];return}
   let ids;try{ids=JSON.parse(e.dataTransfer.getData('application/x-sandpex-album-list'))}catch{ids=[e.dataTransfer.getData('application/x-sandpex-album')]}if(!Array.isArray(ids))return;
   const photos=items.filter(i=>ids.includes(i.id)&&i.type.startsWith('image/'));if(!photos.length)throw Error('В текст можно перетащить только фотографии');boundAlbum.setMode('special');const existing=[...area.querySelectorAll('[data-kind="photo"]')];placeDragged(photos.map(i=>existing.find(n=>n.dataset.mediaId===i.id)||makeNode(i,'photo','inline',45)),r,snapshot)
  }catch(err){toast(err.message,'error')}};
- function hydrate(folder=false){if(folder?folderHydrated:hydrated)return;if(folder)folderHydrated=true;else hydrated=true;const walker=document.createTreeWalker(area,NodeFilter.SHOW_TEXT),texts=[];while(walker.nextNode())texts.push(walker.currentNode);for(const n of texts){const text=n.nodeValue,frag=document.createDocumentFragment();let pos=0,matched=false;for(const m of text.matchAll(markerRegex)){if(!!m[5]!==folder)continue;let node;if(folder)node=makeFolderNode(m[5]);else{const item=items[Number(m[1]||m[4])-1];if(!item||m[1]&&!item.type.startsWith('image/'))continue;node=makeNode(item,m[1]?'photo':'shot',m[2],m[3])}frag.append(document.createTextNode(text.slice(pos,m.index)),node);pos=m.index+m[0].length;matched=true}if(matched){frag.append(document.createTextNode(text.slice(pos)));n.replaceWith(frag)}}}
- function bindAlbum(album){boundAlbum=album;album.onChange((next,mode)=>{keepScroll(()=>{items=[...next];controls.hidden=!items.length;const previous=attachment.value;attachment.replaceChildren(...items.map((x,i)=>el('option',{value:x.id},(i+1)+'. '+x.name)));if(items.some(x=>x.id===previous))attachment.value=previous;insertPhoto.hidden=mode!=='special';insertMultiple.hidden=mode!=='special'||!items.some(i=>i.type.startsWith('image/'));align.hidden=mode!=='special';width.hidden=mode!=='special';widthLabel.hidden=mode!=='special';if(items.length)hydrate();for(const n of area.querySelectorAll('[data-media-id]')){const item=items.find(i=>i.id===n.dataset.mediaId);if(!item){if(n===selected)selected=null;n.remove()}else if(n.dataset.kind==='photo'){const img=n.querySelector('img');if(img&&img.getAttribute('src')!==item.url)img.replaceWith(photoImage(item))}}})})}
+ function hydrate(folder=false){if(folder?folderHydrated:hydrated)return;if(folder)folderHydrated=true;else hydrated=true;const walker=document.createTreeWalker(area,NodeFilter.SHOW_TEXT),texts=[],placed=new Set();while(walker.nextNode())texts.push(walker.currentNode);for(const n of texts){const text=n.nodeValue,frag=document.createDocumentFragment();let pos=0,matched=false;for(const m of text.matchAll(markerRegex)){if(!!m[5]!==folder)continue;let node;if(folder)node=makeFolderNode(m[5]);else{const item=items[Number(m[1]||m[4])-1];if(!item||m[1]&&!item.type.startsWith('image/'))continue;const duplicate=m[1]&&placed.has(item.id);node=makeNode(item,m[1]&&!duplicate?'photo':'shot',m[2],m[3]);if(m[1])placed.add(item.id)}frag.append(document.createTextNode(text.slice(pos,m.index)),node);pos=m.index+m[0].length;matched=true}if(matched){frag.append(document.createTextNode(text.slice(pos)));n.replaceWith(frag)}}}
+ function bindAlbum(album){boundAlbum=album;album.onChange((next,mode)=>{keepScroll(()=>{items=[...next];controls.hidden=previewing||!items.length;const previous=attachment.value;attachment.replaceChildren(...items.map((x,i)=>el('option',{value:x.id},(i+1)+'. '+x.name)));if(items.some(x=>x.id===previous))attachment.value=previous;insertPhoto.hidden=mode!=='special';insertMultiple.hidden=mode!=='special'||!items.some(i=>i.type.startsWith('image/'));align.hidden=mode!=='special';width.hidden=mode!=='special';widthLabel.hidden=mode!=='special';if(items.length)hydrate();for(const n of area.querySelectorAll('[data-media-id]')){const item=items.find(i=>i.id===n.dataset.mediaId);if(!item){if(n===selected)selected=null;n.remove()}else if(n.dataset.kind==='photo'){const img=n.querySelector('img');if(img&&img.getAttribute('src')!==item.url)img.replaceWith(photoImage(item))}}if(previewing)drawPreview()})})}
  function serialize(){const runs=[];const add=(text,style)=>{if(!text)return;const last=runs.at(-1),key=JSON.stringify(style);if(last&&JSON.stringify(last.style)===key)last.text+=text;else runs.push({text,style})};
   function visit(node,inherit){if(node.nodeType===3){add(node.nodeValue,inherit);return}if(node.nodeType!==1||node.dataset.dropPreview)return;if(node.dataset.folderId){add('[[folder:'+node.dataset.folderId+']]',{});return}if(node.dataset.mediaId){const i=items.findIndex(x=>x.id===node.dataset.mediaId)+1;if(i>0)add(node.dataset.kind==='photo'?'[[photo:'+i+':'+node.dataset.align+':'+limitWidth(node.dataset.width)+']]':'[[shot:'+i+']]',{});return}const tag=node.tagName,st={...inherit};if(tag==='BR'){add('\n',st);return}if(tag==='B'||tag==='STRONG'||Number(node.style.fontWeight)>=600||node.style.fontWeight==='bold')st.bold=true;if(tag==='I'||tag==='EM'||node.style.fontStyle==='italic')st.italic=true;if(tag==='U'||node.style.textDecoration.includes('underline'))st.underline=true;
    const face=node.getAttribute('face')||node.style.fontFamily;if(face)st.font=fontKey(face);const px=parseFloat(node.style.fontSize);if(px>=12&&px<=36)st.size=px;const fs=Number(node.getAttribute('size'));if(fs>=1&&fs<=7)st.size=sizes[fs-1];const c=hexColor(node.getAttribute('color')||node.style.color);if(c&&canColor)st.color=c;
    if(['DIV','P'].includes(tag)&&runs.length&&!runs.at(-1).text.endsWith('\n'))add('\n',inherit);for(const child of node.childNodes)visit(child,st);
   }for(const child of area.childNodes)visit(child,{});const raw=runs.splice(0);for(const r of raw){const rx=/\*\*\*([^*\n]+)\*\*\*|\*\*([^*\n]+)\*\*|__([^_\n]+)__|\*([^*\n]+)\*/g;let index=0;for(const m of r.text.matchAll(rx)){add(r.text.slice(index,m.index),r.style);add(m[1]||m[2]||m[3]||m[4],{...r.style,...(m[1]?{bold:true,italic:true}:m[2]?{bold:true}:m[3]?{underline:true}:{italic:true})});index=m.index+m[0].length}add(r.text.slice(index),r.style)}while(runs.length){runs[0].text=runs[0].text.trimStart();if(runs[0].text)break;runs.shift()}while(runs.length){runs.at(-1).text=runs.at(-1).text.trimEnd();if(runs.at(-1).text)break;runs.pop()}const text=runs.map(r=>r.text).join('');if(text.length>10000)throw Error('Текст не длиннее 10000 символов');if(runs.length>500)throw Error('Слишком много фрагментов форматирования');return {text,runs}}
- const toolbar=el('div',{class:'rich-toolbar'},fonts,size,tool('B','Жирный','bold'),tool('I','Курсив','italic'),tool('U','Подчёркнутый','underline'),canColor?color:null,emojiPicker(char=>command('insertText',char)),tool('Tx','Очистить оформление','removeFormat'));
- return {row:el('div',{class:'field'},'Текст поста',el('div',{class:'rich-editor'},toolbar,controls,folderControls,area,el('div',{class:'rich-help'},'Перетащи фото с компьютера или из альбома прямо в текст. Ctrl + клик по фото — выбрать несколько для переноса.'))),input:{get value(){return serialize().text}},runs:()=>serialize().runs,bindAlbum,bindFolders};
+ const mentionCache=new Map(),pendingNames=new Set(),mentionRequests=new Set();
+ const canHighlight=typeof CSS!=='undefined'&&CSS.highlights&&typeof Highlight==='function';
+ let mentionTimer=null,mentionObserver=null,disposed=false,composing=false;
+ const lookupKey=t=>t.slice(1).toLowerCase();
+ function knownProfiles(){return Object.fromEntries([...mentionCache.values()].filter(x=>x.profile).map(x=>[x.profile.id,x.profile]))}
+ function paintMentions(){
+  const tokens=editorTokenRanges(area);if(!canHighlight)return tokens;
+  const pink=new Highlight(),unknown=new Highlight();for(const t of tokens){const isMention=t.token.startsWith('@');const cached=isMention?mentionCache.get(lookupKey(t.token)):null;const active=!isMention||!!cached?.profile;
+   if(!active&&!cached)continue;const r=document.createRange();r.setStart(t.startNode,t.startOffset);r.setEnd(t.endNode,t.endOffset);(active?pink:unknown).add(r)
+  }CSS.highlights.set('sandpex-editor-active',pink);CSS.highlights.set('sandpex-editor-unknown',unknown);return tokens
+ }
+ async function refreshMentions(){
+  if(disposed||!lookupMentions||composing)return;const tokens=paintMentions(),time=Date.now();
+  const names=[...new Set(tokens.filter(t=>t.token.startsWith('@')).map(t=>lookupKey(t.token)))].filter(n=>!pendingNames.has(n)&&(!mentionCache.has(n)||mentionCache.get(n).expires<time)).slice(0,30);
+  if(!names.length)return;for(const n of names)pendingNames.add(n);
+  const request=(async()=>{try{const profiles=await lookupMentions(names);if(disposed)return;const found=new Map(Object.values(profiles||{}).map(p=>[p.nickname.toLowerCase(),p]));for(const n of names){const profile=found.get(n)||null;mentionCache.set(n,{profile,expires:Date.now()+(profile?300000:20000)})}paintMentions();if(previewing)drawPreview()}catch{}finally{for(const n of names)pendingNames.delete(n)}})();mentionRequests.add(request);try{await request}finally{mentionRequests.delete(request)}
+ }
+ function scheduleMentions(){if(disposed||!lookupMentions||composing)return;paintMentions();clearTimeout(mentionTimer);mentionTimer=setTimeout(refreshMentions,260)}
+ if(lookupMentions){area.addEventListener('input',scheduleMentions);area.addEventListener('compositionstart',()=>{composing=true});area.addEventListener('compositionend',()=>{composing=false;scheduleMentions()});if(typeof MutationObserver==='function'){mentionObserver=new MutationObserver(scheduleMentions);mentionObserver.observe(area,{childList:true,subtree:true,characterData:true})}}
+ const previewPanel=el('div',{class:'rich-published-preview post-full',hidden:true,'aria-label':'Предпросмотр публикации'});
+ previewPanel.addEventListener('click',e=>{if(e.target.closest?.('a,button')){e.preventDefault();e.stopImmediatePropagation()}},true);
+ const scrollArea=el('div',{class:'rich-scroll'},area,previewPanel);
+ let previewing=false,previewLoading=false;
+ const previewHint=el('span',{class:'muted smalltext'},canHighlight?'Розовые теги активны; неизвестные @ники остаются серыми.':'Теги подсвечиваются в предпросмотре.');
+ function drawPreview(){
+  const draft=serialize(),grid=el('div',{class:'attachment-grid'}),id='draft-preview';
+  for(const [i,item] of items.entries()){const media=el('div',{class:'media-item','data-media-index':i+1});if(item.type.startsWith('image/'))media.append(el('div',{class:'media-zoom'},photoImage(item)));else media.append(el('div',{class:'video-placeholder'},'▶ Видео'));grid.append(media)}
+  const profiles=knownProfiles(),render=t=>renderPreviewText?renderPreviewText(t,profiles):document.createTextNode(t);
+  const post={id,body:draft.text,formatting:draft.runs};const folders=folderItems.map(f=>({...f,id:f.id||f.ref_key,post_id:id}));
+  previewPanel.replaceChildren(formattedPost(post,render,grid,folders));if(grid.children.length)previewPanel.append(grid)
+ }
+ const previewButton=btn('Предпросмотр',async()=>{
+  if(previewing){const top=scrollArea.scrollTop;previewing=false;previewPanel.hidden=true;area.hidden=false;toolbar.classList.remove('previewing');for(const n of toolbar.children)if(n!==previewButton)n.inert=false;previewButton.textContent='Предпросмотр';previewButton.setAttribute('aria-pressed','false');controls.hidden=!items.length;folderControls.hidden=!folderItems.length&&!area.querySelector('[data-folder-id]');scrollArea.scrollTop=top;return}
+  if(previewLoading||area.getAttribute('contenteditable')==='false')return;previewLoading=true;
+  try{await refreshMentions();await Promise.all([...mentionRequests]);if(disposed)return;const top=scrollArea.scrollTop;drawPreview();
+   previewing=true;area.hidden=true;previewPanel.hidden=false;toolbar.classList.add('previewing');for(const n of toolbar.children)if(n!==previewButton)n.inert=true;controls.hidden=true;folderControls.hidden=true;previewButton.textContent='Вернуться к тексту';previewButton.setAttribute('aria-pressed','true');scrollArea.scrollTop=top
+  }catch(e){toast(e.message,'error')}finally{previewLoading=false}
+ },'secondary',true);
+ previewButton.setAttribute?.('aria-pressed','false');previewButton.onmousedown=e=>e.preventDefault();
+ function dispose(){disposed=true;clearTimeout(mentionTimer);mentionObserver?.disconnect();if(canHighlight){CSS.highlights.delete('sandpex-editor-active');CSS.highlights.delete('sandpex-editor-unknown')}}
+ const toolbar=el('div',{class:'rich-toolbar'},fonts,size,tool('B','Жирный','bold'),tool('I','Курсив','italic'),tool('U','Подчёркнутый','underline'),canColor?color:null,emojiPicker(char=>command('insertText',char)),tool('Tx','Очистить оформление','removeFormat'),previewButton);
+ return {row:el('div',{class:'field'},'Текст поста',el('div',{class:'rich-editor'},toolbar,controls,folderControls,scrollArea,el('div',{class:'rich-help'},previewHint,' · Перетащи фото с компьютера или из альбома прямо в текст. Ctrl + клик по фото — выбрать несколько для переноса.'))),input:{get value(){return serialize().text}},runs:()=>serialize().runs,bindAlbum,bindFolders,refreshMentions,dispose};
 }
 // Keep media and text in one flow, just like the editor. Inline formatting
 // must never wrap an entire group of photos (which changes float/line layout).
@@ -175,11 +237,11 @@ export function formattedPost(post,renderText,grid,folders=[]){
  const p=el('div',{class:'formatted-post'}),media=new Map(),placed=new Set();for(const item of grid?.children||[]){const i=Number(item.dataset.mediaIndex);if(i){item.id='shot-'+post.id+'-'+i;media.set(i,item)}}
  const reference=(i)=>{const item=media.get(i);if(!item)return el('span',{class:'muted'},'Вложение недоступно');return el('a',{class:'textlink shot-ref',href:'#'+item.id,title:'Перейти к вложению '+i,onclick:e=>{e.preventDefault();item.scrollIntoView({block:'center',behavior:'smooth'});item.classList.add('pin-flash');setTimeout(()=>item.classList.remove('pin-flash'),1600)}},'тык ↗')};
  const textPart=(text,style)=>{if(text)p.append(styleText(el('span',{class:'post-text-part'},renderText(text)),style))};
- function render(text,style={}){
-  let pos=0;for(const m of String(text).matchAll(markerRegex)){textPart(text.slice(pos,m.index),style);if(m[5]){const f=folders.find(f=>f.post_id===post.id&&(f.ref_key||f.id)===m[5]);p.append(f?el('a',{class:'textlink shot-ref folder-post-ref',href:'gallery.html?folder='+encodeURIComponent(f.id)},'📁 '+f.title+' ↗'):el('span',{class:'muted'},'Папка недоступна'));pos=m.index+m[0].length;continue}const i=Number(m[1]||m[4]),item=media.get(i);
-   if(m[1]&&item&&!placed.has(i)){placed.add(i);const wrapper=el('span',{class:'post-inline inline-'+m[2]});wrapper.style.width=limitWidth(m[3])+'%';const img=item.querySelector('img');if(img&&!img.getAttribute('width'))img.loading='eager';wrapper.append(item);p.append(wrapper)}else p.append(reference(i));pos=m.index+m[0].length
-  }textPart(text.slice(pos),style)
+ for(const segment of postSegments(post.body,post.formatting)){
+  if(!segment.marker){textPart(segment.text,segment.style);continue}const m=segment.marker;
+  if(m[5]){const f=folders.find(f=>f.post_id===post.id&&(f.ref_key||f.id)===m[5]);p.append(f?el('a',{class:'textlink shot-ref folder-post-ref',href:'gallery.html?folder='+encodeURIComponent(f.id)},'📁 '+f.title+' ↗'):el('span',{class:'muted'},'Папка недоступна'));continue}
+  const i=Number(m[1]||m[4]),item=media.get(i);
+  if(m[1]&&item&&!placed.has(i)){placed.add(i);const wrapper=el('span',{class:'post-inline inline-'+m[2]});wrapper.style.width=limitWidth(m[3])+'%';const img=item.querySelector('img');if(img&&!img.getAttribute('width'))img.loading='eager';wrapper.append(item);p.append(wrapper)}else p.append(reference(i))
  }
- if(post.formatting?.length&&post.formatting.map(x=>x.text).join('')===post.body){for(const r of post.formatting)render(r.text,r.style)}else render(post.body);
  return p
 }

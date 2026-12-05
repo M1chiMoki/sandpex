@@ -19,6 +19,7 @@ class NodeMock {
  get className(){return [...this.classes].join(' ')}
  set className(v){this.classes=new Set(v.split(' '))}
  getAttribute(k){return this.attrs[k]??null}
+ setAttribute(k,v){this.attrs[k]=String(v)}
  get children(){return this.childNodes.filter(n=>n.nodeType===1)}
  append(...nodes){for(const node of nodes.flat(Infinity)){if(node==null)continue;const n=node instanceof NodeMock?node:text(node);if(n.nodeType===11){this.append(...n.childNodes.slice());continue}n.remove();n.parentElement=this;this.childNodes.push(n);if(this.tagName==='SELECT'&&!this.value)this.value=n.value}}
  replaceChildren(...nodes){for(const n of this.childNodes)n.parentElement=null;this.childNodes=[];if(this.tagName==='SELECT')this.value='';this.append(...nodes)}
@@ -46,6 +47,8 @@ class RangeMock{
  selectNodeContents(n){this.startContainer=this.endContainer=n;this.startOffset=0;this.endOffset=n.nodeType===3?n.nodeValue.length:n.childNodes.length}
  collapse(start=true){if(start){this.endContainer=this.startContainer;this.endOffset=this.startOffset}else{this.startContainer=this.endContainer;this.startOffset=this.endOffset}}
  getBoundingClientRect(){return {left:125,top:140,width:0,height:18}}
+ setStart(n,o){this.startContainer=n;this.startOffset=o}
+ setEnd(n,o){this.endContainer=n;this.endOffset=o}
  setStartBefore(n){this.startContainer=n.parentElement;this.startOffset=n.parentElement.childNodes.indexOf(n)}
  setStartAfter(n){this.startContainer=n.parentElement;this.startOffset=n.parentElement.childNodes.indexOf(n)+1}
  insertNode(n){const p=this.startContainer;if(p.nodeType===3){const parent=p.parentElement,i=parent.childNodes.indexOf(p),suffix=text(p.nodeValue.slice(this.startOffset));p.nodeValue=p.nodeValue.slice(0,this.startOffset);parent.insert(i+1,suffix);parent.insert(i+1,n)}else p.insert(this.startOffset,n)}
@@ -57,9 +60,9 @@ function requestAnimationFrame(fn){frames.push(fn)}
 function flush(){const next=frames;frames=[];for(const fn of next)fn()}
 function dialog(){const d=el('dialog'),b=el('div');body.append(d);d.append(b);lastDialog=d;outer.scrollTop=0;return {body:b,dialog:d,close(){outer.scrollTop=0;d.emit('close');d.remove()}}}
 const document={scrollingElement:page,createRange:()=>new RangeMock(),createDocumentFragment:()=>el('#fragment'),createTextNode:text,createTreeWalker(root){const list=root.querySelectorAll('#text');let i=0;return {nextNode(){this.currentNode=list[i++];return !!this.currentNode}}}};
-const context={el,btn:(label,fn)=>el('button',{onclick:fn},label),state:{staff:false},emojiPicker:()=>null,toast:()=>{},dialog,fontOptions:{system:'system-ui'},fontLabels:{system:'System'},styleText:n=>n,document,NodeFilter:{SHOW_TEXT:4},getSelection:()=>selection,requestAnimationFrame};
+const context={el,btn:(label,fn)=>el('button',{onclick:fn},label),state:{staff:false},emojiPicker:()=>null,toast:()=>{},dialog,fontOptions:{system:'system-ui'},fontLabels:{system:'System'},styleText:n=>n,document,NodeFilter:{SHOW_TEXT:4},getSelection:()=>selection,requestAnimationFrame,setTimeout,clearTimeout};
 vm.createContext(context);
-const source=fs.readFileSync(new URL('../assets/rich-editor.js',import.meta.url),'utf8').replace(/^import .*;\s*$/gm,'').replace(/export function /g,'function ');
+const source=fs.readFileSync(new URL('../assets/rich-editor.js',import.meta.url),'utf8').replace(/^import .*;\s*$/gm,'').replace(/export (function|const) /g,'$1 ');
 vm.runInContext(source+'\nthis.richEditor=richEditor;',context);
 const ed=context.richEditor('First paragraph. Second paragraph. Final paragraph.');
 outer.append(ed.row);
@@ -152,3 +155,45 @@ assert.deepEqual(dragArea.querySelectorAll('[data-kind="photo"]').map(n=>n.datas
 assert.match(dragEd.input.value,/right\[\[photo:1:inline:45\]\] \[\[photo:2:inline:45\]\]$/);
 assert.equal(dragEd.input.value.replace(/\[\[photo:[^\]]+\]\]/g,'').replace(/ +/g,' ').trim(),'Left right');
 console.log('PASS multi-file drop, full-size image ghosts, mode switch and album move without duplicated images or lost text');
+
+// Formatting runs, media markers and mentions share a single parse across
+// both the post and the editable representation, including legacy split runs.
+vm.runInContext('this.postSegments=postSegments;this.editorTokenRanges=editorTokenRanges;this.postTokenRegex=postTokenRegex;',context);
+const splitBody='A [[photo:1:left:40]] B @MrSmaylik #SandPex';
+const splitRuns=[{text:'A [[photo:1:',style:{bold:true}},{text:'left:40]] B @Mr',style:{}},{text:'Smaylik #SandPex',style:{italic:true}}];
+assert.equal(splitRuns.map(r=>r.text).join(''),splitBody);
+const segments=context.postSegments(splitBody,splitRuns);
+assert.equal(segments.map(r=>r.text).join(''),splitBody);
+assert.equal(segments.filter(r=>r.marker).length,1);
+assert(segments.some(r=>r.text==='@MrSmaylik'));assert(segments.some(r=>r.text==='#SandPex'));
+const splitEd=context.richEditor(splitBody,splitRuns);outer.append(splitEd.row);splitEd.bindAlbum({onChange(fn){fn(items,'special')}});flush();
+const splitArea=splitEd.row.querySelector('.rich-area'),splitPhoto=splitArea.querySelector('[data-kind="photo"]');
+assert.equal(splitPhoto.parentElement,splitArea,'media must be direct child, not nested in a styled text run');
+assert.equal(splitPhoto.style.width,'40%');
+const splitGrid=el('div',{},el('div',{'data-media-index':1},el('img',{src:'blob:a'})));
+const splitPublished=context.formattedPost({id:'split',body:splitBody,formatting:splitRuns},text,splitGrid);
+assert.equal(splitPublished.querySelector('.post-inline').style.width,'40%');
+const tokens=context.editorTokenRanges(splitArea);assert.deepEqual(Array.from(tokens,x=>x.token),['@MrSmaylik','#SandPex']);
+const across=el('div',{},text('@Mr'),el('b',{},'Smaylik'),text(' #SandPex https://example.test/a#not-a-tag'),el('span',{'data-media-id':'x'},'@IGNORE'));
+assert.deepEqual(Array.from(context.editorTokenRanges(across),x=>x.token),['@MrSmaylik','#SandPex','https://example.test/a#not-a-tag']);
+console.log('PASS shared marker and tag parsing across formatting runs, float width and no false tags inside media or URLs');
+// Real range highlighting does not inject formatting or modify the caret.
+const registry=new Map();context.CSS={highlights:registry};context.Highlight=Set;
+const found={id:'p1',nickname:'MrSmaylik',verified:true};
+const queries=[];
+const tagEd=context.richEditor('Привет @MrSmaylik @Nobody #SandPex',[],{lookupMentions:async names=>{queries.push(Array.from(names));return {p1:found}}});
+outer.append(tagEd.row);await tagEd.refreshMentions();flush();
+assert.deepEqual(queries[0],['mrsmaylik','nobody']);
+assert.equal(registry.get('sandpex-editor-active').size,2);
+assert.equal(registry.get('sandpex-editor-unknown').size,1);
+assert.equal(tagEd.input.value,'Привет @MrSmaylik @Nobody #SandPex');await tagEd.refreshMentions();assert.equal(queries.length,1,'known and missing nicknames are cached');
+const previewBtn=button(tagEd.row,'Предпросмотр');
+await [...previewBtn.handlers.get('click')][0]({preventDefault(){}});
+assert(tagEd.row.querySelector('.rich-area').hidden);
+assert(!tagEd.row.querySelector('.rich-published-preview').hidden);
+assert.equal(tagEd.row.querySelector('.formatted-post').textContent,tagEd.input.value);
+await [...previewBtn.handlers.get('click')][0]({preventDefault(){}});
+assert(!tagEd.row.querySelector('.rich-area').hidden);
+assert.equal(tagEd.input.value,'Привет @MrSmaylik @Nobody #SandPex');
+tagEd.dispose();assert(!registry.has('sandpex-editor-active'));
+console.log('PASS asynchronous case-insensitive profile validation, pink active tags, unknown mentions, cache and unchanged saved text');

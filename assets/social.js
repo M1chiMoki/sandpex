@@ -1,6 +1,6 @@
 import {chatPresence} from './presence.js?v=74';
 import {setEventPreview,getEventPreview} from './events.js?v=69';
-import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openAccount,requireProfile,rpc,query,profileLabel,avatar,getProfiles,dateText,refreshAuth,termsForm,applyTheme,openReport,photoField,uploadSupport,supportImages,safeError,openModeration,requireDB,openVerification,enterToSend,dayGroups,timeText,playNotificationSound,openMfa,glyph,editTextDialog,attachContext,copyText,closeContextMenu} from './common.js?v=76';
+import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openAccount,requireProfile,rpc,query,profileLabel,avatar,getProfiles,dateText,refreshAuth,termsForm,applyTheme,openReport,photoField,uploadSupport,supportImages,safeError,openModeration,requireDB,openVerification,enterToSend,dayGroups,timeText,playNotificationSound,openMfa,glyph,editTextDialog,attachContext,copyText,closeContextMenu} from './common.js?v=77';
 import {fontOptions,fontLabels,preference,styleText} from './preferences.js?v=69';
 export const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const safeNick=s=>s.replace(/[\\%_]/g,'\\$&');
