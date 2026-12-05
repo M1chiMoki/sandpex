@@ -1,0 +1,42 @@
+.chess-page{min-height:100vh}
+.chess-main{width:min(1190px,100%);margin:0 auto;padding:24px 24px 64px;box-sizing:border-box}
+.chess-loading{padding:60px 20px;text-align:center;color:var(--muted)}
+.chess-hero{display:flex;align-items:center;justify-content:space-between;gap:18px;border:1px solid var(--line,#394655);border-radius:24px;padding:24px 30px;background:linear-gradient(125deg,#243d4a,#1e293c 58%,#382a45);color:#f4f6fb;margin-bottom:24px;position:relative;overflow:hidden}
+.chess-hero h1{font-size:clamp(23px,4vw,36px);line-height:1.16;margin:8px 0}.chess-hero p{margin:8px 0;max-width:560px;color:#c3d2e0}
+.chess-kicker{font-size:11px;letter-spacing:.16em;text-transform:uppercase;font-weight:800;color:#9ae3cc}
+.chess-emblem{font-size:clamp(66px,12vw,150px);line-height:1;opacity:.8;color:#9ae3cc;filter:drop-shadow(0 10px 24px #0005);transform:rotate(-12deg)}
+.chess-rating{display:flex;align-items:center;gap:10px;font-weight:800;font-size:26px;white-space:nowrap}.chess-rating small{font-size:12px;color:#b5cddd}
+.chess-card{background:var(--card);border:1px solid var(--line,#364456);border-radius:16px;padding:20px;min-width:0}
+.chess-card h2,.chess-card h3{margin:0 0 12px}.chess-card p{line-height:1.5}
+.chess-lobby-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:22px}
+.chess-level{display:flex;flex-direction:column;gap:10px}.chess-level .btn{margin-top:auto;min-height:43px}.chess-level small{color:var(--muted)}
+.chess-level-mark{font-size:30px;line-height:1.1;color:#4fac9a}.chess-level .tag{align-self:flex-start}
+.chess-lobby-columns{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
+.chess-list{display:grid;gap:10px}.chess-person,.chess-game-row{display:flex;align-items:center;justify-content:space-between;padding:12px;border:1px solid var(--line,#394655);border-radius:12px;gap:12px;flex-wrap:wrap}
+.chess-person>div:first-child,.chess-game-row>div:first-child{min-width:0;overflow-wrap:anywhere;flex:1}
+.chess-person b,.chess-game-row b{display:block}.chess-person small,.chess-game-row small{color:var(--muted)}
+.chess-play{display:grid;grid-template-columns:minmax(0,680px) minmax(290px,1fr);gap:22px;align-items:start}
+.chess-board-area{min-width:0;display:grid;gap:10px}
+.chess-player{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 13px;border:1px solid var(--line,#394655);background:var(--card);border-radius:12px}.chess-player.active{border-color:#5ebca8;box-shadow:0 0 0 1px #5ebca850}
+.chess-player-name{display:flex;align-items:center;gap:10px;overflow-wrap:anywhere;min-width:0}
+.chess-player-piece{display:grid;place-items:center;flex:none;width:36px;height:36px;background:#769990;border-radius:10px;color:#fff;font-size:26px}.chess-player small{color:var(--muted)}
+.chess-board-wrap{position:relative;width:100%;aspect-ratio:1/1;border:3px solid #293945;border-radius:12px;overflow:hidden;isolation:isolate;box-shadow:0 10px 30px #0003;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.chess-board{display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);height:100%;width:100%;touch-action:none}
+.chess-square{position:relative;display:grid;place-items:center;aspect-ratio:1;min-width:0;min-height:0;border:none;border-radius:0;padding:0;outline:none;cursor:pointer;background:#d9e3dd;color:#325b57;touch-action:none;-webkit-tap-highlight-color:transparent}.chess-square.dark{background:#668f89;color:#ecf3eb}.chess-square:focus-visible{box-shadow:inset 0 0 0 3px #f4c769;z-index:1}
+.chess-square.last{box-shadow:inset 0 0 0 100px #eec45d50}.chess-square.selected{box-shadow:inset 0 0 0 100px #eec45d9c}.chess-square.check{background:radial-gradient(#e55b65 0,#e55b6570 45%,transparent 72%),#76958c}
+.chess-piece{font-family:"DejaVu Sans","Segoe UI Symbol","Arial Unicode MS",serif;font-size:clamp(16px,7vw,65px);font-size:clamp(16px,8.5cqw,65px);line-height:1;display:grid;place-items:center;pointer-events:none;color:#f8faf3;text-shadow:0 1px 2px #17272b,-1px -1px 0 #314747,1px -1px 0 #314747,-1px 1px 0 #314747,1px 1px 0 #314747;filter:drop-shadow(0 2px 1px #0004)}
+.chess-piece.black{color:#1d2b37;text-shadow:0 1px 0 #819991,-1px -1px 0 #0b1c25,1px 1px 0 #0b1c25}.chess-board-wrap{container-type:inline-size}
+.chess-square.legal::after{content:'';position:absolute;inset:38%;border-radius:50%;background:#102f3270;pointer-events:none}.chess-square.legal.occupied::after{inset:3%;background:transparent;border:4px solid #1d5e5d88}
+.chess-coordinate{position:absolute;font:bold clamp(8px,1.8cqw,12px)/1 system-ui;pointer-events:none;opacity:.85}.chess-coordinate.rank{left:4px;top:4px}.chess-coordinate.file{right:4px;bottom:4px}
+.chess-arrows{position:absolute;inset:0;pointer-events:none;width:100%;height:100%;z-index:2}
+.chess-panel{display:grid;gap:14px;min-width:0}.chess-panel .chess-card{padding:16px}.chess-state{font-size:19px;font-weight:800}.chess-move-list{overflow:auto;max-height:300px;display:grid;grid-template-columns:38px 1fr 1fr;gap:4px;align-items:center}.chess-move-list button{border:0;border-radius:7px;min-height:34px;background:transparent;color:inherit;text-align:left;padding:5px 8px;cursor:pointer}.chess-move-list button:hover,.chess-move-list button.current{background:#4a8f8050}.chess-move-list small{color:var(--muted);text-align:center}
+.chess-review-nav,.chess-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.chess-review-nav .btn{flex:1}
+.chess-assessment{border-left:4px solid #6abda8;background:#5ab7a313;border-radius:8px;padding:12px;margin-top:12px;line-height:1.5}.chess-assessment[data-label="brilliant"]{border-color:#22bfa4}.chess-assessment[data-label="great"]{border-color:#529ce5}.chess-assessment[data-label="blunder"],.chess-assessment[data-label="mistake"],.chess-assessment[data-label="miss"]{border-color:#e87970;background:#e8797010}.chess-assessment[data-label="inaccuracy"]{border-color:#e4ba65}
+.chess-annotation-badge{font-size:10px;padding:1px 4px;border-radius:4px;margin-left:4px;color:#5ebca8}
+.chess-result{background:#378d741b;border:1px solid #4d9d89;border-radius:12px;padding:14px}.chess-help{font-size:12px;color:var(--muted);line-height:1.5;margin:0}
+.chess-mobile-tools{display:flex;gap:8px;flex-wrap:wrap}
+.chess-drag-ghost{position:fixed;z-index:2000;pointer-events:none;transform:translate(-50%,-50%);font-size:min(10vw,65px)}
+.chess-promotion{display:flex;gap:8px;justify-content:center}.chess-promotion button{width:58px;height:64px;font-size:36px}
+@media(min-width:1000px){.chess-panel{position:sticky;top:12px}}
+@media(max-width:850px){.chess-main{padding:14px 12px 55px}.chess-play{grid-template-columns:minmax(0,1fr);gap:16px}.chess-board-area{max-width:620px;width:100%;margin:auto}.chess-lobby-columns{grid-template-columns:1fr}.chess-lobby-grid{grid-template-columns:1fr}.chess-hero{padding:18px;gap:4px}.chess-emblem{font-size:70px}.chess-card{padding:15px}.chess-move-list{max-height:200px}.chess-panel{position:static}}
+@media(prefers-reduced-motion:reduce){.chess-page *{scroll-behavior:auto!important}}

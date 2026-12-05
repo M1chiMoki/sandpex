@@ -1,6 +1,6 @@
-import {initEvents,setEventAdmin,refreshEventNews} from './events.js?v=63';
+import {initEvents,setEventAdmin,refreshEventNews} from './events.js?v=64';
 import { CONFIG } from './config.js';
-import { preference,styleText } from './preferences.js?v=63';
+import { preference,styleText } from './preferences.js?v=64';
 
 export const $=(id)=>document.getElementById(id);
 export function el(tag, attrs={}, ...children){
@@ -298,7 +298,7 @@ export async function loadNews(target){
  if(heading){heading.disabled=true;heading.onclick=null}
  if(versionBadge)versionBadge.hidden=true;
  try{
-  const response=await fetch('news.json?v=63');if(!response.ok)throw Error();
+  const response=await fetch('news.json?v=64');if(!response.ok)throw Error();
   const data=await response.json();if(!Array.isArray(data))throw Error();
   const rows=sortReleases(data.filter(n=>n&&typeof n==='object')),version=releaseVersion(rows[0]?.version);
   const recent=el('div',{class:'news-recent'},rows.length?rows.slice(0,3).map(renderRelease):el('p',{class:'muted smalltext'},'Пока нет обновлений'));
@@ -403,7 +403,7 @@ let notificationChannel=null,notificationUser=null,notificationPanel=null,notify
 function unlockNotificationSound(){try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;notifyAudio ||= new AC();if(notifyAudio.state==='suspended')notifyAudio.resume().catch(()=>{})}catch{}}
 document.addEventListener('pointerdown',unlockNotificationSound,{passive:true});document.addEventListener('keydown',unlockNotificationSound,{passive:true});
 export function playNotificationSound(force=false){if(force&&(!notifyAudio||notifyAudio.state!=='running')){unlockNotificationSound();notifyAudio?.resume().then(()=>playNotificationSound(true)).catch(()=>{});return}if(!force&&preference('notification-sound')==='off')return;try{if(!notifyAudio||notifyAudio.state!=='running')return;const start=notifyAudio.currentTime;for(const [i,f] of [523.25,659.25].entries()){const o=notifyAudio.createOscillator(),g=notifyAudio.createGain(),t=start+i*.145;o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.045,t+.038);g.gain.exponentialRampToValueAtTime(.0001,t+.38);o.connect(g);g.connect(notifyAudio.destination);o.start(t);o.stop(t+.4)}}catch{}}
-function renderNotificationList(){const p=notificationPanel;if(!p?.isConnected)return;p.replaceChildren();if(!notifyRows.length){p.append(empty('Нет уведомлений'));return}for(const n of notifyRows){const link=/^(saddit|support|messages)\.html(?:[?#]|$)/.test(n.link)?n.link:'saddit.html';const item=el('a',{class:'notification '+(!n.read_at?'unread':''),href:link},el('strong',{},n.text),el('small',{class:'muted'},dateText(n.created_at)+' · '+timeText(n.created_at)));item.onclick=async e=>{if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||e.button!==0)return;e.preventDefault();try{if(!n.read_at){await rpc('read_notification',{p_id:n.id});n.read_at=new Date().toISOString();item.classList.remove('unread');await refreshNotifications(false)}location.href=link}catch(err){toast(safeError(err),'error')}};p.append(item)}}
+function renderNotificationList(){const p=notificationPanel;if(!p?.isConnected)return;p.replaceChildren();if(!notifyRows.length){p.append(empty('Нет уведомлений'));return}for(const n of notifyRows){const link=/^(saddit|support|messages|chess)\.html(?:[?#]|$)/.test(n.link)?n.link:'saddit.html';const item=el('a',{class:'notification '+(!n.read_at?'unread':''),href:link},el('strong',{},n.text),el('small',{class:'muted'},dateText(n.created_at)+' · '+timeText(n.created_at)));item.onclick=async e=>{if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||e.button!==0)return;e.preventDefault();try{if(!n.read_at){await rpc('read_notification',{p_id:n.id});n.read_at=new Date().toISOString();item.classList.remove('unread');await refreshNotifications(false)}location.href=link}catch(err){toast(safeError(err),'error')}};p.append(item)}}
 export async function refreshNotifications(sound=true){const id=state.profile?.id;if(!id||!state.db)return;if(notificationBusy){notificationQueued=true;return}notificationBusy=true;try{
  const [rows,count]=await Promise.all([query(state.db.from('notifications').select('id,user_id,kind,text,link,read_at,created_at').eq('user_id',id).order('id',{ascending:false}).limit(75)),query(state.db.from('notifications').select('id',{count:'exact',head:true}).eq('user_id',id).is('read_at',null))]);
  if(state.profile?.id!==id)return;notifyRows=rows.data||[];
