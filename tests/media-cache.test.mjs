@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+import {createMediaSigner} from '../assets/media-cache.js';
+let identity='user-a',clock=0,calls=[],delay=false,release;
+const signer=createMediaSigner({scope:()=>identity,now:()=>clock,ttl:100,sign:async(bucket,paths)=>{
+ calls.push({bucket,paths});
+ if(delay)await new Promise(r=>release=r);
+ return {data:paths.map(path=>path==='missing'?{path,error:'not found'}:{path,signedUrl:'https://test.example/'+identity+'/'+path})};
+},validate:url=>url.startsWith('https://test.example/')});
+const paths=Array.from({length:125},(_,i)=>'path'+i);
+const result=await Promise.all(paths.map(p=>signer.resolve('gallery',p)));
+assert.equal(result.length,125);assert.equal(calls.length,3);assert.equal(calls.reduce((n,c)=>n+c.paths.length,0),125);
+assert.equal(await signer.resolve('gallery','path0'),result[0]);assert.equal(calls.length,3);
+await Promise.all([signer.resolve('gallery','unique'),signer.resolve('gallery','unique')]);assert.equal(calls.length,4);assert.deepEqual(calls.at(-1).paths,['unique']);
+clock=101;await signer.resolve('gallery','path0');assert.equal(calls.length,5);
+await signer.resolve('gallery','path0',{force:true});assert.equal(calls.length,6);
+await assert.rejects(signer.resolve('gallery','missing'),/недоступно/);
+delay=true;const stale=signer.resolve('gallery','stale');const rejected=assert.rejects(stale,/Сессия изменилась/);await new Promise(r=>setTimeout(r,10));identity='user-b';signer.sync();identity='user-a';signer.sync();delay=false;release();await rejected;
+const fresh=await signer.resolve('gallery','stale');assert(fresh.includes('user-a'));
+identity='user-b';assert((await signer.resolve('gallery','path0')).includes('user-b'));
+console.log('PASS signed media: 125 items in 3 batches, deduplication, TTL, force, missing path and auth-generation isolation');

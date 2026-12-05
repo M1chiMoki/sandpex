@@ -1,3 +1,4 @@
+import {createMediaSigner} from './media-cache.js?v=78';
 import {initEvents,setEventAdmin,refreshEventNews} from './events.js?v=69';
 import { CONFIG } from './config.js';
 import { preference,styleText } from './preferences.js?v=69';
@@ -64,7 +65,7 @@ export async function working(button,fn){
 export const state={db:null,user:null,profile:null,admin:false,staff:false,canGrantAdmin:false,mfa:false,mfaEnrolled:false,owner:false,terms:false,ready:false,error:null,confirmed:false,hasPassword:false,stats:null};
 const callbacks=new Set();let authGeneration=0;let initialization=null;
 export function subscribe(fn){callbacks.add(fn);return()=>callbacks.delete(fn)}
-function changed(){for(const f of callbacks){try{f(state)}catch(e){console.error(e)}}}
+function changed(){signer.sync();for(const f of callbacks){try{f(state)}catch(e){console.error(e)}}}
 export function pageUrl(){const u=new URL(location.href);u.search='';u.hash='';return u.href}
 export function configured(){
  if(!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(CONFIG.supabaseUrl))return false;
@@ -298,7 +299,7 @@ export async function loadNews(target){
  if(heading){heading.disabled=true;heading.onclick=null}
  if(versionBadge)versionBadge.hidden=true;
  try{
-  const response=await fetch('news.json?v=77');if(!response.ok)throw Error();
+  const response=await fetch('news.json?v=78');if(!response.ok)throw Error();
   const data=await response.json();if(!Array.isArray(data))throw Error();
   const rows=sortReleases(data.filter(n=>n&&typeof n==='object')),version=releaseVersion(rows[0]?.version);
   const recent=el('div',{class:'news-recent'},rows.length?rows.slice(0,3).map(renderRelease):el('p',{class:'muted smalltext'},'Пока нет обновлений'));
@@ -337,14 +338,40 @@ export async function getProfiles(ids){
  }return result
 }
 const videoExt=/\.(mp4|webm|mov|avi)$/i;
-function videoAttachment(path,url,index){
+const signer=createMediaSigner({
+ scope:()=>[state.user?.id||'anon',state.profile?.id||'',state.staff,state.admin,state.profile?.restricted||false,lastToken||''].join(':'),
+ sign:(bucket,paths)=>state.db.storage.from(bucket).createSignedUrls(paths,1800),
+ validate:url=>{try{return new URL(url).origin===new URL(CONFIG.supabaseUrl).origin}catch{return false}}
+});
+export function resolveSignedMedia(bucket,path,options={}){return signer.resolve(bucket,path,options)}
+let lazyObserver=null,lazyCleanup=null;const lazyTargets=new Map();
+export function whenMediaVisible(node,load){
+ if(typeof IntersectionObserver!=='function'){load();return}
+ if(!lazyObserver){
+  lazyObserver=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting&&entry.target.isConnected){const fn=lazyTargets.get(entry.target);lazyObserver.unobserve(entry.target);lazyTargets.delete(entry.target);fn?.()}},{rootMargin:'500px 0px'});
+  // Avoid retaining a gallery or feed after navigation/rerendering.
+  if(typeof MutationObserver==='function'){lazyCleanup=new MutationObserver(records=>{if(!records.some(r=>r.removedNodes.length))return;for(const [target] of lazyTargets)if(!target.isConnected&&records.some(r=>[...r.removedNodes].some(n=>n===target||n.contains?.(target)))){lazyObserver.unobserve(target);lazyTargets.delete(target)}});lazyCleanup.observe(document.body,{childList:true,subtree:true})}
+ }
+ lazyTargets.set(node,load);lazyObserver.observe(node)
+}
+export function lazyMediaImage(img,status,target,resolve){
+ let pending=false,failed=false,ready=false;
+ const setFailure=()=>{pending=false;failed=true;status.hidden=false;status.textContent='Не удалось загрузить. Нажми, чтобы повторить.';img.classList.remove('media-ready')};
+ img.onload=()=>{pending=false;failed=false;ready=true;status.hidden=true;img.classList.add('media-ready')};img.onerror=setFailure;
+ async function load(force=false){if(pending||ready&&!force)return;pending=true;failed=false;status.hidden=false;status.textContent='Загрузка…';try{const url=await resolve(force);img.src=url}catch{setFailure()}}
+ whenMediaVisible(target,()=>load());return {retry(){if(failed){load(true);return true}return false},load}
+}
+export function videoAttachment(path,url,index,{local=false,editing=false}={}){
  const box=el('div',{class:'video-attachment'}),ext=path.split('.').at(-1).toLowerCase(),avi=ext==='avi',filename='Видео '+(index+1)+'.'+ext;
  const label=el('small',{class:'muted video-fallback',hidden:true},'Браузер не поддерживает воспроизведение этого видео. Можно скачать оригинал.');
- const video=el('video',{controls:true,preload:'metadata',playsinline:true});
- const download=btn('Скачать '+ext.toUpperCase(),()=>working(download,async()=>{const {data,error}=await state.db.storage.from('memories').createSignedUrl(path,1800,{download:filename});if(error||!data?.signedUrl)throw Error('Не удалось скачать видео');const signed=new URL(data.signedUrl);if(signed.origin!==new URL(CONFIG.supabaseUrl).origin)throw Error('Некорректная ссылка');const a=el('a',{href:signed.href,download:filename});document.body.append(a);a.click();a.remove()}),'secondary',true);
+ const video=el('video',{controls:!editing,preload:'none',playsinline:true,'aria-label':'Видео '+(index+1)});
+ const download=btn('Скачать '+ext.toUpperCase(),()=>working(download,async()=>{if(editing)return;let signed;if(local&&url)signed=url;else{const {data,error}=await state.db.storage.from('memories').createSignedUrl(path,1800,{download:filename});if(error||!data?.signedUrl)throw Error('Не удалось скачать видео');signed=data.signedUrl;if(new URL(signed).origin!==new URL(CONFIG.supabaseUrl).origin)throw Error('Некорректная ссылка')}const a=el('a',{href:signed,download:filename});document.body.append(a);a.click();a.remove()}),'secondary',true);
+ if(editing)download.disabled=true;
  const fallback=()=>{video.hidden=true;label.hidden=false;box.classList.add('video-download-card')};
  video.onerror=fallback;box.append(video,el('div',{class:'video-download-row'},el('span',{class:'muted smalltext'},'▶ '+ext.toUpperCase()),download),label);
- if(avi&&!video.canPlayType('video/x-msvideo')&&!video.canPlayType('video/avi'))fallback();else video.src=url;
+ if(avi&&!video.canPlayType('video/x-msvideo')&&!video.canPlayType('video/avi'))fallback();
+ else if(editing){video.classList.add('editor-video-placeholder');video.setAttribute('aria-label','Место вставки видео')}
+ else if(url)video.src=url;else whenMediaVisible(box,async()=>{try{video.src=await resolveSignedMedia('memories',path)}catch{fallback()}});
  return box
 }
 export function imageViewer(items,index,{onReply=null}={}){
@@ -364,15 +391,18 @@ export function imageViewer(items,index,{onReply=null}={}){
  d.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'){e.preventDefault();show(index-1)}else if(e.key==='ArrowRight'){e.preventDefault();show(index+1)}});
  body.append(name,stage,el('div',{class:'image-viewer-controls'},prev,counter,next,zoomButton,full,download,reply));show(index)
 }
-export async function mediaGrid(paths,{onReply=null,sizes={}}={}){
- const grid=el('div',{class:'attachment-grid'});if(!paths?.length)return grid;
- const batch=[];for(let i=0;i<paths.length;i+=50){const {data,error}=await state.db.storage.from('memories').createSignedUrls(paths.slice(i,i+50),1800);if(!error&&data)batch.push(...data)}
- const images=[],signedByPath=new Map(batch.map(x=>[x.path,x]));for(const [i,path] of paths.entries()){const data=signedByPath.get(path);const wrapper=el('div',{class:'media-item','data-media-index':i+1});if(data?.error||!data?.signedUrl){wrapper.append(notice('Вложение недоступно'));grid.append(wrapper);continue}const url=new URL(data.signedUrl);if(url.origin!==new URL(CONFIG.supabaseUrl).origin)continue;if(videoExt.test(path))wrapper.append(videoAttachment(path,url.href,i));else{
-  const entry={path,src:url.href,alt:'Скриншот '+(i+1),filename:'Скриншот '+(i+1)+'.'+path.split('.').at(-1),async resolve(){const {data,error}=await state.db.storage.from('memories').createSignedUrl(path,1800);if(error||!data?.signedUrl)throw Error('Фото недоступно');return data.signedUrl}},index=images.length;images.push(entry);
-  const dim=sizes?.[path],known=Array.isArray(dim)&&dim.length===2&&dim.every(n=>Number.isInteger(n)&&n>0&&n<=99999),img=el('img',{src:entry.src,alt:entry.alt,loading:'lazy',decoding:'async',...(known?{width:dim[0],height:dim[1]}:{})});if(known)img.style.aspectRatio='auto '+dim[0]+' / '+dim[1];
-  const photo=el('button',{class:'media-zoom',type:'button',title:'Увеличить фотографию','aria-label':'Увеличить фотографию '+(i+1),onclick:()=>imageViewer(images,index,{onReply})},img);wrapper.append(photo)
- }grid.append(wrapper)}
- return grid
+export function mediaGrid(paths,{onReply=null,sizes={}}={}){
+ const grid=el('div',{class:'attachment-grid'}),images=[];
+ for(const [i,path] of (paths||[]).entries()){
+  const isVideo=videoExt.test(path),wrapper=el('div',{class:'media-item','data-media-index':i+1,'data-media-kind':isVideo?'video':'photo'});
+  if(isVideo)wrapper.append(videoAttachment(path,null,i));
+  else{
+   const entry={path,alt:'Скриншот '+(i+1),filename:'Скриншот '+(i+1)+'.'+path.split('.').at(-1),resolve(force=false){return resolveSignedMedia('memories',path,{force})}},index=images.length;images.push(entry);
+   const dim=sizes?.[path],known=Array.isArray(dim)&&dim.length===2&&dim.every(n=>Number.isInteger(n)&&n>0&&n<=99999),img=el('img',{class:'lazy-media-image',alt:entry.alt,loading:'lazy',decoding:'async',...(known?{width:dim[0],height:dim[1]}:{})});if(known)img.style.aspectRatio='auto '+dim[0]+' / '+dim[1];
+   const status=el('span',{class:'lazy-media-status',role:'status'},'Загрузка…'),photo=el('button',{class:'media-zoom',type:'button',title:'Увеличить фотографию','aria-label':'Увеличить фотографию '+(i+1)},img,status);
+   const loader=lazyMediaImage(img,status,photo,entry.resolve);photo.onclick=()=>{if(!loader.retry())imageViewer(images,index,{onReply})};wrapper.append(photo)
+  }grid.append(wrapper)
+ }return grid
 }
 export async function openModeration(){
  if(!state.staff||!state.db){toast('Доступ только модерации','error');return}
@@ -391,7 +421,7 @@ export async function openModeration(){
    for(const r of rows){
     const choice=viewType==='verification'?el('select',{class:'search','aria-label':'Тип галочки'},el('option',{value:'single'},'✓ Обычная галочка'),el('option',{value:'double'},'✓✓ Двойная галочка'),el('option',{value:'auto'},'Автоматически по карте')):null;const reason=field('Причина отказа (необязательно)','input',{maxlength:1000,placeholder:'Комментарий модератора'});
     const card=el('div',{class:'queue-card'},el('div',{class:'row spread'},profileLabel(profiles[r.author_id]),el('span',{class:'muted smalltext'},dateText(r.created_at))),el('div',{class:'queue-title'},viewType==='nick'?r.nickname:viewType==='post'?r.title:'Подтверждение '+(profiles[r.author_id]?.nickname||'')),el('div',{class:'item-text'},viewType==='nick'?r.note:viewType==='post'?'':r.evidence));
-    if(viewType==='post'){if(r.revision)card.append(notice('Правки к опубликованному посту. До принятия исходный пост остаётся в ленте.'));const {formattedPost}=await import('./rich-editor.js?v=77');const grid=await mediaGrid(r.media_paths,{sizes:r.media_sizes});const {folderSummaries}=await import('./gallery.js?v=77');const folders=(await folderSummaries([r.id]))[r.id]||[];card.append(formattedPost(r,text=>document.createTextNode(text),grid,folders));if(grid.children.length)card.append(grid);}
+    if(viewType==='post'){if(r.revision)card.append(notice('Правки к опубликованному посту. До принятия исходный пост остаётся в ленте.'));const {formattedPost}=await import('./rich-editor.js?v=78');const grid=await mediaGrid(r.media_paths,{sizes:r.media_sizes});const {folderSummaries}=await import('./gallery.js?v=78');const folders=(await folderSummaries([r.id]))[r.id]||[];card.append(formattedPost(r,text=>document.createTextNode(text),grid,folders));if(grid.children.length)card.append(grid);}
     let x,y;
     if(viewType==='nick'){
      x=field('X на карте (необязательно)','input',{type:'number',step:'any',placeholder:'Автоматически'});y=field('Y на карте','input',{type:'number',step:'any',placeholder:'Автоматически'});card.append(x.row,y.row)

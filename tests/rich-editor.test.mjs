@@ -60,7 +60,7 @@ function requestAnimationFrame(fn){frames.push(fn)}
 function flush(){const next=frames;frames=[];for(const fn of next)fn()}
 function dialog(){const d=el('dialog'),b=el('div');body.append(d);d.append(b);lastDialog=d;outer.scrollTop=0;return {body:b,dialog:d,close(){outer.scrollTop=0;d.emit('close');d.remove()}}}
 const document={scrollingElement:page,createRange:()=>new RangeMock(),createDocumentFragment:()=>el('#fragment'),createTextNode:text,createTreeWalker(root){const list=root.querySelectorAll('#text');let i=0;return {nextNode(){this.currentNode=list[i++];return !!this.currentNode}}}};
-const context={el,btn:(label,fn)=>el('button',{onclick:fn},label),state:{staff:false},emojiPicker:()=>null,toast:()=>{},dialog,fontOptions:{system:'system-ui'},fontLabels:{system:'System'},styleText:n=>n,document,NodeFilter:{SHOW_TEXT:4},getSelection:()=>selection,requestAnimationFrame,setTimeout,clearTimeout};
+const context={el,videoAttachment:(p,u)=>el('div',{class:'video-attachment'},el('video',{src:u})),btn:(label,fn)=>el('button',{onclick:fn},label),state:{staff:false},emojiPicker:()=>null,toast:()=>{},dialog,fontOptions:{system:'system-ui'},fontLabels:{system:'System'},styleText:n=>n,document,NodeFilter:{SHOW_TEXT:4},getSelection:()=>selection,requestAnimationFrame,setTimeout,clearTimeout};
 vm.createContext(context);
 const source=fs.readFileSync(new URL('../assets/rich-editor.js',import.meta.url),'utf8').replace(/^import .*;\s*$/gm,'').replace(/export (function|const) /g,'$1 ');
 vm.runInContext(source+'\nthis.richEditor=richEditor;',context);
@@ -197,3 +197,17 @@ assert(!tagEd.row.querySelector('.rich-area').hidden);
 assert.equal(tagEd.input.value,'Привет @MrSmaylik @Nobody #SandPex');
 tagEd.dispose();assert(!registry.has('sandpex-editor-active'));
 console.log('PASS asynchronous case-insensitive profile validation, pink active tags, unknown mentions, cache and unchanged saved text');
+
+// Video is a first-class inline attachment with its own persistent marker.
+const videoEd=context.richEditor('Before after');outer.append(videoEd.row);videoEd.bindAlbum({onChange(fn){fn(items,'special')}});flush();
+const videoArea=videoEd.row.querySelector('.rich-area'),pickerV=videoEd.row.querySelectorAll('select').find(n=>n.getAttribute('aria-label')==='Вложение');
+pickerV.value='v';pickerV.onchange();assert(button(videoEd.row,'Вставить видео'));activeRange=new RangeMock(videoArea.childNodes[0],6);videoArea.emit('mouseup');button(videoEd.row,'Вставить видео').click();flush();assert.match(videoEd.input.value,/\[\[video:2:left:45\]\]/);assert(videoArea.querySelector('video'));
+const reloadVideo=context.richEditor(videoEd.input.value);outer.append(reloadVideo.row);reloadVideo.bindAlbum({onChange(fn){fn(items,'special')}});flush();assert.equal(reloadVideo.input.value,videoEd.input.value);assert(reloadVideo.row.querySelector('video'));
+const videoGrid=el('div'),videoItem=el('div',{'data-media-index':2,'data-media-kind':'video'},el('video'));videoGrid.append(videoItem);
+const videoPublished=context.formattedPost({id:'video-post',body:videoEd.input.value},text,videoGrid);
+assert.equal(videoGrid.children.length,0);assert(videoPublished.querySelector('video'));assert.equal(videoPublished.children[1].style.width,'45%');
+console.log('PASS inline video button, placement, save/reopen and published playback');
+
+const classicVideo=context.richEditor('Video from classic album');outer.append(classicVideo.row);let classicListener,classicMode='classic';classicVideo.bindAlbum({onChange(fn){classicListener=fn;fn(items,classicMode)},setMode(m){classicMode=m;classicListener(items,m)}});flush();
+const classicSelect=classicVideo.row.querySelectorAll('select').find(n=>n.getAttribute('aria-label')==='Вложение');classicSelect.value='v';classicSelect.onchange();const classicInsert=button(classicVideo.row,'Вставить видео');assert(!classicInsert.hidden);classicInsert.click();flush();assert.equal(classicMode,'special');assert.match(classicVideo.input.value,/\[\[video:2:left:45\]\]/);
+console.log('PASS video insertion automatically enables inline mode from a classic album');

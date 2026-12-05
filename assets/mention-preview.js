@@ -1,10 +1,10 @@
-import {el,state,query,avatar,profileLabel,dateText,glyph} from './common.js?v=77';
+import {el,state,query,avatar,profileLabel,dateText,glyph} from './common.js?v=78';
 
 // One lightweight preview at a time; it never intercepts the anchor's click or touch.
 let active=null,openTimer=0,closeTimer=0,pending=null;
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const fields='id,nickname,verified,legend,role,avatar_path,bio,last_seen_at,show_online,restricted,appearance,created_at';
-const plain=(text,length=230)=>String(text||'').replace(/\[\[(?:photo:[^\]]+|shot:\d+|folder:[^\]]+)\]\]/g,'').replace(/post:[0-9a-f-]{36}/gi,'↗ Пост').trim().slice(0,length);
+const plain=(text,length=230)=>String(text||'').replace(/\[\[(?:photo:[^\]]+|video:[^\]]+|shot:\d+|folder:[^\]]+)\]\]/g,'').replace(/post:[0-9a-f-]{36}/gi,'↗ Пост').trim().slice(0,length);
 export function closeMentionPreview(){
  clearTimeout(openTimer);clearTimeout(closeTimer);openTimer=closeTimer=0;pending=null;
  if(!active)return;

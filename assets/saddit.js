@@ -1,10 +1,10 @@
-import {trustedPublisher,folderSummaries,folderLink,folderEditor,uploadFolderPlan,removeGalleryFiles,imageReplyUrl,folderUrl,photoPath} from './gallery.js?v=77';
-import {attachMentionPreview,closeMentionPreview} from './mention-preview.js?v=77';
-import {renderProfile,topUsers,suggested,peopleDirectory} from './social.js?v=77';
-import {richEditor,formattedPost,postTokenRegex} from './rich-editor.js?v=77';
+import {trustedPublisher,folderSummaries,folderLink,folderEditor,uploadFolderPlan,removeGalleryFiles,imageReplyUrl,folderUrl,photoPath} from './gallery.js?v=78';
+import {attachMentionPreview,closeMentionPreview} from './mention-preview.js?v=78';
+import {renderProfile,topUsers,suggested,peopleDirectory} from './social.js?v=78';
+import {richEditor,formattedPost,postTokenRegex} from './rich-editor.js?v=78';
 import {styleText} from './preferences.js?v=69';
-import {albumEditor} from './media-editor.js?v=77';
-import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,updateHomeLink,openAccount,requireProfile,requireDB,rpc,query,dateText,statusBadge,profileLabel,avatar,getProfiles,mediaGrid,loadNews,safeError,copyLink,openReport,getStats,enterToSend,glyph,iconAction,editTextDialog,attachContext,copyText} from './common.js?v=77';
+import {albumEditor} from './media-editor.js?v=78';
+import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,updateHomeLink,openAccount,requireProfile,requireDB,rpc,query,dateText,statusBadge,profileLabel,avatar,getProfiles,mediaGrid,loadNews,safeError,copyLink,openReport,getStats,resolveSignedMedia,enterToSend,glyph,iconAction,editTextDialog,attachContext,copyText} from './common.js?v=78';
 const feed=$('feed'),more=$('more'),sort=$('sort'),search=$('feed-search'),info=$('filter-info');
 const params=new URLSearchParams(location.search);
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -35,10 +35,11 @@ function richText(text,profiles={},allowLinks=true){
  n.append(document.createTextNode(String(text||'').slice(last)));return n
 }
 async function lookupMentionNames(names,base={}){
- const unique=[...new Set(names.map(n=>n.toLowerCase()))].slice(0,30);
- await Promise.all(unique.filter(name=>!Object.values(base).some(p=>p.nickname.toLowerCase()===name&&(p.verified||!!state.user))).map(async name=>{
-  let q=state.db.from('profiles').select('id,nickname,verified').ilike('nickname',escapeLike(name)).limit(3);if(!state.user)q=q.eq('verified',true);const {data}=await query(q);for(const p of data||[])base[p.id]=p
- }));return base
+ const unique=[...new Set(names.map(n=>n.toLowerCase()))].slice(0,30).filter(name=>!Object.values(base).some(p=>p.nickname.toLowerCase()===name&&(p.verified||!!state.user)));
+ if(unique.length){try{const rows=await rpc('find_mention_profiles',{p_names:unique});for(const p of rows||[])base[p.id]=p}catch{
+  // Compatibility with a temporarily stale backend schema cache.
+  await Promise.all(unique.map(async name=>{let q=state.db.from('profiles').select('id,nickname,verified').ilike('nickname',escapeLike(name)).limit(3);if(!state.user)q=q.eq('verified',true);const {data}=await query(q);for(const p of data||[])base[p.id]=p}))
+ }}return base
 }
 async function mentionProfiles(texts,base={}){
  const names=texts.flatMap(s=>[...String(s||'').matchAll(postTokenRegex())].map(m=>m[0]).filter(t=>t.startsWith('@')).map(t=>t.slice(1)));
@@ -102,9 +103,9 @@ async function commentsPanel(post,target,folders=[]){
  if(state.profile)target.append(replyBanner,add);else target.append(btn('Войти, чтобы комментировать',openAccount,'primary'));
  await refresh();if(replyTarget)requestAnimationFrame(()=>replyBanner.scrollIntoView({block:'center',behavior:'smooth'}))
 }
-function postCopyText(post){const body=String(post.body||'').replace(/\[\[photo:(\d+):[^\]]+\]\]/g,'').replace(/\[\[shot:(\d+)\]\]/g,'[Фото $1]').replace(/\[\[folder:[^\]]+\]\]/g,'[Папка фотографий]').trim();return [post.title,body].filter(Boolean).join('\n\n')}
+function postCopyText(post){const body=String(post.body||'').replace(/\[\[(?:photo|video):(\d+):[^\]]+\]\]/g,'').replace(/\[\[shot:(\d+)\]\]/g,'[Фото $1]').replace(/\[\[folder:[^\]]+\]\]/g,'[Папка фотографий]').trim();return [post.title,body].filter(Boolean).join('\n\n')}
 function postCopyActions(post){return [['Скопировать текст','copy',()=>copyText(postCopyText(post))],['Скопировать ссылку','link',()=>copyLink(urlFor(post.id))]]}
-function excerpt(body){return String(body||'').replace(/\[\[(?:photo:[^\]]+|shot:\d+|folder:[^\]]+)\]\]/g,'').replace(/\s*\n\s*/g,'\n').trim().slice(0,800)}
+function excerpt(body){return String(body||'').replace(/\[\[(?:photo:[^\]]+|video:[^\]]+|shot:\d+|folder:[^\]]+)\]\]/g,'').replace(/\s*\n\s*/g,'\n').trim().slice(0,800)}
 function repostButton(post,reposted){const b=iconAction('share','Поделиться или сделать репост',()=>{const {body,close}=dialog('Поделиться постом');body.append(el('strong',{},post.title),btn('Копировать ссылку',()=>copyLink(urlFor(post.id)),'secondary'));if(state.profile){const rep=btn(reposted?'Отменить репост':'Репост в мой профиль',()=>working(rep,async()=>{if(!requireProfile())return;const result=await rpc('toggle_repost',{p_post:post.id});reposted=result.active;b.classList.toggle('active',reposted);b.querySelector('.action-count').textContent=result.count;post.repost_count=result.count;close();toast(reposted?'Репост добавлен в твой профиль':'Репост отменён')}),'primary');body.append(rep)}else body.append(btn('Войти для репоста',openAccount,'primary'))},post.repost_count||0,reposted);return b}
 function postMenu(post){const choices=[];const item=(icon,label,fn,danger=false)=>{const b=el('button',{type:'button',class:'post-menu-item'+(danger?' danger-text':''),onclick:()=>{menu.open=false;working(b,fn)}},glyph(icon),label);choices.push(b)};
  for(const [label,icon,action] of postCopyActions(post))item(icon,label,action);
@@ -156,7 +157,7 @@ async function loadFeed(reset=false){
   const text=search.value.trim();
   let repostIds=[];if(onlyProfile&&!mine){const {data}=await query(state.db.from('post_reposts').select('post_id').eq('user_id',onlyProfile).order('created_at',{ascending:false}).limit(100));if(m!==generation)return;repostIds=data.map(r=>r.post_id)}
   const base=()=>{
-   let q=state.db.from('posts').select('*').neq('reason','Удалено автором');
+   let q=state.db.from('posts').select(onlyPost?'*':'id,author_id,title,body,media_paths,status,reason,pinned,created_at,edited_at,like_count,repost_count,comment_count').neq('reason','Удалено автором');
    if(onlyPost)return q.eq('id',onlyPost);
    q=mine?q.eq('author_id',state.profile.id):q.eq('status','approved');
    if(onlyProfile)q=repostIds.length?q.or('author_id.eq.'+onlyProfile+',id.in.('+repostIds.join(',')+')'):q.eq('author_id',onlyProfile);
@@ -173,10 +174,16 @@ async function loadFeed(reset=false){
   if(m!==generation)return;
   if(reset)feed.replaceChildren();
   if(!rows.length&&cursor===0){feed.append(empty(onlyPost?'Пост не найден или ещё не опубликован.':mine?'У вас пока нет публикаций и заявок.':text?'По запросу ничего не найдено.':'Пока нет опубликованных постов.'));return}
-  const profiles=await mentionProfiles(rows.map(p=>p.body),await getProfiles(rows.map(p=>p.author_id)));
-  const likes=await likedSet('post_likes','post_id',rows.map(p=>p.id));
-  const reposted=await likedSet('post_reposts','post_id',rows.map(p=>p.id));
-  const folders=await folderSummaries(rows.map(p=>p.id));let revisions=[];if(state.profile){const own=rows.filter(p=>p.author_id===state.profile.id).map(p=>p.id);if(own.length){const {data}=await query(state.db.from('post_revisions').select('post_id,status,reason').in('post_id',own));revisions=data||[]}}const revisionById=new Map(revisions.map(r=>[r.post_id,r]));const cards=await Promise.all(rows.map(post=>card(post,profiles,likes.has(post.id),reposted.has(post.id),folders[post.id],revisionById.get(post.id))));if(m!==generation)return;for(const item of cards)if(!document.getElementById(item.id))feed.append(item)
+  const ids=rows.map(p=>p.id),own=state.profile?rows.filter(p=>p.author_id===state.profile.id).map(p=>p.id):[];
+  // Independent queries share a round trip instead of waiting one after another.
+  const [authors,mentions,likes,reposted,folders,revisionResult]=await Promise.all([
+   getProfiles(rows.map(p=>p.author_id)),onlyPost?mentionProfiles(rows.map(p=>p.body)):Promise.resolve({}),
+   likedSet('post_likes','post_id',ids),likedSet('post_reposts','post_id',ids),folderSummaries(ids),
+   own.length?query(state.db.from('post_revisions').select('post_id,status,reason').in('post_id',own)):Promise.resolve({data:[]})
+  ]);
+  if(m!==generation)return;
+  const profiles={...mentions,...authors},revisionById=new Map((revisionResult.data||[]).map(r=>[r.post_id,r]));
+  const cards=await Promise.all(rows.map(post=>card(post,profiles,likes.has(post.id),reposted.has(post.id),folders[post.id],revisionById.get(post.id))));if(m!==generation)return;for(const item of cards)if(!document.getElementById(item.id))feed.append(item)
   cursor+=limit;more.hidden=!!onlyPost||rows.length<limit;
 
  }catch(e){if(m===generation)feed.replaceChildren(notice(safeError(e),'error'))}
@@ -185,7 +192,9 @@ async function loadFeed(reset=false){
 const mimeExt={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif','video/mp4':'mp4','video/webm':'webm','video/quicktime':'mov','video/x-msvideo':'avi'};
 const extMime=Object.fromEntries(Object.entries(mimeExt).map(([k,v])=>[v,k]));
 async function setupLimit(album,label){try{const max=Number(await rpc('memory_limit'));if(max>0){album.setVideoLimit(max);label.textContent=((state.admin||state.profile?.role==='admin')?'ADMIN: без ограничения количества вложений. Фото до 15 МБ, видео до ':'До 15 фото (15 МБ каждое) и 2 видео (')+Math.floor(max/1048576)+((state.admin||state.profile?.role==='admin')?' МБ.':' МБ каждое).')+(max<209715200?' Лимит видео зависит от тарифа хранилища.':'')}}catch{label.textContent=(state.admin||state.profile?.role==='admin')?'ADMIN: без ограничения количества, действуют лимиты хранилища.':'До 15 фото по 15 МБ и 2 видео по 25 МБ.'}}
-async function existingMedia(paths,sizes={}){if(!paths?.length)return [];const data=[];for(let i=0;i<paths.length;i+=50){const r=await state.db.storage.from('memories').createSignedUrls(paths.slice(i,i+50),1800);if(r.error)throw r.error;data.push(...r.data)}return paths.map((path,i)=>{const entry=data.find(r=>r.path===path),ext=path.split('.').at(-1).toLowerCase();if(!entry?.signedUrl)throw Error('Не удалось получить вложение '+(i+1));return {path,name:'Вложение '+(i+1)+'.'+ext,type:extMime[ext]||'image/jpeg',url:entry.signedUrl,imageWidth:sizes?.[path]?.[0],imageHeight:sizes?.[path]?.[1]}})}
+async function existingMedia(paths,sizes={}){
+ return Promise.all((paths||[]).map(async(path,i)=>{const url=await resolveSignedMedia('memories',path),ext=path.split('.').at(-1).toLowerCase();return {path,name:'Вложение '+(i+1)+'.'+ext,type:extMime[ext]||'image/jpeg',url,imageWidth:sizes?.[path]?.[0],imageHeight:sizes?.[path]?.[1]}}))
+}
 async function uploadAlbum(items,progress,created){const paths=[];for(const [i,item] of items.entries()){if(item.path){paths.push(item.path);continue}progress.textContent='Загрузка '+(i+1)+' из '+items.length+'…';const file=item.file,path=state.user.id+'/'+crypto.randomUUID()+'.'+mimeExt[item.type];const {error}=await state.db.storage.from('memories').upload(path,file,{contentType:item.type,upsert:false,cacheControl:'60'});if(error)throw error;created.push(path);paths.push(path)}return paths}
 function matchPostEditorWidth(d){
  d.classList.add('post-editor-dialog');
@@ -211,7 +220,7 @@ function postForm(post=null){
  d.addEventListener('drop',e=>{if(!fileDrag(e))return;e.preventDefault();const near=nearUpload(e);collapseUpload();if(saving||attach.input.disabled||!near)return;try{album.addFiles(e.dataTransfer.files)}catch(err){toast(err.message,'error')}});
  editorArea.addEventListener('drop',collapseUpload);d.addEventListener('dragend',collapseUpload);d.addEventListener('cancel',e=>{if(saving)e.preventDefault()});
  // Neither the album nor the folder editor may be saved before loading the existing data.
- if(post){submit.disabled=true;attach.input.disabled=true;editorArea.setAttribute('contenteditable','false');Promise.all([existingMedia(post.media_paths,post.media_sizes),folders?folders.load():folderSummaries([post.id])]).then(([items,loadedFolders])=>{if(!d.isConnected)return;album.setExisting(items);if(!folders)text.bindFolders(loadedFolders?.[post.id]||[]);if(/\[\[photo:/.test(post.body||''))album.setMode('special');text.bindAlbum(album);submit.disabled=false;attach.input.disabled=false;editorArea.setAttribute('contenteditable','true')}).catch(err=>{progress.textContent=safeError(err);progress.classList.add('error')})}else{text.bindAlbum(album)}
+ if(post){submit.disabled=true;attach.input.disabled=true;editorArea.setAttribute('contenteditable','false');Promise.all([existingMedia(post.media_paths,post.media_sizes),folders?folders.load():folderSummaries([post.id])]).then(([items,loadedFolders])=>{if(!d.isConnected)return;album.setExisting(items);if(!folders)text.bindFolders(loadedFolders?.[post.id]||[]);if(/\[\[(?:photo|video):/.test(post.body||''))album.setMode('special');text.bindAlbum(album);submit.disabled=false;attach.input.disabled=false;editorArea.setAttribute('contenteditable','true')}).catch(err=>{progress.textContent=safeError(err);progress.classList.add('error')})}else{text.bindAlbum(album)}
  f.addEventListener('submit',e=>{e.preventDefault();working(submit,async()=>{
   if(!state.profile)throw Error('Сначала войди в аккаунт');const items=await album.files(),headline=title.input.value,plan=folders?.plan();let bodyText=text.input.value,format=text.runs();
   if(folders?.hasFolders()&&!bodyText.trim()&&!items.length){bodyText='Фотоархив';format=[]}
@@ -236,11 +245,12 @@ function postForm(post=null){
   const result=saved.status;close();toast(result==='approved'?'Пост сохранён':result==='revision'?'Правки отправлены на проверку. Пост остался в ленте.':'Пост отправлен на модерацию');sort.value=result==='approved'||result==='revision'?'new':'mine';if(!post){onlyPost=null;onlyProfile=null;search.value=''}await loadFeed(true);updateStats(true)
  })});
 }
-async function editPost(post){let draft=null;if(post.status==='approved'){const {data}=await query(state.db.from('post_revisions').select('*').eq('post_id',post.id).maybeSingle());draft=data}postForm(draft?{...post,...draft,id:post.id,status:post.status,reason:post.reason}:post)}
+async function editPost(post){const {data:latest}=await query(state.db.from('posts').select('*').eq('id',post.id).maybeSingle());if(!latest)throw Error('Пост недоступен');post=latest;let draft=null;if(post.status==='approved'){const {data}=await query(state.db.from('post_revisions').select('*').eq('post_id',post.id).maybeSingle());draft=data}postForm(draft?{...post,...draft,id:post.id,status:post.status,reason:post.reason}:post)}
 function compose(){postForm()}
 $('compose').onclick=compose;sort.onchange=()=>{community=people=null;onlyPost=null;if(!ownMode&&sort.value==='mine')onlyProfile=null;loadFeed(true)};
 search.oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>{community=people=null;onlyPost=null;loadFeed(true)},250)};
 more.onclick=()=>loadFeed(false);
 window.addEventListener('sandpex:moderated',()=>{loadFeed(true);updateStats(true)});
 setInterval(()=>{if(!document.hidden&&state.ready)updateStats(true)},30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden&&state.ready)updateStats(true)});
-installHeader();loadNews($('news-sidebar'));subscribe(()=>{if(!state.ready)return;loadFeed(true);updateStats(true);suggested($('suggested-users'))});init();
+installHeader();loadNews($('news-sidebar'));let lastFeedAuth=null;
+subscribe(()=>{if(!state.ready)return;const p=state.profile,key=JSON.stringify([state.user?.id||null,p?.id,p?.nickname,p?.avatar_path,p?.verified,p?.legend,p?.role,p?.restricted,p?.appearance,p?.bio,state.terms,state.confirmed,state.staff,state.error]);if(key===lastFeedAuth)return;lastFeedAuth=key;loadFeed(true);updateStats(true);suggested($('suggested-users'))});init();

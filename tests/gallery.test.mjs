@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 const state={profile:{id:'u',role:'player',verified:true,legend:false,restricted:false},db:{storage:{from:()=>({createSignedUrl:async path=>({data:{signedUrl:'https://example.test/'+path}})})}}};
-const context={state,URL,location:{href:'https://m1chimoki.github.io/sandpex/saddit.html'},Date};
+const context={state,resolveSignedMedia:async (bucket,path)=>"https://example.test/"+path,URL,location:{href:'https://m1chimoki.github.io/sandpex/saddit.html'},Date};
 vm.createContext(context);
 const source=fs.readFileSync(new URL('../assets/gallery.js',import.meta.url),'utf8').replace(/^import .*;\s*$/gm,'').replace(/export (const|function|async function) /g,'$1 ');
 vm.runInContext(source+'\nthis.test={trustedPublisher,canCreateFolder,validateGalleryFiles,folderUrl,imageReplyUrl,galleryEntries};',context);
@@ -17,13 +17,15 @@ state.profile.restricted=false;assert(!t.canCreateFolder({...post,author_id:'v'}
 const files=Array.from({length:125},(_,i)=>({name:'image'+i+'.png',type:'image/png',size:1024}));
 assert.equal(t.validateGalleryFiles(files).selected.length,125);
 assert.equal(t.validateGalleryFiles([...files,{name:'desktop.ini',type:'text/plain',size:32}]).skipped.length,1);
-assert.throws(()=>t.validateGalleryFiles(Array.from({length:501},()=>files[0])),/500/);
+assert.throws(()=>t.validateGalleryFiles(Array.from({length:501},()=>files[0]),{unlimited:false}),/500/);
+assert.equal(t.validateGalleryFiles(Array.from({length:1001},()=>files[0])).selected.length,1001);
+state.profile.role="moder";assert.throws(()=>t.validateGalleryFiles(Array.from({length:501},()=>files[0])),/500/);state.profile.role="admin";
 assert.throws(()=>t.validateGalleryFiles([{...files[0],size:15728641}]),/15 МБ/);
 const url=new URL(t.imageReplyUrl('post-id','u/photo.png','folder-id'));
 assert.equal(url.searchParams.get('replyPhoto'),'u/photo.png');assert.equal(url.searchParams.get('replyFolder'),'folder-id');assert.equal(url.hash,'#discussion');
 assert.equal(new URL(t.folderUrl('folder-id','u/photo.png')).searchParams.get('photo'),'u/photo.png');
 const entries=t.galleryEntries({media_paths:['u/a.png','u/b.png'],file_names:['a.png','nested/b.png']});
-assert.equal(entries[1].filename,'b.png');assert.equal(await entries[1].resolve(),'https://example.test/u/b.png');entries[1].setSigned('https://example.test/cached');assert.equal(await entries[1].resolve(),'https://example.test/cached');
+assert.equal(entries[1].filename,'b.png');assert.equal(await entries[1].resolve(),'https://example.test/u/b.png');assert.equal(await entries[1].resolve(true),'https://example.test/u/b.png');
 console.log('PASS gallery permissions, bulk 125 photos, file size cap, stable photo links and URL cache');
 
 // A staged folder edit does not touch the live gallery until Save.
