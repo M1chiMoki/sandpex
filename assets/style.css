@@ -414,3 +414,19 @@ body[data-page=messages] .social-main{max-width:1530px;padding-top:16px;gap:12px
 .search-fracture-cracks{position:absolute;inset:0;width:100%;height:100%;z-index:4;pointer-events:none;overflow:hidden}
 .search-fracture-fragments{position:absolute;inset:0;pointer-events:none;overflow:visible;z-index:3}
 .map-search.search-fracture-shard{position:absolute;inset:0;width:100%;height:100%;margin:0;will-change:transform,opacity;pointer-events:none!important}
+
+/* Compact hover previews for mentions and references. No mobile tap interception. */
+.mention-preview{position:fixed;inset:auto;margin:0;z-index:9500;box-sizing:border-box;display:grid;gap:8px;width:min(310px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:hidden;border:1px solid var(--line);border-radius:14px;padding:13px 15px;background:var(--card);color:var(--ink);box-shadow:0 12px 35px #0e162a45;pointer-events:none;font-size:13px;line-height:1.4;text-align:left}
+.mention-preview-kicker{font-size:10px;font-weight:750;letter-spacing:.7px;text-transform:uppercase;color:var(--pink)}
+.mention-preview-person{display:flex;align-items:center;gap:10px;min-width:0}
+.mention-preview-person>.avatar{width:42px;height:42px;flex:none}
+.mention-preview-identity{display:grid;min-width:0;gap:2px;overflow:hidden}
+.mention-preview-identity .profile-label{flex-wrap:wrap;font-size:14px;min-width:0}
+.mention-preview-identity small{font-size:11px}
+.mention-preview-online{color:#18a66a;font-weight:650}
+.mention-preview-title{font-size:15px;line-height:1.35;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.mention-preview-description{margin:0;color:var(--muted);font-size:13px;overflow-wrap:anywhere;white-space:pre-wrap;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.mention-preview-footer{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--line);padding-top:8px}
+.mention-preview-metrics{display:flex;align-items:center;gap:10px;color:var(--muted)}
+.mention-preview-count{display:inline-flex;align-items:center;gap:3px;font-size:11px}
+.mention-preview-count .glyph{width:14px;height:14px}

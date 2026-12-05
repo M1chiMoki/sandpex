@@ -1,8 +1,9 @@
-import {renderProfile,topUsers,suggested,peopleDirectory} from './social.js?v=58';
-import {richEditor,formattedPost} from './rich-editor.js?v=58';
-import {styleText} from './preferences.js?v=58';
-import {albumEditor} from './media-editor.js?v=58';
-import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openAccount,requireProfile,requireDB,rpc,query,dateText,statusBadge,profileLabel,avatar,getProfiles,mediaGrid,loadNews,safeError,copyLink,openReport,getStats,enterToSend,glyph,iconAction,editTextDialog,attachContext,copyText} from './common.js?v=58';
+import {attachMentionPreview,closeMentionPreview} from './mention-preview.js?v=63';
+import {renderProfile,topUsers,suggested,peopleDirectory} from './social.js?v=63';
+import {richEditor,formattedPost} from './rich-editor.js?v=63';
+import {styleText} from './preferences.js?v=63';
+import {albumEditor} from './media-editor.js?v=63';
+import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openAccount,requireProfile,requireDB,rpc,query,dateText,statusBadge,profileLabel,avatar,getProfiles,mediaGrid,loadNews,safeError,copyLink,openReport,getStats,enterToSend,glyph,iconAction,editTextDialog,attachContext,copyText} from './common.js?v=63';
 const feed=$('feed'),more=$('more'),sort=$('sort'),search=$('feed-search'),info=$('filter-info');
 const params=new URLSearchParams(location.search);
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -18,13 +19,17 @@ function richText(text,profiles={},allowLinks=true){
  let last=0;
  for(const m of String(text||'').matchAll(re)){
   n.append(document.createTextNode(text.slice(last,m.index)));const token=m[0];last=m.index+token.length;
-  if(token.startsWith('#'))n.append(el('button',{class:'textlink',type:'button',onclick:()=>filterBy(token)},token));
+  if(token.startsWith('#'))n.append(attachMentionPreview(el('button',{class:'textlink',type:'button',onclick:()=>filterBy(token)},token),'tag',token));
   else if(token.startsWith('@')){
    const p=Object.values(profiles).find(p=>p.nickname.toLowerCase()===token.slice(1).toLowerCase()&&p.verified);
-   if(p)n.append(el('a',{class:'textlink',href:'saddit.html?profile='+encodeURIComponent(p.id)},token));else n.append(el('span',{class:'muted'},token))
-  }else if(token.startsWith('post:'))n.append(el('a',{class:'textlink',href:'saddit.html?post='+encodeURIComponent(token.slice(5))},'↗ Пост'));
-  else if(!allowLinks)n.append(el('span',{},token));
-  else{try{const u=new URL(token);n.append(el('a',{class:'textlink',href:u.href,target:'_blank',rel:'nofollow ugc noopener noreferrer'},token))}catch{n.append(token)}}
+   if(p)n.append(attachMentionPreview(el('a',{class:'textlink',href:'saddit.html?profile='+encodeURIComponent(p.id)},token),'profile',p.id));else n.append(el('span',{class:'muted'},token))
+  }else if(token.startsWith('post:')){const id=token.slice(5);n.append(attachMentionPreview(el('a',{class:'textlink',href:urlFor(id)},'↗ Пост'),'post',id))}
+  else{try{const u=new URL(token),ownPage=new URL('saddit.html',location.href),postId=u.searchParams.get('post'),profileId=u.searchParams.get('profile');
+   if(u.origin===ownPage.origin&&u.pathname===ownPage.pathname&&uuid.test(postId||'')){n.append(attachMentionPreview(el('a',{class:'textlink',href:u.href},'↗ Пост'),'post',postId))}
+   else if(u.origin===ownPage.origin&&u.pathname===ownPage.pathname&&uuid.test(profileId||'')){n.append(attachMentionPreview(el('a',{class:'textlink',href:u.href},'↗ Профиль'),'profile',profileId))}
+   else if(!allowLinks)n.append(el('span',{},token));
+   else n.append(el('a',{class:'textlink',href:u.href,target:'_blank',rel:'nofollow ugc noopener noreferrer'},token))
+  }catch{n.append(token)}}
  }
  n.append(document.createTextNode(String(text||'').slice(last)));return n
 }
@@ -114,7 +119,7 @@ async function card(post,profiles,liked,reposted){
 }
 async function updateStats(){if(!state.db)return;try{const stats=await getStats();$('history-count').textContent=stats.posts??0;$('members-count').textContent=stats.profiles??0;const r=$('reputation-count'),f=$('followers-count');if(r)r.textContent=stats.reputation??0;if(f)f.textContent=stats.followers??0}catch{}}
 async function loadFeed(reset=false){
- if(reset){generation++;cursor=0;loading=false;feed.replaceChildren()}
+ if(reset){closeMentionPreview();generation++;cursor=0;loading=false;feed.replaceChildren()}
  if(loading)return;loading=true;const m=generation;
  more.hidden=true;
  if(!state.db){feed.replaceChildren(empty('Не удалось подключиться к Saddit.'));loading=false;return}

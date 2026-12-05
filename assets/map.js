@@ -1,14 +1,14 @@
-import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openNickRequest,query,rpc,profileLabel,dateText} from './common.js?v=58';
-import {fractureResult,primeSearchAudio} from './search-feedback.js?v=61';
+import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openNickRequest,query,rpc,profileLabel,dateText} from './common.js?v=63';
+import {fractureResult,primeSearchAudio} from './search-feedback.js?v=63';
 const view=$('map-view'),canvas=$('world'),search=$('map-search-input'),matches=$('matches'),selection=$('selection');
-const initialUrl=new URL(location.href),initialNick=initialUrl.searchParams.get('nick');if(initialNick){initialUrl.searchParams.delete('nick');history.replaceState(null,'',initialUrl.href)}
+const initialUrl=new URL(location.href),initialNick=initialUrl.searchParams.get('nick');let pendingInitialNick=initialNick;if(initialNick){initialUrl.searchParams.delete('nick');history.replaceState(null,'',initialUrl.href)}
 const editor=$('editor'),pointers=new Map(),ctx=canvas.getContext('2d',{alpha:false});
-import {fontOptions,preference} from './preferences.js?v=58';
+import {fontOptions,preference} from './preferences.js?v=63';
 const FONT_SIZE=26, FONT_FAMILY=fontOptions[preference('mapfont')]||fontOptions.minecraft, FONT=FONT_SIZE+'px '+FONT_FAMILY, widths=new Map(),baseWidths=new Map();
 const changedPlayers=new Set();let heartStart=0,heartGesture=null,heartBounds=null,heartTimer=0;
 const legend=p=>p.isLegend||String(p.color).toUpperCase()==='#FF0059';
 const meter=document.createElement('canvas').getContext('2d');meter.font=FONT;
-let players=[],selected=new Set(),focus=null,editing=false,zoom=1,pan={x:0,y:0},gesture=null,dirty=false,baseLoaded=false,frame=0,ordered=[],remoteHidden=new Set(),rainbowUntil=0,clicks=new Map();
+let players=[],basePlayers=[],statsReady=false,statsFresh=false,remoteLoad=null,remoteQueued=false,selected=new Set(),focus=null,editing=false,zoom=1,pan={x:0,y:0},gesture=null,dirty=false,baseLoaded=false,frame=0,ordered=[],remoteHidden=new Set(),rainbowUntil=0,clicks=new Map();
 const colorOf=p=>/^#[0-9a-f]{3,8}$/i.test(p.color||'')||['red','blue','gray','black','white','pink','green','purple','orange'].includes(p.color)?p.color:'#000000';
 const guide=p=>p.name==='SANDPEX'&&p.color==='gray';
 const visible=p=>!guide(p)&&(!p.hidden&&!remoteHidden.has(p.name.toLowerCase())||editing);
@@ -48,9 +48,17 @@ function draw(){
  ctx.globalAlpha=1;if(Date.now()<rainbowUntil)schedule();if(heartStart&&!document.hidden&&!heartTimer){heartTimer=setTimeout(()=>{heartTimer=0;schedule()},45)}
 }
 function transform(){$('zoom-value').textContent=' · '+Math.round(zoom*100)+'%';schedule()}
+function statsUnavailable(){
+ statsFresh=false;
+ const status=$('map-stats-status');status.textContent=statsReady?'Нет связи · последние полученные данные':'Статистика недоступна';status.hidden=false;
+}
 function counts(){
- $('nick-total').textContent=count().toLocaleString('ru-RU');$('legend-total').textContent=players.filter(p=>String(p.color).toLowerCase()==='#ff0059'&&!p.hidden&&!remoteHidden.has(p.name.toLowerCase())).length+' легенд';
- $('admin-total').textContent=players.filter(p=>userTag(p)&&!p.hidden&&!remoteHidden.has(p.name.toLowerCase())).length+' админов';
+ if(!statsReady)return;
+ const list=players.filter(p=>!guide(p)&&!p.hidden&&!remoteHidden.has(p.name.toLowerCase()));
+ const totals={'nick-total':list.length.toLocaleString('ru-RU'),'legend-total':list.filter(p=>String(p.color).toUpperCase()==='#FF0059').length+' легенд','admin-total':list.filter(userTag).length+' админов'};
+ for(const [id,value] of Object.entries(totals)){const node=$(id);if(node.textContent!==value)node.textContent=value}
+ $('map-stats').hidden=false;
+ if(statsFresh)$('map-stats-status').hidden=true
 }
 function applyHighlights(){schedule()}
 function render(){ordered=[...players].sort((a,b)=>(a.layer??1)-(b.layer??1));view.classList.toggle('editing',editing);calcHeart();counts();schedule()}
@@ -78,6 +86,7 @@ function look(p){
 let cancelSearchFeedback=null;
 function findResults(){
  if(search.readOnly)return;
+ pendingInitialNick=null;
  if(cancelSearchFeedback){cancelSearchFeedback();cancelSearchFeedback=null}
  const q=search.value.trim().toLowerCase();focus=null;applyHighlights();matches.replaceChildren();matches.hidden=!q;
  if(!q)return;
@@ -187,11 +196,52 @@ async function showPlayer(p){
 function mapChange(p){return {id:p.id,name:p.name,x:p.x,y:p.y,color:p.color||'#000000',description:p.description||'',pinned:!!p.pinned,layer:p.layer??1}}
 $('download-map').onclick=()=>working($('download-map'),async()=>{if(!state.admin)return;const list=players.filter(p=>changedPlayers.has(p.id)).map(mapChange);if(!list.length){toast('Нет несохранённых перемещений');return}await rpc('save_map',{p_changes:list});changedPlayers.clear();dirty=false;toast('Карта сохранена для всех')});
 $('add-nick').onclick=()=>openNickRequest(count);
-async function loadAdditions(){
- if(!state.db||!baseLoaded)return;
- try{const [hidden,additions,overrides]=await Promise.all([query(state.db.from('map_hidden').select('name').limit(2000)),query(state.db.from('map_additions').select('id,name,x,y,color,description,pinned,scale,layer,hidden,created_at').order('id').limit(1000)),query(state.db.from('map_overrides').select('*').limit(2000))]);remoteHidden=new Set(hidden.data.map(p=>p.name));const names=new Set(players.map(p=>p.name.toLowerCase()));for(const p of additions.data){p.id=Number(p.id);p.scale=1;if(safeData(p)&&!names.has(p.name.toLowerCase())){players.push(p);names.add(p.name.toLowerCase())}}const byId=new Map(overrides.data.map(p=>[Number(p.player_id),p]));for(const p of players){const k=p.id,o=byId.get(k);if(o&&!changedPlayers.has(k))for(const f of ['x','y','color','description','pinned','layer'])if(o[f]!=null)p[f]=o[f]}render();const nick=initialNick;if(nick&&!focus){const p=players.find(p=>visible(p)&&p.name.toLowerCase()===nick.toLowerCase());if(p){search.value=p.name;look(p)}}}catch(e){console.warn('Дополнительные ники недоступны',e.message)}
+// Fetch every page; the API may cap responses below the requested row count.
+async function mapRows(table,columns,key){
+ const all=[],pageSize=500;
+ for(let offset=0;;offset+=pageSize){
+  const {data}=await query(state.db.from(table).select(columns).order(key).range(offset,offset+pageSize-1));
+  if(!Array.isArray(data))throw Error('Не удалось получить данные карты');
+  all.push(...data);if(data.length<pageSize)return all;
+ }
 }
+function mergeMapSnapshot(hidden,additions,overrides){
+ const next=basePlayers.map(p=>({...p})),names=new Set(next.map(p=>p.name.toLowerCase())),ids=new Set(next.map(p=>p.id));
+ for(const row of additions){const p={...row,id:Number(row.id),scale:1};if(safeData(p)&&!names.has(p.name.toLowerCase())&&!ids.has(p.id)){next.push(p);names.add(p.name.toLowerCase());ids.add(p.id)}}
+ const byId=new Map(overrides.map(o=>[Number(o.player_id),o])),current=new Map(players.map(p=>[p.id,p]));
+ const moving=new Set(gesture?.kind==='move'?gesture.group.map(x=>x.p.id):[]);
+ for(const p of next){const o=byId.get(p.id);if(o)for(const f of ['x','y','color','description','pinned','layer'])if(o[f]!=null)p[f]=o[f]}
+ players=next.map(p=>{const old=current.get(p.id);if(!old)return p;if(changedPlayers.has(p.id)||moving.has(p.id))return old;Object.assign(old,p);return old});
+ remoteHidden=new Set(hidden.map(p=>String(p.name).toLowerCase()));
+ for(const id of selected)if(!ids.has(id))selected.delete(id);
+ if(focus!==null&&!ids.has(focus))focus=null;
+}
+function resolveInitialNick(final=false){
+ if(!pendingInitialNick)return;
+ const nick=pendingInitialNick.toLowerCase(),p=players.find(p=>visible(p)&&p.name.toLowerCase()===nick);
+ if(p){pendingInitialNick=null;search.value=p.name;look(p)}else if(final)pendingInitialNick=null
+}
+async function loadAdditions(){
+ if(!baseLoaded)return;
+ if(!state.db){if(state.ready)statsUnavailable();return}
+ if(remoteLoad){remoteQueued=true;return remoteLoad}
+ remoteLoad=(async()=>{
+  try{
+   const [hidden,additions,overrides]=await Promise.all([
+    mapRows('map_hidden','name','name'),
+    mapRows('map_additions','id,name,x,y,color,description,pinned,scale,layer,hidden,created_at','id'),
+    mapRows('map_overrides','*','player_id')
+   ]);
+   mergeMapSnapshot(hidden,additions,overrides);
+   statsReady=statsFresh=true;render();resolveInitialNick(true);
+  }catch(e){statsUnavailable();console.warn('Дополнительные ники недоступны',e.message)}
+ })();
+ try{await remoteLoad}finally{remoteLoad=null;if(remoteQueued){remoteQueued=false;queueMicrotask(()=>loadAdditions())}}
+}
+function refreshMapWhenVisible(){if(!document.hidden&&!editing&&!gesture&&!remoteLoad)loadAdditions()}
 window.addEventListener('sandpex:moderated',loadAdditions);
+window.addEventListener('online',refreshMapWhenVisible);window.addEventListener('focus',refreshMapWhenVisible);
+document.addEventListener('visibilitychange',refreshMapWhenVisible);setInterval(refreshMapWhenVisible,30000);
 window.addEventListener('pagehide',()=>{cancelSearchFeedback?.();cancelSearchFeedback=null});
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
 $('export-png').onclick=()=>working($('export-png'),async()=>{
@@ -208,5 +258,5 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedule()
 const fontReady=document.fonts?Promise.all([document.fonts.load(FONT),document.fonts.load(FONT_SIZE+'px '+fontOptions.minecraft)]).then(()=>{widths.clear();meter.font=FONT}).catch(()=>{}):Promise.resolve();
 adjustShell();new ResizeObserver(adjustShell).observe(document.querySelector('.nav'));centerD();
 window.addEventListener('resize',()=>{adjustShell();schedule()});new ResizeObserver(schedule).observe(view);
-(async()=>{try{const r=await fetch('players.json?v=62');if(!r.ok)throw Error('Не удалось загрузить карту');const d=await r.json();await fontReady;if(!Array.isArray(d))throw Error('Неверный формат карты');players=d.filter(safeData).map(p=>({...p,scale:1,isLegend:String(p.color).toUpperCase()==='#FF0059'}));baseLoaded=true;render();const nick=initialNick;if(nick){const p=players.find(p=>p.name.toLowerCase()===nick.toLowerCase());if(p&&visible(p)){search.value=p.name;look(p)}}await loadAdditions()}catch(e){toast(e.message,'error')}})();
-init();
+(async()=>{try{const r=await fetch('players.json?v=62');if(!r.ok)throw Error('Не удалось загрузить карту');const d=await r.json();await fontReady;if(!Array.isArray(d))throw Error('Неверный формат карты');basePlayers=d.filter(safeData).map(p=>({...p,scale:1,isLegend:String(p.color).toUpperCase()==='#FF0059'}));players=basePlayers.map(p=>({...p}));baseLoaded=true;render();resolveInitialNick();await loadAdditions()}catch(e){statsUnavailable();toast(e.message,'error')}})();
+init().then(()=>{if(baseLoaded&&!statsReady&&!remoteLoad)loadAdditions()});
