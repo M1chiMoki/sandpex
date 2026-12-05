@@ -1,8 +1,8 @@
-import {el,btn,state,emojiPicker,toast,dialog} from './common.js?v=69';
+import {el,btn,state,emojiPicker,toast,dialog} from './common.js?v=73';
 import {fontOptions,fontLabels,styleText} from './preferences.js?v=69';
 const fontKey=value=>{let v=String(value||'').replace(/["']/g,'').split(',')[0].trim().toLowerCase();return Object.keys(fontOptions).find(k=>fontOptions[k].replace(/["']/g,'').split(',')[0].trim().toLowerCase()===v)||'system'};
 const sizes=[12,14,16,18,24,32,36];
-const markerRegex=/\[\[(?:photo:(\d{1,2}):(left|right|center|inline):(\d{2,3})|shot:(\d{1,2}))\]\]/g;
+const markerRegex=/\[\[(?:photo:(\d{1,6}):(left|right|center|inline):(\d{2,3})|shot:(\d{1,6}))\]\]/g;
 const limitWidth=n=>Math.max(25,Math.min(100,Number(n)||45));
 function hexColor(s){if(/^#[0-9a-f]{6}$/i.test(s))return s;const m=String(s).match(/^rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)$/);return m?'#'+m.slice(1).map(x=>Number(x).toString(16).padStart(2,'0')).join(''):null}
 export function richEditor(initial='',format=[]){
@@ -128,7 +128,17 @@ export function richEditor(initial='',format=[]){
  const toolbar=el('div',{class:'rich-toolbar'},fonts,size,tool('B','Жирный','bold'),tool('I','Курсив','italic'),tool('U','Подчёркнутый','underline'),canColor?color:null,emojiPicker(char=>command('insertText',char)),tool('Tx','Очистить оформление','removeFormat'));
  return {row:el('div',{class:'field'},'Текст поста',el('div',{class:'rich-editor'},toolbar,controls,area,el('div',{class:'rich-help'},'Выдели фрагмент или используй **жирный**, *курсив*, __подчёркнутый__ и ***жирный курсив***.'))),input:{get value(){return serialize().text}},runs:()=>serialize().runs,bindAlbum};
 }
-export function formattedPost(post,renderText,grid){const p=el('div',{class:'formatted-post'}),media=new Map(),placed=new Set();for(const item of grid?.children||[]){const i=Number(item.dataset.mediaIndex);if(i){item.id='shot-'+post.id+'-'+i;media.set(i,item)}}
+// Keep media and text in one flow, just like the editor. Inline formatting
+// must never wrap an entire group of photos (which changes float/line layout).
+export function formattedPost(post,renderText,grid){
+ const p=el('div',{class:'formatted-post'}),media=new Map(),placed=new Set();for(const item of grid?.children||[]){const i=Number(item.dataset.mediaIndex);if(i){item.id='shot-'+post.id+'-'+i;media.set(i,item)}}
  const reference=(i)=>{const item=media.get(i);if(!item)return el('span',{class:'muted'},'Вложение недоступно');return el('a',{class:'textlink shot-ref',href:'#'+item.id,title:'Перейти к вложению '+i,onclick:e=>{e.preventDefault();item.scrollIntoView({block:'center',behavior:'smooth'});item.classList.add('pin-flash');setTimeout(()=>item.classList.remove('pin-flash'),1600)}},'тык ↗')};
- const render=(text)=>{const span=el('span',{});let pos=0;for(const m of String(text).matchAll(markerRegex)){span.append(renderText(text.slice(pos,m.index)));const i=Number(m[1]||m[4]),item=media.get(i);if(m[1]&&item&&item.querySelector('img')&&!placed.has(i)){placed.add(i);const wrapper=el('span',{class:'post-inline inline-'+m[2]});wrapper.style.width=limitWidth(m[3])+'%';wrapper.append(item);span.append(wrapper)}else span.append(reference(i));pos=m.index+m[0].length}span.append(renderText(text.slice(pos)));return span};
- if(post.formatting?.length&&post.formatting.map(x=>x.text).join('')===post.body){for(const r of post.formatting)p.append(styleText(el('span',{},render(r.text)),r.style))}else p.append(render(post.body));return p}
+ const textPart=(text,style)=>{if(text)p.append(styleText(el('span',{class:'post-text-part'},renderText(text)),style))};
+ function render(text,style={}){
+  let pos=0;for(const m of String(text).matchAll(markerRegex)){textPart(text.slice(pos,m.index),style);const i=Number(m[1]||m[4]),item=media.get(i);
+   if(m[1]&&item&&!placed.has(i)){placed.add(i);const wrapper=el('span',{class:'post-inline inline-'+m[2]});wrapper.style.width=limitWidth(m[3])+'%';const img=item.querySelector('img');if(img&&!img.getAttribute('width'))img.loading='eager';wrapper.append(item);p.append(wrapper)}else p.append(reference(i));pos=m.index+m[0].length
+  }textPart(text.slice(pos),style)
+ }
+ if(post.formatting?.length&&post.formatting.map(x=>x.text).join('')===post.body){for(const r of post.formatting)render(r.text,r.style)}else render(post.body);
+ return p
+}

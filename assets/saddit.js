@@ -1,9 +1,10 @@
-import {attachMentionPreview,closeMentionPreview} from './mention-preview.js?v=69';
-import {renderProfile,topUsers,suggested,peopleDirectory} from './social.js?v=69';
-import {richEditor,formattedPost} from './rich-editor.js?v=72';
+import {trustedPublisher,canCreateFolder,folderSummaries,folderLink,openFolderUpload,imageReplyUrl,folderUrl,photoPath} from './gallery.js?v=73';
+import {attachMentionPreview,closeMentionPreview} from './mention-preview.js?v=73';
+import {renderProfile,topUsers,suggested,peopleDirectory} from './social.js?v=73';
+import {richEditor,formattedPost} from './rich-editor.js?v=73';
 import {styleText} from './preferences.js?v=69';
-import {albumEditor} from './media-editor.js?v=72';
-import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,updateHomeLink,openAccount,requireProfile,requireDB,rpc,query,dateText,statusBadge,profileLabel,avatar,getProfiles,mediaGrid,loadNews,safeError,copyLink,openReport,getStats,enterToSend,glyph,iconAction,editTextDialog,attachContext,copyText} from './common.js?v=69';
+import {albumEditor} from './media-editor.js?v=73';
+import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,updateHomeLink,openAccount,requireProfile,requireDB,rpc,query,dateText,statusBadge,profileLabel,avatar,getProfiles,mediaGrid,loadNews,safeError,copyLink,openReport,getStats,enterToSend,glyph,iconAction,editTextDialog,attachContext,copyText} from './common.js?v=73';
 const feed=$('feed'),more=$('more'),sort=$('sort'),search=$('feed-search'),info=$('filter-info');
 const params=new URLSearchParams(location.search);
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -51,16 +52,20 @@ function textComposer({placeholder,label,onSend,max=2000}){
  enterToSend(input.input,f,send);return f
 }
 function checkPhotos(photos){if(photos.length>5)throw Error('До 5 фотографий');for(const file of photos)if(!['image/jpeg','image/png','image/webp','image/gif'].includes(file.type)||file.size>15728640||file.size<1)throw Error('Фото должно быть в формате JPG, PNG, GIF или WebP, до 15 МБ')}
-async function sendComment(post,parent,text,photos){const created=[];try{for(const file of photos){const path=state.user.id+'/'+crypto.randomUUID()+'.'+mimeExt[file.type];const {error}=await state.db.storage.from('memories').upload(path,file,{contentType:file.type,upsert:false});if(error)throw error;created.push(path)}await rpc('add_comment_media',{p_post:post,p_parent:parent,p_body:text,p_media:created})}catch(e){if(created.length)await state.db.storage.from('memories').remove(created);throw e}}
+async function sendComment(post,parent,text,photos,reply=null){const created=[];try{for(const file of photos){const path=state.user.id+'/'+crypto.randomUUID()+'.'+mimeExt[file.type];const {error}=await state.db.storage.from('memories').upload(path,file,{contentType:file.type,upsert:false});if(error)throw error;created.push(path)}await rpc('add_comment_media_v2',{p_post:post,p_parent:parent,p_body:text,p_media:created,p_reply_path:reply?.path||null,p_reply_folder:reply?.folder||null});updateStats(true)}catch(e){if(created.length)await state.db.storage.from('memories').remove(created);throw e}}
 async function likedSet(table,col,ids){
  if(!state.profile||!ids.length)return new Set();
  try{const {data}=await query(state.db.from(table).select(col).eq('user_id',state.profile.id).in(col,ids));return new Set(data.map(r=>r[col]))}catch{return new Set()}
 }
 function likeButton(kind,id,count,liked){
- const b=iconAction('heart','Нравится',()=>working(b,async()=>{if(!requireProfile())return;const n=await rpc('toggle_like',{p_kind:kind,p_id:id});liked=!liked;b.classList.toggle('active',liked);b.setAttribute('aria-pressed',String(liked));b.querySelector('.action-count').textContent=n;updateStats()}),count,liked);b.classList.add('like');b.setAttribute('aria-pressed',String(liked));return b
+ const b=iconAction('heart','Нравится',()=>working(b,async()=>{if(!requireProfile())return;const n=await rpc('toggle_like',{p_kind:kind,p_id:id});liked=!liked;b.classList.toggle('active',liked);b.setAttribute('aria-pressed',String(liked));b.querySelector('.action-count').textContent=n;updateStats(true)}),count,liked);b.classList.add('like');b.setAttribute('aria-pressed',String(liked));return b
 }
-async function commentsPanel(post,target){
- const commentList=el('div',{class:'stack discussion-list'},notice('Загрузка…')),opened=new Set(),shownPhotos=new Set();let gen=0;
+async function commentsPanel(post,target,folders=[]){
+ const commentList=el('div',{class:'stack discussion-list'},notice('Загрузка…')),opened=new Set(),shownPhotos=new Set();let gen=0,replyTarget=null;
+ const requestedPath=params.get('replyPhoto'),requestedFolder=params.get('replyFolder');
+ if(onlyPost===post.id&&requestedPath&&photoPath.test(requestedPath)){if(!requestedFolder&&post.media_paths?.includes(requestedPath))replyTarget={path:requestedPath,folder:null,label:'Скриншот '+(post.media_paths.indexOf(requestedPath)+1)};else if(uuid.test(requestedFolder||'')){try{const {data:f}=await query(state.db.from('post_folders').select('id,title,media_paths,file_names').eq('id',requestedFolder).eq('post_id',post.id).maybeSingle());const i=f?.media_paths.indexOf(requestedPath)??-1;if(i>=0)replyTarget={path:requestedPath,folder:f.id,label:f.file_names[i]||'Фото '+(i+1)}}catch{}}}
+ const replyBanner=el('div',{class:'image-reply-banner',hidden:!replyTarget});
+ if(replyTarget)replyBanner.append(glyph('image'),el('span',{},'Ответ на изображение: ',el('strong',{},replyTarget.label)),btn('✕',()=>{replyTarget=null;replyBanner.hidden=true;const u=new URL(location.href);params.delete('replyPhoto');params.delete('replyFolder');u.searchParams.delete('replyPhoto');u.searchParams.delete('replyFolder');history.replaceState(null,'',u.href)},'ghost',true));
  target.replaceChildren(el('div',{class:'discussion-title'},el('h3',{},'Обсуждение'),el('button',{type:'button',class:'btn ghost small',onclick:()=>{target.hidden=true;target.previousElementSibling?.querySelector('.comment-btn')?.setAttribute('aria-expanded','false')}},'Свернуть')),commentList);
  const refresh=async()=>{
   const version=++gen;
@@ -75,12 +80,14 @@ async function commentsPanel(post,target){
    const card=(c,seen=new Set())=>{
     if(seen.has(c.id))return el('div');const next=new Set([...seen,c.id]),p=profiles[c.author_id];
     const box=el('div',{class:'comment comment-v53',id:'comment-'+c.id},el('div',{class:'comment-meta'},avatar(p),el('div',{},profileLabel(p),el('small',{class:'muted'},dateText(c.created_at)+(c.edited_at?' · ред.':'')))),c.body?styleText(el('div',{class:'comment-body'},richText(c.body,profiles,false)),p?.appearance,'comment'):null);
+    if(c.reply_image_path){let href,label='Ответ на изображение';if(c.reply_folder_id){const folder=folders.find(f=>f.id===c.reply_folder_id);if(folder){href=folderUrl(c.reply_folder_id,c.reply_image_path);label='Ответ на фото · '+folder.title}}else{const i=post.media_paths?.indexOf(c.reply_image_path)??-1;if(i>=0){const u=new URL(urlFor(post.id));u.searchParams.set('photo',c.reply_image_path);href=u.href;label='Ответ на скриншот '+(i+1)}}
+     const quote=href?el('a',{class:'image-reply-quote',href},glyph('image'),label,' ↗'):el('span',{class:'image-reply-quote muted'},glyph('image'),'Изображение удалено');box.insertBefore(quote,box.children[1]||null)}
     if(c.media_paths?.length){const pics=el('div',{class:'comment-pictures',hidden:!shownPhotos.has(c.id)}),toggleLabel=el('span',{},(shownPhotos.has(c.id)?'Скрыть':'Показать')+' фото ('+c.media_paths.length+')'),toggle=btn(toggleLabel,async()=>{if(!pics.hidden){pics.hidden=true;shownPhotos.delete(c.id);toggleLabel.textContent='Показать фото ('+c.media_paths.length+')';toggle.setAttribute('aria-expanded','false');return}pics.hidden=false;shownPhotos.add(c.id);toggleLabel.textContent='Скрыть фото ('+c.media_paths.length+')';toggle.setAttribute('aria-expanded','true');if(!pics.childNodes.length){pics.append(notice('Загрузка…'));try{pics.replaceChildren(await mediaGrid(c.media_paths))}catch(e){pics.replaceChildren(notice(safeError(e),'error'))}}},'ghost',true);toggle.prepend(glyph('image'));toggle.classList.add('comment-photo-toggle');toggle.setAttribute('aria-expanded',String(!pics.hidden));box.append(toggle,pics);if(shownPhotos.has(c.id))mediaGrid(c.media_paths).then(grid=>pics.append(grid)).catch(()=>{})}
     const actions=el('div',{class:'comment-actions'},likeButton('comment',c.id,c.like_count,likes.has(c.id)));
     if(c.depth<8)actions.append(btn('Ответить',()=>{if(!requireProfile())return;const old=box.querySelector(':scope > .replybox');if(old){old.remove();return}const reply=el('div',{class:'replybox'},textComposer({label:'Ответ на комментарий',placeholder:'Напиши ответ…',onSend:async(text,photos)=>{await sendComment(post.id,c.id,text,photos);opened.add(c.id);await refresh()}}),btn('Отмена',()=>reply.remove(),'ghost',true));box.insertBefore(reply,actions.nextSibling)},'ghost',true));
     if(state.profile?.id===c.author_id)actions.append(iconAction('edit','Редактировать комментарий',()=>editTextDialog('Редактировать комментарий',c.body,async text=>{await rpc('edit_comment',{p_id:c.id,p_body:text});await refresh()},{allowEmpty:!!c.media_paths?.length})));
     actions.append(iconAction('link','Ссылка на комментарий',()=>copyLink(urlFor(post.id,c.id))));if(state.profile&&state.profile.id!==c.author_id)actions.append(iconAction('flag','Пожаловаться',()=>openReport('Жалоба на комментарий к '+post.title,c.id)));
-    if(state.staff){const remove=iconAction('trash','Удалить ветку',()=>working(remove,async()=>{const reason=prompt('Причина удаления комментария и ответов');if(!reason||reason.trim().length<3)return;await rpc('moderate_comment',{p_id:c.id,p_reason:reason});await refresh()}));remove.classList.add('danger-text');actions.append(remove)}
+    if(state.staff){const remove=iconAction('trash','Удалить ветку',()=>working(remove,async()=>{const reason=prompt('Причина удаления комментария и ответов');if(!reason||reason.trim().length<3)return;await rpc('moderate_comment',{p_id:c.id,p_reason:reason});await refresh();updateStats(true)}));remove.classList.add('danger-text');actions.append(remove)}
     box.append(actions);const replies=children.get(c.id)||[];if(replies.length){const branch=el('div',{class:'comment-branch',hidden:!opened.has(c.id)}),render=()=>{branch.replaceChildren(...replies.map(child=>card(child,next)))},toggle=btn(opened.has(c.id)?'Скрыть ответы':'Показать ответы ('+replies.length+')',()=>{if(branch.hidden){opened.add(c.id);branch.hidden=false;render();toggle.textContent='Скрыть ответы'}else{opened.delete(c.id);branch.hidden=true;branch.replaceChildren();toggle.textContent='Показать ответы ('+replies.length+')'}toggle.setAttribute('aria-expanded',String(!branch.hidden))},'ghost',true);toggle.classList.add('replies-toggle');toggle.setAttribute('aria-expanded',String(!branch.hidden));if(!branch.hidden)render();box.append(toggle,branch)}return attachContext(box,()=>[...(c.body?[['Скопировать текст','copy',()=>copyText(c.body)]]:[]),['Скопировать ссылку','link',()=>copyLink(urlFor(post.id,c.id))]])
    };
    if(!comments.length)commentList.append(empty('Будь первым, кто оставит комментарий'));
@@ -89,9 +96,9 @@ async function commentsPanel(post,target){
    if(anchor)requestAnimationFrame(()=>document.getElementById('comment-'+anchor)?.scrollIntoView({block:'center'}));
   }catch(e){commentList.replaceChildren(notice(safeError(e),'error'))}
  };
- const add=textComposer({label:'Новый комментарий',placeholder:'Напиши комментарий…',onSend:async(text,photos)=>{await sendComment(post.id,null,text,photos);await refresh()}});
- if(state.profile)target.append(add);else target.append(btn('Войти, чтобы комментировать',openAccount,'primary'));
- await refresh()
+ const add=textComposer({label:'Новый комментарий',placeholder:'Напиши комментарий…',onSend:async(text,photos)=>{await sendComment(post.id,null,text,photos,replyTarget);replyTarget=null;replyBanner.hidden=true;const u=new URL(location.href);params.delete('replyPhoto');params.delete('replyFolder');u.searchParams.delete('replyPhoto');u.searchParams.delete('replyFolder');history.replaceState(null,'',u.href);await refresh()}});
+ if(state.profile)target.append(replyBanner,add);else target.append(btn('Войти, чтобы комментировать',openAccount,'primary'));
+ await refresh();if(replyTarget)requestAnimationFrame(()=>replyBanner.scrollIntoView({block:'center',behavior:'smooth'}))
 }
 function postCopyText(post){const body=String(post.body||'').replace(/\[\[photo:(\d+):[^\]]+\]\]/g,'').replace(/\[\[shot:(\d+)\]\]/g,'[Фото $1]').trim();return [post.title,body].filter(Boolean).join('\n\n')}
 function postCopyActions(post){return [['Скопировать текст','copy',()=>copyText(postCopyText(post))],['Скопировать ссылку','link',()=>copyLink(urlFor(post.id))]]}
@@ -99,25 +106,30 @@ function excerpt(body){return String(body||'').replace(/\[\[(?:photo:[^\]]+|shot
 function repostButton(post,reposted){const b=iconAction('share','Поделиться или сделать репост',()=>{const {body,close}=dialog('Поделиться постом');body.append(el('strong',{},post.title),btn('Копировать ссылку',()=>copyLink(urlFor(post.id)),'secondary'));if(state.profile){const rep=btn(reposted?'Отменить репост':'Репост в мой профиль',()=>working(rep,async()=>{if(!requireProfile())return;const result=await rpc('toggle_repost',{p_post:post.id});reposted=result.active;b.classList.toggle('active',reposted);b.querySelector('.action-count').textContent=result.count;post.repost_count=result.count;close();toast(reposted?'Репост добавлен в твой профиль':'Репост отменён')}),'primary');body.append(rep)}else body.append(btn('Войти для репоста',openAccount,'primary'))},post.repost_count||0,reposted);return b}
 function postMenu(post){const choices=[];const item=(icon,label,fn,danger=false)=>{const b=el('button',{type:'button',class:'post-menu-item'+(danger?' danger-text':''),onclick:()=>{menu.open=false;working(b,fn)}},glyph(icon),label);choices.push(b)};
  for(const [label,icon,action] of postCopyActions(post))item(icon,label,action);
- if(post.status==='approved'&&state.staff){item('pin',post.pinned?'Открепить':'Закрепить',async()=>{await rpc('set_post_pin',{p_id:post.id,p_pinned:!post.pinned});await loadFeed(true)});item('trash','Удалить из ленты',async()=>{const reason=prompt('Причина удаления поста из общей ленты');if(reason&&reason.trim().length>=3){await rpc('moderate_post',{p_id:post.id,p_reason:reason});await loadFeed(true)}},true)}
- if(state.profile?.id===post.author_id){item('edit','Редактировать',()=>editPost(post));item('trash','Удалить пост',async()=>{if(confirm('Удалить пост из общей ленты?')){await rpc('delete_own_post',{p_id:post.id});if(onlyPost===post.id){onlyPost=null;history.replaceState(null,'','saddit.html');updateHomeLink()}await loadFeed(true);toast('Пост удалён')}},true)}else if(state.profile)item('flag','Пожаловаться',()=>openReport('Жалоба на пост: '+post.title,post.id));
+ if(post.status==='approved'&&state.staff){item('pin',post.pinned?'Открепить':'Закрепить',async()=>{await rpc('set_post_pin',{p_id:post.id,p_pinned:!post.pinned});await loadFeed(true)});item('trash','Удалить из ленты',async()=>{const reason=prompt('Причина удаления поста из общей ленты');if(reason&&reason.trim().length>=3){await rpc('moderate_post',{p_id:post.id,p_reason:reason});await loadFeed(true);updateStats(true)}},true)}
+ if(canCreateFolder(post))item('image','Добавить папку фотографий',()=>openFolderUpload(post,()=>loadFeed(true)));
+ if(state.profile?.id===post.author_id){item('edit','Редактировать',()=>editPost(post));item('trash','Удалить пост',async()=>{if(confirm('Удалить пост из общей ленты?')){await rpc('delete_own_post',{p_id:post.id});if(onlyPost===post.id){onlyPost=null;history.replaceState(null,'','saddit.html');updateHomeLink()}await loadFeed(true);updateStats(true);toast('Пост удалён')}},true)}else if(state.profile)item('flag','Пожаловаться',()=>openReport('Жалоба на пост: '+post.title,post.id));
  if(!choices.length)return null;const menu=el('details',{class:'post-menu'},el('summary',{class:'action-icon',title:'Действия с постом','aria-label':'Действия с постом'},glyph('dots')),el('div',{class:'post-menu-popover'},choices));return menu
 }
 document.addEventListener('pointerdown',e=>{document.querySelectorAll('.post-menu[open]').forEach(m=>{if(!m.contains(e.target))m.open=false})});
-async function card(post,profiles,liked,reposted){
+async function card(post,profiles,liked,reposted,folders=[],revision=null){
  const p=profiles[post.author_id],full=onlyPost===post.id;
  const header=el('div',{class:'post-head'},avatar(p),el('div',{class:'post-meta'},profileLabel(p),el('div',{class:'muted smalltext'},dateText(post.created_at)+(post.edited_at?' · ред.':''))),post.pinned?el('span',{class:'post-pin-indicator',title:'Закреплённый пост'},glyph('pin')):null,post.status!=='approved'?statusBadge(post.status):null,postMenu(post));
  const n=el('article',{class:'post-card '+(full?'post-full':'post-preview'),id:'post-'+post.id},onlyProfile&&post.author_id!==onlyProfile?el('div',{class:'repost-label'},glyph('share'),'Репост'):null,header,el('h2',{},full?post.title:el('a',{href:urlFor(post.id),class:'post-title-link'},post.title)));
- if(full){const grid=await mediaGrid(post.media_paths);if(post.body)n.append(formattedPost(post,txt=>richText(txt,profiles),grid));if(grid.children.length)n.append(grid)}
+ if(full){const grid=await mediaGrid(post.media_paths,{sizes:post.media_sizes,onReply:post.status==='approved'?entry=>{if(requireProfile())location.href=imageReplyUrl(post.id,entry.path)}:null});if(post.body)n.append(formattedPost(post,txt=>richText(txt,profiles),grid));if(grid.children.length)n.append(grid);
+  const desired=params.get('photo'),i=post.media_paths?.indexOf(desired)??-1;if(i>=0)setTimeout(()=>n.querySelector('[data-media-index="'+(i+1)+'"] .media-zoom')?.click(),150);
+ }
  else{const text=excerpt(post.body);n.append(el('a',{class:'post-excerpt',href:urlFor(post.id)},text||'Вложения к посту'));if(post.media_paths?.length)n.append(el('a',{class:'post-media-hint',href:urlFor(post.id)},glyph('image'),post.media_paths.length+' влож.'));n.append(el('a',{class:'post-open textlink',href:urlFor(post.id)},'Читать полностью'))}
+ if(folders.length||canCreateFolder(post)&&full){const section=el('section',{class:'post-folders'},el('div',{class:'row spread'},el('strong',{},'Фотоархив'),canCreateFolder(post)&&full?btn('＋ Добавить папку',()=>openFolderUpload(post,()=>loadFeed(true)),'secondary',true):null),...folders.map(folderLink));n.append(section)}
+ if(revision)n.append(notice(revision.status==='pending'?'Правки ожидают проверки. Опубликованная версия сохранена.':'Правки отклонены. Опубликованная версия не изменена.'+(revision.reason?' Причина: '+revision.reason:'')));
  if(post.status==='approved'){
-  const discussion=el('section',{class:'post-discussion',hidden:true}),comment=iconAction('chat','Обсуждение',()=>{if(!discussion.hidden){discussion.hidden=true;comment.setAttribute('aria-expanded','false');return}discussion.hidden=false;comment.setAttribute('aria-expanded','true');commentsPanel(post,discussion)},post.comment_count||0);comment.classList.add('comment-btn');comment.setAttribute('aria-expanded','false');
+  const discussion=el('section',{class:'post-discussion',hidden:true}),comment=iconAction('chat','Обсуждение',()=>{if(!discussion.hidden){discussion.hidden=true;comment.setAttribute('aria-expanded','false');return}discussion.hidden=false;comment.setAttribute('aria-expanded','true');commentsPanel(post,discussion,folders)},post.comment_count||0);comment.classList.add('comment-btn');comment.setAttribute('aria-expanded','false');
   n.append(el('div',{class:'post-actions'},likeButton('post',post.id,post.like_count,liked),repostButton(post,reposted),comment),discussion);
-  if(full&&location.hash.startsWith('#comment-')){discussion.hidden=false;comment.setAttribute('aria-expanded','true');setTimeout(()=>commentsPanel(post,discussion),0)}
+  if(full&&(location.hash.startsWith('#comment-')||location.hash==='#discussion'||params.has('replyPhoto'))){discussion.hidden=false;comment.setAttribute('aria-expanded','true');setTimeout(()=>commentsPanel(post,discussion,folders),0)}
  }else n.append(post.reason?notice('Решение модерации: '+post.reason,'error'):notice('В рассмотрении. Пост виден только автору и модерации.','error'));
  return attachContext(n,()=>postCopyActions(post))
 }
-async function updateStats(){if(!state.db)return;try{const stats=await getStats();$('history-count').textContent=stats.posts??0;$('members-count').textContent=stats.profiles??0;const r=$('reputation-count'),f=$('followers-count');if(r)r.textContent=stats.reputation??0;if(f)f.textContent=stats.followers??0}catch{}}
+async function updateStats(force=false){if(!state.db)return;topUsers($('top-users'));try{const stats=await getStats(force);$('history-count').textContent=stats.posts??0;$('members-count').textContent=stats.profiles??0;const r=$('reputation-count'),f=$('followers-count');if(r)r.textContent=stats.reputation??0;if(f)f.textContent=stats.followers??0}catch{}}
 async function loadFeed(reset=false){
  if(reset){closeMentionPreview();generation++;cursor=0;loading=false;feed.replaceChildren()}
  if(loading)return;loading=true;const m=generation;
@@ -163,7 +175,7 @@ async function loadFeed(reset=false){
   const profiles=await mentionProfiles(rows.map(p=>p.body),await getProfiles(rows.map(p=>p.author_id)));
   const likes=await likedSet('post_likes','post_id',rows.map(p=>p.id));
   const reposted=await likedSet('post_reposts','post_id',rows.map(p=>p.id));
-  const cards=await Promise.all(rows.map(post=>card(post,profiles,likes.has(post.id),reposted.has(post.id))));if(m!==generation)return;for(const item of cards)if(!document.getElementById(item.id))feed.append(item)
+  const folders=await folderSummaries(rows.map(p=>p.id));let revisions=[];if(state.profile){const own=rows.filter(p=>p.author_id===state.profile.id).map(p=>p.id);if(own.length){const {data}=await query(state.db.from('post_revisions').select('post_id,status,reason').in('post_id',own));revisions=data||[]}}const revisionById=new Map(revisions.map(r=>[r.post_id,r]));const cards=await Promise.all(rows.map(post=>card(post,profiles,likes.has(post.id),reposted.has(post.id),folders[post.id],revisionById.get(post.id))));if(m!==generation)return;for(const item of cards)if(!document.getElementById(item.id))feed.append(item)
   cursor+=limit;more.hidden=!!onlyPost||rows.length<limit;
 
  }catch(e){if(m===generation)feed.replaceChildren(notice(safeError(e),'error'))}
@@ -171,35 +183,36 @@ async function loadFeed(reset=false){
 }
 const mimeExt={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif','video/mp4':'mp4','video/webm':'webm','video/quicktime':'mov'};
 const extMime=Object.fromEntries(Object.entries(mimeExt).map(([k,v])=>[v,k]));
-const isLegend=()=>state.profile?.verified&&state.profile?.legend&&!state.profile?.restricted;
-async function setupLimit(album,label){try{const max=Number(await rpc('memory_limit'));if(max>0){album.setVideoLimit(max);label.textContent=(state.admin?'ADMIN: без ограничения количества вложений. Фото до 15 МБ, видео до ':'До 15 фото (15 МБ каждое) и 2 видео (')+Math.floor(max/1048576)+(state.admin?' МБ.':' МБ каждое).')+(max<209715200?' Лимит видео зависит от тарифа хранилища.':'')}}catch{label.textContent=state.admin?'ADMIN: без ограничения количества, действуют лимиты хранилища.':'До 15 фото по 15 МБ и 2 видео по 25 МБ.'}}
-async function existingMedia(paths){if(!paths?.length)return [];const data=[];for(let i=0;i<paths.length;i+=50){const r=await state.db.storage.from('memories').createSignedUrls(paths.slice(i,i+50),1800);if(r.error)throw r.error;data.push(...r.data)}return paths.map((path,i)=>{const entry=data.find(r=>r.path===path),ext=path.split('.').at(-1).toLowerCase();if(!entry?.signedUrl)throw Error('Не удалось получить вложение '+(i+1));return {path,name:'Вложение '+(i+1)+'.'+ext,type:extMime[ext]||'image/jpeg',url:entry.signedUrl}})}
+async function setupLimit(album,label){try{const max=Number(await rpc('memory_limit'));if(max>0){album.setVideoLimit(max);label.textContent=((state.admin||state.profile?.role==='admin')?'ADMIN: без ограничения количества вложений. Фото до 15 МБ, видео до ':'До 15 фото (15 МБ каждое) и 2 видео (')+Math.floor(max/1048576)+((state.admin||state.profile?.role==='admin')?' МБ.':' МБ каждое).')+(max<209715200?' Лимит видео зависит от тарифа хранилища.':'')}}catch{label.textContent=(state.admin||state.profile?.role==='admin')?'ADMIN: без ограничения количества, действуют лимиты хранилища.':'До 15 фото по 15 МБ и 2 видео по 25 МБ.'}}
+async function existingMedia(paths,sizes={}){if(!paths?.length)return [];const data=[];for(let i=0;i<paths.length;i+=50){const r=await state.db.storage.from('memories').createSignedUrls(paths.slice(i,i+50),1800);if(r.error)throw r.error;data.push(...r.data)}return paths.map((path,i)=>{const entry=data.find(r=>r.path===path),ext=path.split('.').at(-1).toLowerCase();if(!entry?.signedUrl)throw Error('Не удалось получить вложение '+(i+1));return {path,name:'Вложение '+(i+1)+'.'+ext,type:extMime[ext]||'image/jpeg',url:entry.signedUrl,imageWidth:sizes?.[path]?.[0],imageHeight:sizes?.[path]?.[1]}})}
 async function uploadAlbum(items,progress,created){const paths=[];for(const [i,item] of items.entries()){if(item.path){paths.push(item.path);continue}progress.textContent='Загрузка '+(i+1)+' из '+items.length+'…';const file=item.file,path=state.user.id+'/'+crypto.randomUUID()+'.'+mimeExt[file.type];const {error}=await state.db.storage.from('memories').upload(path,file,{contentType:file.type,upsert:false,cacheControl:'60'});if(error)throw error;created.push(path);paths.push(path)}return paths}
 function postForm(post=null){
  if(!requireProfile())return;
  const {body,dialog:d,close}=dialog(post?'Редактировать пост':'Новый пост'),title=field('Заголовок','input',{required:true,maxlength:160,placeholder:'Что ты помнишь о SandPex?',value:post?.title||''}),text=richEditor(post?.body||'',post?.formatting||[]);
- const attach=field('Добавить фотографии и видео','input',{type:'file',multiple:true,accept:Object.keys(mimeExt).join(',')}),limitText=el('p',{class:'muted smalltext'},'Проверяем лимиты хранилища…'),album=albumEditor(attach.input,{unlimited:state.admin}),progress=el('div',{class:'muted smalltext',role:'status'}),legend=isLegend()&&post?.status!=='rejected',submit=el('button',{class:'btn primary',type:'submit'},post?'Сохранить изменения':legend?'Опубликовать':'Отправить на модерацию');
- const f=el('form',{class:'form-grid'},title.row,text.row,attach.row,limitText,album.element,progress,submit);
- body.append(notice(legend?'У твоего профиля двойная галочка: пост можно опубликовать сразу.':'Новые публикации проходят модерацию. Не публикуй личные данные без разрешения.',legend?'':'error'),f);
+ const attach=field('Добавить фотографии и видео','input',{type:'file',multiple:true,accept:Object.keys(mimeExt).join(',')}),limitText=el('p',{class:'muted smalltext'},'Проверяем лимиты хранилища…'),album=albumEditor(attach.input,{unlimited:state.admin||state.profile?.role==='admin'}),progress=el('div',{class:'muted smalltext',role:'status'}),legend=trustedPublisher()&&post?.status!=='rejected'&&!(post?.status==='pending'&&post.reason),submit=el('button',{class:'btn primary',type:'submit'},post?'Сохранить изменения':legend?'Опубликовать':'Отправить на модерацию');
+ const afterFolder=legend?el('input',{type:'checkbox'}):null;const f=el('form',{class:'form-grid'},title.row,text.row,attach.row,limitText,album.element,afterFolder?el('label',{class:'consent-row'},afterFolder,'После сохранения добавить отдельную папку фото'):null,progress,submit);
+ body.append(notice(legend?'Этот пост можно опубликовать сразу.':post?.status==='approved'?'Правки отправятся на проверку. Опубликованная версия останется в ленте.':'Новые публикации проходят модерацию. Не публикуй личные данные без разрешения.',legend?'':'error'),f);
  d.addEventListener('close',album.dispose,{once:true});setupLimit(album,limitText);
  // Existing attachments load as signed previews; files are not reuploaded on text-only edits.
- if(post){submit.disabled=true;attach.input.disabled=true;existingMedia(post.media_paths).then(items=>{if(!d.isConnected)return;album.setExisting(items);if(/\[\[photo:/.test(post.body||''))album.setMode('special');text.bindAlbum(album);submit.disabled=false;attach.input.disabled=false}).catch(err=>{progress.textContent=safeError(err);progress.classList.add('error')})}else{text.bindAlbum(album)}
+ if(post){submit.disabled=true;attach.input.disabled=true;existingMedia(post.media_paths,post.media_sizes).then(items=>{if(!d.isConnected)return;album.setExisting(items);if(/\[\[photo:/.test(post.body||''))album.setMode('special');text.bindAlbum(album);submit.disabled=false;attach.input.disabled=false}).catch(err=>{progress.textContent=safeError(err);progress.classList.add('error')})}else{text.bindAlbum(album)}
  f.addEventListener('submit',e=>{e.preventDefault();working(submit,async()=>{
-  if(!state.profile)throw Error('Сначала войди в аккаунт');const items=await album.files(),bodyText=text.input.value,format=text.runs(),headline=title.input.value;
+  if(!state.profile)throw Error('Сначала войди в аккаунт');const items=await album.files(),headline=title.input.value;let bodyText=text.input.value,format=text.runs();if(afterFolder?.checked&&!bodyText.trim()&&!items.length){bodyText='Фотоархив';format=[]}
   if(!headline.trim()||(!bodyText.trim()&&!items.length))throw Error('Добавь текст или вложение');
-  const created=[];let paths,changed=false;
+  const created=[];let paths,changed=false,result,savedId=post?.id;
   try{paths=await uploadAlbum(items,progress,created);changed=!!post&&JSON.stringify(paths)!==JSON.stringify(post.media_paths||[]);progress.textContent='Сохранение…';
-   if(post)await rpc('edit_post_v4',{p_id:post.id,p_title:headline,p_body:bodyText,p_media:changed?paths:null,p_format:format});
-   else await rpc('submit_post_v4',{p_title:headline,p_body:bodyText,p_media:paths,p_format:format});
+   const sizes=Object.fromEntries(items.flatMap((item,i)=>item.imageWidth>0&&item.imageHeight>0?[[paths[i],[item.imageWidth,item.imageHeight]]]:[]));
+   if(post)result=await rpc('edit_post_v5',{p_id:post.id,p_title:headline,p_body:bodyText,p_media:changed?paths:null,p_format:format,p_sizes:sizes});
+   else{savedId=await rpc('submit_post_v5',{p_title:headline,p_body:bodyText,p_media:paths,p_format:format,p_sizes:sizes});result=legend?'approved':'pending';try{const {data:createdPost}=await query(state.db.from('posts').select('status').eq('id',savedId).single());result=createdPost.status}catch{}}
   }catch(err){if(created.length)await state.db.storage.from('memories').remove(created);throw err}
-  if(post&&changed){const unused=(post.media_paths||[]).filter(path=>!paths.includes(path));if(unused.length)await state.db.storage.from('memories').remove(unused)}
-  close();toast(legend?'Пост сохранён':'Пост отправлен на модерацию');sort.value=legend?'new':'mine';if(!post){onlyPost=null;onlyProfile=null;search.value=''}await loadFeed(true)
+  if(post&&changed){const unused=(post.media_paths||[]).filter(path=>!paths.includes(path));if(unused.length)await state.db.storage.from('memories').remove(unused).catch(()=>{})}
+  close();toast(result==='approved'?'Пост сохранён':result==='revision'?'Правки отправлены на проверку. Пост остался в ленте.':'Пост отправлен на модерацию');sort.value=result==='approved'||result==='revision'?'new':'mine';if(!post){onlyPost=null;onlyProfile=null;search.value=''}await loadFeed(true);updateStats(true);if(afterFolder?.checked&&result==='approved')openFolderUpload({id:savedId,author_id:state.profile.id,status:'approved'},()=>loadFeed(true))
  })});
 }
-function editPost(post){postForm(post)}
+async function editPost(post){let draft=null;if(post.status==='approved'){const {data}=await query(state.db.from('post_revisions').select('*').eq('post_id',post.id).maybeSingle());draft=data}postForm(draft?{...post,...draft,id:post.id,status:post.status,reason:post.reason}:post)}
 function compose(){postForm()}
 $('compose').onclick=compose;sort.onchange=()=>{community=people=null;onlyPost=null;if(!ownMode&&sort.value==='mine')onlyProfile=null;loadFeed(true)};
 search.oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>{community=people=null;onlyPost=null;loadFeed(true)},250)};
 more.onclick=()=>loadFeed(false);
-window.addEventListener('sandpex:moderated',()=>{loadFeed(true);updateStats()});
-installHeader();loadNews($('news-sidebar'));subscribe(()=>{if(!state.ready)return;loadFeed(true);updateStats();topUsers($('top-users'));suggested($('suggested-users'))});init();
+window.addEventListener('sandpex:moderated',()=>{loadFeed(true);updateStats(true)});
+setInterval(()=>{if(!document.hidden&&state.ready)updateStats(true)},30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden&&state.ready)updateStats(true)});
+installHeader();loadNews($('news-sidebar'));subscribe(()=>{if(!state.ready)return;loadFeed(true);updateStats(true);suggested($('suggested-users'))});init();

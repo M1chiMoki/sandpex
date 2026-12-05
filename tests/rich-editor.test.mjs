@@ -93,3 +93,18 @@ setupScroll();multi.click();button(lastDialog,'Отмена').click();flush();as
 listen(items,'classic');flush();assert(multi.hidden);assert.equal(ed.input.value,before,'changing album mode preserves post');
 listen(items,'special');flush();assert(!multi.hidden);
 console.log('PASS rich editor: single + multi insertion, saved text/caret, nested scroll, delayed focus, cancel, album mode');
+
+// Published renderer uses the same direct text/media flow as the editor,
+// including indices above 99, rather than wrapping images in formatted spans.
+vm.runInContext('this.formattedPost=formattedPost;',context);
+const grid=el('div'),image1=el('div',{'data-media-index':1},el('img',{src:'blob:1',width:1200,height:800})),image101=el('div',{'data-media-index':101},el('img',{src:'blob:101'}));
+grid.append(image1,image101);
+const bodyText='First [[photo:101:inline:80]] second [[photo:1:left:45]] end';
+const published=context.formattedPost({id:'test',body:bodyText,formatting:[{text:bodyText,style:{bold:true}}]},v=>text(v),grid);
+assert.equal(published.children.length,5,'direct flow: text/photo/text/photo/text');
+assert.equal(published.children[1].children[0],image101);
+assert.equal(published.children[1].style.width,'80%');
+assert.equal(published.children[3].children[0],image1);
+assert.equal(grid.children.length,0);
+assert(!published.textContent.includes('[[photo:'));
+console.log('PASS published photo flow, formatted text, media indices above 99');
