@@ -1,5 +1,5 @@
 import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openNickRequest,query,rpc,profileLabel,dateText} from './common.js?v=58';
-import {fractureResult,primeSearchAudio} from './search-feedback.js?v=59';
+import {fractureResult,primeSearchAudio} from './search-feedback.js?v=60';
 const view=$('map-view'),canvas=$('world'),search=$('map-search-input'),matches=$('matches'),selection=$('selection');
 const initialUrl=new URL(location.href),initialNick=initialUrl.searchParams.get('nick');if(initialNick){initialUrl.searchParams.delete('nick');history.replaceState(null,'',initialUrl.href)}
 const editor=$('editor'),pointers=new Map(),ctx=canvas.getContext('2d',{alpha:false});
@@ -77,6 +77,7 @@ function look(p){
 }
 let cancelSearchFeedback=null;
 function findResults(){
+ if(search.readOnly)return;
  if(cancelSearchFeedback){cancelSearchFeedback();cancelSearchFeedback=null}
  const q=search.value.trim().toLowerCase();focus=null;applyHighlights();matches.replaceChildren();matches.hidden=!q;
  if(!q)return;
@@ -87,7 +88,7 @@ function findResults(){
  const exact=found.find(p=>p.name.toLowerCase()===q);if(exact)look(exact)
 }
 search.addEventListener('pointerup',primeSearchAudio,{passive:true});
-search.addEventListener('input',findResults);search.addEventListener('keydown',e=>{primeSearchAudio();if(e.key==='Enter'){if(search.value.trim().toLowerCase()==='naomi'){e.preventDefault();return}const p=players.find(p=>visible(p)&&p.name.toLowerCase().includes(search.value.trim().toLowerCase()));if(p)look(p)}if(e.key==='Escape'){search.value='';findResults()}});
+search.addEventListener('input',findResults);search.addEventListener('keydown',e=>{if(search.readOnly){e.preventDefault();return}primeSearchAudio();if(e.key==='Enter'){if(search.value.trim().toLowerCase()==='naomi'){e.preventDefault();return}const p=players.find(p=>visible(p)&&p.name.toLowerCase().includes(search.value.trim().toLowerCase()));if(p)look(p)}if(e.key==='Escape'){search.value='';findResults()}});
 function point(e){const r=view.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top}}
 const local=q=>({x:(q.x-pan.x)/zoom,y:(q.y-pan.y)/zoom});
 view.addEventListener('pointerdown',e=>{
@@ -191,6 +192,7 @@ async function loadAdditions(){
  try{const [hidden,additions,overrides]=await Promise.all([query(state.db.from('map_hidden').select('name').limit(2000)),query(state.db.from('map_additions').select('id,name,x,y,color,description,pinned,scale,layer,hidden,created_at').order('id').limit(1000)),query(state.db.from('map_overrides').select('*').limit(2000))]);remoteHidden=new Set(hidden.data.map(p=>p.name));const names=new Set(players.map(p=>p.name.toLowerCase()));for(const p of additions.data){p.id=Number(p.id);p.scale=1;if(safeData(p)&&!names.has(p.name.toLowerCase())){players.push(p);names.add(p.name.toLowerCase())}}const byId=new Map(overrides.data.map(p=>[Number(p.player_id),p]));for(const p of players){const k=p.id,o=byId.get(k);if(o&&!changedPlayers.has(k))for(const f of ['x','y','color','description','pinned','layer'])if(o[f]!=null)p[f]=o[f]}render();const nick=initialNick;if(nick&&!focus){const p=players.find(p=>visible(p)&&p.name.toLowerCase()===nick.toLowerCase());if(p){search.value=p.name;look(p)}}}catch(e){console.warn('Дополнительные ники недоступны',e.message)}
 }
 window.addEventListener('sandpex:moderated',loadAdditions);
+window.addEventListener('pagehide',()=>{cancelSearchFeedback?.();cancelSearchFeedback=null});
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
 $('export-png').onclick=()=>working($('export-png'),async()=>{
  await fontReady;const list=players.filter(p=>!p.hidden&&!guide(p)&&!remoteHidden.has(p.name.toLowerCase()));if(!list.length)return;
@@ -200,11 +202,11 @@ $('export-png').onclick=()=>working($('export-png'),async()=>{
 window.addEventListener('sandpex:theme',schedule);document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedule()});
 installHeader();subscribe(()=>{updateEditor();loadAdditions()});
 const hud=$('hud-content'),hudToggle=$('hud-toggle');
-function setHud(open){if(!open&&cancelSearchFeedback){cancelSearchFeedback();cancelSearchFeedback=null;matches.hidden=true}hud.hidden=!open;hudToggle.setAttribute('aria-expanded',String(open));hudToggle.textContent=open?'Скрыть панель ▴':'Показать панель ▾';try{localStorage.setItem('sandpex-hud',open?'open':'closed')}catch{}}
+function setHud(open){hud.hidden=!open;hudToggle.setAttribute('aria-expanded',String(open));hudToggle.textContent=open?'Скрыть панель ▴':'Показать панель ▾';try{localStorage.setItem('sandpex-hud',open?'open':'closed')}catch{}}
 let hudOpen=true;try{hudOpen=localStorage.getItem('sandpex-hud')!=='closed'}catch{}setHud(hudOpen);hudToggle.onclick=()=>setHud(hud.hidden);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedule()});
 const fontReady=document.fonts?Promise.all([document.fonts.load(FONT),document.fonts.load(FONT_SIZE+'px '+fontOptions.minecraft)]).then(()=>{widths.clear();meter.font=FONT}).catch(()=>{}):Promise.resolve();
 adjustShell();new ResizeObserver(adjustShell).observe(document.querySelector('.nav'));centerD();
 window.addEventListener('resize',()=>{adjustShell();schedule()});new ResizeObserver(schedule).observe(view);
-(async()=>{try{const r=await fetch('players.json?v=59');if(!r.ok)throw Error('Не удалось загрузить карту');const d=await r.json();await fontReady;if(!Array.isArray(d))throw Error('Неверный формат карты');players=d.filter(safeData).map(p=>({...p,scale:1,isLegend:String(p.color).toUpperCase()==='#FF0059'}));baseLoaded=true;render();const nick=initialNick;if(nick){const p=players.find(p=>p.name.toLowerCase()===nick.toLowerCase());if(p&&visible(p)){search.value=p.name;look(p)}}await loadAdditions()}catch(e){toast(e.message,'error')}})();
+(async()=>{try{const r=await fetch('players.json?v=60');if(!r.ok)throw Error('Не удалось загрузить карту');const d=await r.json();await fontReady;if(!Array.isArray(d))throw Error('Неверный формат карты');players=d.filter(safeData).map(p=>({...p,scale:1,isLegend:String(p.color).toUpperCase()==='#FF0059'}));baseLoaded=true;render();const nick=initialNick;if(nick){const p=players.find(p=>p.name.toLowerCase()===nick.toLowerCase());if(p&&visible(p)){search.value=p.name;look(p)}}await loadAdditions()}catch(e){toast(e.message,'error')}})();
 init();
