@@ -298,7 +298,7 @@ export async function loadNews(target){
  if(heading){heading.disabled=true;heading.onclick=null}
  if(versionBadge)versionBadge.hidden=true;
  try{
-  const response=await fetch('news.json?v=75');if(!response.ok)throw Error();
+  const response=await fetch('news.json?v=76');if(!response.ok)throw Error();
   const data=await response.json();if(!Array.isArray(data))throw Error();
   const rows=sortReleases(data.filter(n=>n&&typeof n==='object')),version=releaseVersion(rows[0]?.version);
   const recent=el('div',{class:'news-recent'},rows.length?rows.slice(0,3).map(renderRelease):el('p',{class:'muted smalltext'},'Пока нет обновлений'));
@@ -336,7 +336,17 @@ export async function getProfiles(ids){
   for(const p of data||[])result[p.id]=p;
  }return result
 }
-const videoExt=/\.(mp4|webm|mov)$/i;
+const videoExt=/\.(mp4|webm|mov|avi)$/i;
+function videoAttachment(path,url,index){
+ const box=el('div',{class:'video-attachment'}),ext=path.split('.').at(-1).toLowerCase(),avi=ext==='avi',filename='Видео '+(index+1)+'.'+ext;
+ const label=el('small',{class:'muted video-fallback',hidden:true},'Браузер не поддерживает воспроизведение этого видео. Можно скачать оригинал.');
+ const video=el('video',{controls:true,preload:'metadata',playsinline:true});
+ const download=btn('Скачать '+ext.toUpperCase(),()=>working(download,async()=>{const {data,error}=await state.db.storage.from('memories').createSignedUrl(path,1800,{download:filename});if(error||!data?.signedUrl)throw Error('Не удалось скачать видео');const signed=new URL(data.signedUrl);if(signed.origin!==new URL(CONFIG.supabaseUrl).origin)throw Error('Некорректная ссылка');const a=el('a',{href:signed.href,download:filename});document.body.append(a);a.click();a.remove()}),'secondary',true);
+ const fallback=()=>{video.hidden=true;label.hidden=false;box.classList.add('video-download-card')};
+ video.onerror=fallback;box.append(video,el('div',{class:'video-download-row'},el('span',{class:'muted smalltext'},'▶ '+ext.toUpperCase()),download),label);
+ if(avi&&!video.canPlayType('video/x-msvideo')&&!video.canPlayType('video/avi'))fallback();else video.src=url;
+ return box
+}
 export function imageViewer(items,index,{onReply=null}={}){
  if(!items.length)return;
  const {body,dialog:d,close}=dialog('Просмотр фотографий');d.classList.add('image-viewer');const img=el('img',{alt:'',decoding:'async'}),stage=el('div',{class:'image-viewer-stage'},img),counter=el('span',{class:'viewer-counter'}),name=el('span',{class:'viewer-name'}),message=el('span',{class:'viewer-message',role:'status'});let zoom=false,seq=0,currentUrl=null;
@@ -357,7 +367,7 @@ export function imageViewer(items,index,{onReply=null}={}){
 export async function mediaGrid(paths,{onReply=null,sizes={}}={}){
  const grid=el('div',{class:'attachment-grid'});if(!paths?.length)return grid;
  const batch=[];for(let i=0;i<paths.length;i+=50){const {data,error}=await state.db.storage.from('memories').createSignedUrls(paths.slice(i,i+50),1800);if(!error&&data)batch.push(...data)}
- const images=[],signedByPath=new Map(batch.map(x=>[x.path,x]));for(const [i,path] of paths.entries()){const data=signedByPath.get(path);const wrapper=el('div',{class:'media-item','data-media-index':i+1});if(data?.error||!data?.signedUrl){wrapper.append(notice('Вложение недоступно'));grid.append(wrapper);continue}const url=new URL(data.signedUrl);if(url.origin!==new URL(CONFIG.supabaseUrl).origin)continue;if(videoExt.test(path))wrapper.append(el('video',{src:url.href,controls:true,preload:'metadata',playsinline:true}));else{
+ const images=[],signedByPath=new Map(batch.map(x=>[x.path,x]));for(const [i,path] of paths.entries()){const data=signedByPath.get(path);const wrapper=el('div',{class:'media-item','data-media-index':i+1});if(data?.error||!data?.signedUrl){wrapper.append(notice('Вложение недоступно'));grid.append(wrapper);continue}const url=new URL(data.signedUrl);if(url.origin!==new URL(CONFIG.supabaseUrl).origin)continue;if(videoExt.test(path))wrapper.append(videoAttachment(path,url.href,i));else{
   const entry={path,src:url.href,alt:'Скриншот '+(i+1),filename:'Скриншот '+(i+1)+'.'+path.split('.').at(-1),async resolve(){const {data,error}=await state.db.storage.from('memories').createSignedUrl(path,1800);if(error||!data?.signedUrl)throw Error('Фото недоступно');return data.signedUrl}},index=images.length;images.push(entry);
   const dim=sizes?.[path],known=Array.isArray(dim)&&dim.length===2&&dim.every(n=>Number.isInteger(n)&&n>0&&n<=99999),img=el('img',{src:entry.src,alt:entry.alt,loading:'lazy',decoding:'async',...(known?{width:dim[0],height:dim[1]}:{})});if(known)img.style.aspectRatio='auto '+dim[0]+' / '+dim[1];
   const photo=el('button',{class:'media-zoom',type:'button',title:'Увеличить фотографию','aria-label':'Увеличить фотографию '+(i+1),onclick:()=>imageViewer(images,index,{onReply})},img);wrapper.append(photo)
@@ -381,7 +391,7 @@ export async function openModeration(){
    for(const r of rows){
     const choice=viewType==='verification'?el('select',{class:'search','aria-label':'Тип галочки'},el('option',{value:'single'},'✓ Обычная галочка'),el('option',{value:'double'},'✓✓ Двойная галочка'),el('option',{value:'auto'},'Автоматически по карте')):null;const reason=field('Причина отказа (необязательно)','input',{maxlength:1000,placeholder:'Комментарий модератора'});
     const card=el('div',{class:'queue-card'},el('div',{class:'row spread'},profileLabel(profiles[r.author_id]),el('span',{class:'muted smalltext'},dateText(r.created_at))),el('div',{class:'queue-title'},viewType==='nick'?r.nickname:viewType==='post'?r.title:'Подтверждение '+(profiles[r.author_id]?.nickname||'')),el('div',{class:'item-text'},viewType==='nick'?r.note:viewType==='post'?'':r.evidence));
-    if(viewType==='post'){if(r.revision)card.append(notice('Правки к опубликованному посту. До принятия исходный пост остаётся в ленте.'));const {formattedPost}=await import('./rich-editor.js?v=75');const grid=await mediaGrid(r.media_paths,{sizes:r.media_sizes});const {folderSummaries}=await import('./gallery.js?v=75');const folders=(await folderSummaries([r.id]))[r.id]||[];card.append(formattedPost(r,text=>document.createTextNode(text),grid,folders));if(grid.children.length)card.append(grid);}
+    if(viewType==='post'){if(r.revision)card.append(notice('Правки к опубликованному посту. До принятия исходный пост остаётся в ленте.'));const {formattedPost}=await import('./rich-editor.js?v=76');const grid=await mediaGrid(r.media_paths,{sizes:r.media_sizes});const {folderSummaries}=await import('./gallery.js?v=76');const folders=(await folderSummaries([r.id]))[r.id]||[];card.append(formattedPost(r,text=>document.createTextNode(text),grid,folders));if(grid.children.length)card.append(grid);}
     let x,y;
     if(viewType==='nick'){
      x=field('X на карте (необязательно)','input',{type:'number',step:'any',placeholder:'Автоматически'});y=field('Y на карте','input',{type:'number',step:'any',placeholder:'Автоматически'});card.append(x.row,y.row)

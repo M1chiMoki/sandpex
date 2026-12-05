@@ -1,4 +1,4 @@
-import {el,btn,dialog,field,notice,empty,toast,working,state,rpc,query,requireProfile,imageViewer,safeError} from './common.js?v=75';
+import {el,btn,dialog,field,notice,empty,toast,working,state,rpc,query,requireProfile,imageViewer,safeError} from './common.js?v=76';
 export const GALLERY_BUCKET='post-galleries',GALLERY_LIMIT=500;
 export const photoMime={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif'};
 export const photoPath=/\.(jpe?g|png|webp|gif)$/i;

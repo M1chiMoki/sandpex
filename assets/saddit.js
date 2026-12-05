@@ -1,10 +1,10 @@
-import {trustedPublisher,folderSummaries,folderLink,folderEditor,uploadFolderPlan,removeGalleryFiles,imageReplyUrl,folderUrl,photoPath} from './gallery.js?v=75';
-import {attachMentionPreview,closeMentionPreview} from './mention-preview.js?v=75';
-import {renderProfile,topUsers,suggested,peopleDirectory} from './social.js?v=75';
-import {richEditor,formattedPost} from './rich-editor.js?v=75';
+import {trustedPublisher,folderSummaries,folderLink,folderEditor,uploadFolderPlan,removeGalleryFiles,imageReplyUrl,folderUrl,photoPath} from './gallery.js?v=76';
+import {attachMentionPreview,closeMentionPreview} from './mention-preview.js?v=76';
+import {renderProfile,topUsers,suggested,peopleDirectory} from './social.js?v=76';
+import {richEditor,formattedPost} from './rich-editor.js?v=76';
 import {styleText} from './preferences.js?v=69';
-import {albumEditor} from './media-editor.js?v=75';
-import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,updateHomeLink,openAccount,requireProfile,requireDB,rpc,query,dateText,statusBadge,profileLabel,avatar,getProfiles,mediaGrid,loadNews,safeError,copyLink,openReport,getStats,enterToSend,glyph,iconAction,editTextDialog,attachContext,copyText} from './common.js?v=75';
+import {albumEditor} from './media-editor.js?v=76';
+import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,updateHomeLink,openAccount,requireProfile,requireDB,rpc,query,dateText,statusBadge,profileLabel,avatar,getProfiles,mediaGrid,loadNews,safeError,copyLink,openReport,getStats,enterToSend,glyph,iconAction,editTextDialog,attachContext,copyText} from './common.js?v=76';
 const feed=$('feed'),more=$('more'),sort=$('sort'),search=$('feed-search'),info=$('filter-info');
 const params=new URLSearchParams(location.search);
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -180,15 +180,15 @@ async function loadFeed(reset=false){
  }catch(e){if(m===generation)feed.replaceChildren(notice(safeError(e),'error'))}
  finally{if(m===generation)loading=false}
 }
-const mimeExt={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif','video/mp4':'mp4','video/webm':'webm','video/quicktime':'mov'};
+const mimeExt={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif','video/mp4':'mp4','video/webm':'webm','video/quicktime':'mov','video/x-msvideo':'avi'};
 const extMime=Object.fromEntries(Object.entries(mimeExt).map(([k,v])=>[v,k]));
 async function setupLimit(album,label){try{const max=Number(await rpc('memory_limit'));if(max>0){album.setVideoLimit(max);label.textContent=((state.admin||state.profile?.role==='admin')?'ADMIN: без ограничения количества вложений. Фото до 15 МБ, видео до ':'До 15 фото (15 МБ каждое) и 2 видео (')+Math.floor(max/1048576)+((state.admin||state.profile?.role==='admin')?' МБ.':' МБ каждое).')+(max<209715200?' Лимит видео зависит от тарифа хранилища.':'')}}catch{label.textContent=(state.admin||state.profile?.role==='admin')?'ADMIN: без ограничения количества, действуют лимиты хранилища.':'До 15 фото по 15 МБ и 2 видео по 25 МБ.'}}
 async function existingMedia(paths,sizes={}){if(!paths?.length)return [];const data=[];for(let i=0;i<paths.length;i+=50){const r=await state.db.storage.from('memories').createSignedUrls(paths.slice(i,i+50),1800);if(r.error)throw r.error;data.push(...r.data)}return paths.map((path,i)=>{const entry=data.find(r=>r.path===path),ext=path.split('.').at(-1).toLowerCase();if(!entry?.signedUrl)throw Error('Не удалось получить вложение '+(i+1));return {path,name:'Вложение '+(i+1)+'.'+ext,type:extMime[ext]||'image/jpeg',url:entry.signedUrl,imageWidth:sizes?.[path]?.[0],imageHeight:sizes?.[path]?.[1]}})}
-async function uploadAlbum(items,progress,created){const paths=[];for(const [i,item] of items.entries()){if(item.path){paths.push(item.path);continue}progress.textContent='Загрузка '+(i+1)+' из '+items.length+'…';const file=item.file,path=state.user.id+'/'+crypto.randomUUID()+'.'+mimeExt[file.type];const {error}=await state.db.storage.from('memories').upload(path,file,{contentType:file.type,upsert:false,cacheControl:'60'});if(error)throw error;created.push(path);paths.push(path)}return paths}
+async function uploadAlbum(items,progress,created){const paths=[];for(const [i,item] of items.entries()){if(item.path){paths.push(item.path);continue}progress.textContent='Загрузка '+(i+1)+' из '+items.length+'…';const file=item.file,path=state.user.id+'/'+crypto.randomUUID()+'.'+mimeExt[item.type];const {error}=await state.db.storage.from('memories').upload(path,file,{contentType:item.type,upsert:false,cacheControl:'60'});if(error)throw error;created.push(path);paths.push(path)}return paths}
 function postForm(post=null){
  if(!requireProfile())return;
  const {body,dialog:d,close}=dialog(post?'Редактировать пост':'Новый пост'),title=field('Заголовок','input',{required:true,maxlength:160,placeholder:'Что ты помнишь о SandPex?',value:post?.title||''}),text=richEditor(post?.body||'',post?.formatting||[]);
- const attach=field('Добавить фотографии и видео','input',{type:'file',multiple:true,accept:Object.keys(mimeExt).join(',')}),limitText=el('p',{class:'muted smalltext'},'Проверяем лимиты хранилища…'),album=albumEditor(attach.input,{unlimited:state.admin||state.profile?.role==='admin'}),progress=el('div',{class:'muted smalltext',role:'status'}),legend=trustedPublisher()&&post?.status!=='rejected'&&!(post?.status==='pending'&&post.reason),submit=el('button',{class:'btn primary',type:'submit'},post?'Сохранить изменения':legend?'Опубликовать':'Отправить на модерацию');
+ const attach=field('Добавить фотографии и видео','input',{type:'file',multiple:true,accept:[...Object.keys(mimeExt),'.avi','video/avi','video/msvideo'].join(',')}),limitText=el('p',{class:'muted smalltext'},'Проверяем лимиты хранилища…'),album=albumEditor(attach.input,{unlimited:state.admin||state.profile?.role==='admin'}),progress=el('div',{class:'muted smalltext',role:'status'}),legend=trustedPublisher()&&post?.status!=='rejected'&&!(post?.status==='pending'&&post.reason),submit=el('button',{class:'btn primary',type:'submit'},post?'Сохранить изменения':legend?'Опубликовать':'Отправить на модерацию');
  const folders=legend?folderEditor(post):null;
  if(folders)folders.onChange(text.bindFolders);else if(!post)text.bindFolders([]);
  attach.row.classList.add('photo-upload-drop');attach.row.append(el('small',{class:'upload-drop-hint'},'Можно перетащить файлы сюда'));

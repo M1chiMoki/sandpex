@@ -514,9 +514,17 @@ html[data-chess-access-hint] #chess-link[hidden]{display:inline-flex!important}
 @media(max-width:600px){.private-messenger .message-heading{padding:10px;gap:8px}.private-messenger .chat-peer-info .profile-label{flex-wrap:wrap}}
 
 /* Drag and drop inside the rich post editor. The insertion marker is outside
-   the editable DOM and never becomes part of the saved text. */
-.editor-drop-marker{position:fixed;z-index:9999;width:12px;height:12px;background:#111;border:1px solid #fff;box-shadow:0 1px 5px #0006;transform:translate(-50%,-50%);pointer-events:none;border-radius:1px}
-.editor-drop-marker[hidden]{display:none}
+   the saved post text and uses the same dimensions as the inserted image. */
+.editor-drop-marker{display:contents;pointer-events:none}
+.editor-drop-image{pointer-events:none;cursor:default}
+.editor-drop-surface{display:block;width:100%;background:#000;outline:1px solid #ffffff45;border-radius:5px}
+.editor-drop-ref{background:#000;color:#fff;border-radius:4px;padding:3px 6px}
+.video-attachment{display:grid;gap:8px;min-width:0}
+.video-attachment video{max-width:100%;width:100%}
+.video-attachment video[hidden],.video-fallback[hidden]{display:none}
+.video-download-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:3px 6px;flex-wrap:wrap}
+.video-download-card{padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--surface-soft)}
+.video-fallback{padding:0 6px 6px}
 .photo-upload-drop{border:1px dashed var(--line);border-radius:11px;padding:12px;transition:padding .16s ease,background .16s ease,border-color .16s ease}
 .photo-upload-drop.drop-expanded{padding-block:27px;background:var(--rose);border-color:#e81961}
 .upload-drop-hint{color:var(--muted);font-weight:400;font-size:12px}
