@@ -1,17 +1,42 @@
-import {el,btn,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openAccount} from '../common.js?v=65';
+import {el,btn,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openAccount,avatar,profileLabel,getProfiles,dateText} from '../common.js?v=65';
 import {Chess,replay,record,labels,LEVELS,analyze} from './engine.js?v=67';
 import {premoveDestinations,legalPremove} from './premove.js?v=67';
+import {TIME_CONTROLS,validControl,modeLabel,clockRemaining,formatClock} from './clock.js?v=68';
+import {attachMentionPreview} from '../mention-preview.js?v=68';
 const main=document.getElementById('chess-main'),params=new URLSearchParams(location.search);
 const files='abcdefgh',pieces={k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'};
 const pieceNames={k:'король',q:'ферзь',r:'ладья',b:'слон',n:'конь',p:'пешка'};
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 let lobby=null,game=null,chess=null,review=-1,selected=null,flipped=false,arrows=[],marks=new Set(),draft=null,arrowMode=false,boardWrap,board,svg,boardStatus,moveList,assessment,actionArea,topPlayer,bottomPlayer,mouse=null,ghost=null,pending=false,loading=false,userId=null,lastLobbyKey='',polling=false,loadGeneration=0,lastLobbyPoll=0,lastGamePoll=0,provisional=null,pieceLayer,annotationLayer,cellNodes=new Map(),pieceNodes=new Map(),flashMove=null,flashTimer=0;
 let premove=null,premovesEnabled=true,rematchWaiting=null,postgameBusy=false,waitingOpponent=null;
+let selectedTime='standard',searchingMode=null,searchBusy=false,searchPrevious=null,lastSearchPoll=0;
+let profileCache={},lastProfilePoll=0,profileLoading=false,clockNodes={},clockServer=0,clockLocal=0,moveSentAt=0;
+const monotonic=()=>typeof performance!=='undefined'?performance.now():Date.now();
+function syncClock(data,rtt=0){if(Number.isFinite(data?.server_now)){clockServer=data.server_now+Math.min(250,Math.max(0,rtt/2));clockLocal=monotonic()}}
+const serverNow=()=>clockServer?clockServer+monotonic()-clockLocal:Date.now();
+const isTimed=g=>g?.mode==='ranked'&&validControl(g.time_control);
+const isWaiting=g=>isTimed(g)&&g.status==='active'&&!g.turn_started_at;
+function updateClocks(){
+ if(!isTimed(game))return;const now=pending&&provisional&&moveSentAt?moveSentAt:serverNow();
+ for(const c of ['w','b']){
+  const node=clockNodes[c];if(!node)continue;
+  const ms=clockRemaining(game,c,now),value=formatClock(ms);if(node.textContent!==value)node.textContent=value;
+  node.classList.toggle('running',game.status==='active'&&!!game.turn_started_at&&game.clock_turn===c);
+  node.classList.toggle('urgent',ms<10000&&game.status==='active');
+ }
+}
+function presence(p,own){if(!p||p.restricted)return '';if(p.show_online===false)return 'Статус скрыт';if(own||p.last_seen_at&&Date.now()-Date.parse(p.last_seen_at)<180000)return 'В сети';return p.last_seen_at?'Был(а) в сети '+dateText(p.last_seen_at):'Был(а) в сети давно'}
+async function refreshPlayerProfiles(force=false){
+ if(!game||game.mode!=='ranked'||profileLoading||!force&&Date.now()-lastProfilePoll<18000)return;
+ const id=game.id,gen=loadGeneration,opponent=game.white_id===userId?game.black_id:game.white_id;
+ if(!opponent)return;profileLoading=true;lastProfilePoll=Date.now();
+ try{const data=await getProfiles([opponent]);if(game?.id===id&&gen===loadGeneration){const before=JSON.stringify(profileCache[opponent]);Object.assign(profileCache,data);if(before!==JSON.stringify(profileCache[opponent]))renderPlayers()}}catch{}finally{profileLoading=false}
+}
 let analysisCache=new Map(),analysisJobs=new Map(),analysisWorker=null,analysisFailed=new Set();
 const settingKey=()=> 'sandpex-chess-settings:'+userId;
 const analysisStorageKey=()=> 'sandpex-chess-analysis-v3:'+userId;
-function loadChessSettings(){try{const data=JSON.parse(localStorage.getItem(settingKey())||'{}');premovesEnabled=data.premoves!==false}catch{premovesEnabled=true}}
-function saveChessSettings(){try{localStorage.setItem(settingKey(),JSON.stringify({premoves:premovesEnabled}))}catch{}}
+function loadChessSettings(){try{const data=JSON.parse(localStorage.getItem(settingKey())||'{}');premovesEnabled=data.premoves!==false;selectedTime=validControl(data.time_control)?data.time_control:'standard'}catch{premovesEnabled=true;selectedTime='standard'}}
+function saveChessSettings(){try{localStorage.setItem(settingKey(),JSON.stringify({premoves:premovesEnabled,time_control:selectedTime}))}catch{}}
 function openChessSettings(){
  const {body,close}=dialog('Настройки шахмат');
  const toggle=el('input',{type:'checkbox'});toggle.checked=premovesEnabled;
@@ -60,9 +85,9 @@ function requestCurrentAnalysis(){
 function errorText(e){return String(e?.message||e||'Не удалось выполнить действие')}
 async function api(action,extra={}){
  if(!state.db||!state.user)throw Error('Войдите в аккаунт SandPex');
- const {data,error}=await state.db.functions.invoke('sandpex-chess',{body:{action,...extra}});
+ const started=monotonic();const {data,error}=await state.db.functions.invoke('sandpex-chess',{body:{action,...extra}});
  if(error){let message;try{message=(await error.context?.json())?.error}catch{}throw Error(message||error.message||'Нет связи с шахматным сервером')}
- if(data?.error)throw Error(data.error);return data;
+ if(data?.error)throw Error(data.error);syncClock(data,monotonic()-started);return data;
 }
 const signed=n=>n>0?'+'+n:String(n??0);
 const onAccount=()=>openAccount();
@@ -72,21 +97,29 @@ function showWelcome(){main.replaceChildren(el('section',{class:'chess-hero'},el
 function describeGame(g){if(g.mode==='training')return LEVELS[g.level-1].name+' · бот '+LEVELS[g.level-1].elo;return (g.white_id===userId?g.black_nick:g.white_nick)||'Друг'}
 function lobbyView(){
  if(!lobby||game)return;const p=lobby.progress,training=lobby.games.find(g=>g.status==='active'&&g.mode==='training'),ratingGame=lobby.games.find(g=>g.status==='active'&&g.mode==='ranked');
- const hero=el('section',{class:'chess-hero'},el('div',{},el('div',{class:'chess-kicker'},'SandPex · Шахматный клуб'),el('h1',{},p.cleared===3?'Добро пожаловать в клуб':'Три шахматных испытания'),el('p',{},p.cleared===3?'Приглашай друзей, улучшай рейтинг и играй в своём темпе.':'Победи ботов по очереди, чтобы открыть рейтинговые партии с друзьями.')),p.cleared===3?el('div',{class:'chess-rating'},'♜ ',p.rating,el('small',{},'ELO')):el('div',{class:'chess-emblem','aria-hidden':'true'},'♞'));
+ const hero=el('section',{class:'chess-hero'},el('div',{},el('div',{class:'chess-kicker'},'SandPex · Шахматный клуб'),el('h1',{},p.cleared===3?'Добро пожаловать в клуб':'Три шахматных испытания'),el('p',{},p.cleared===3?'Выбирай контроль времени, играй с друзьями и другими участниками клуба.':'Победи ботов по очереди, чтобы открыть рейтинговые партии с друзьями.')),p.cleared===3?el('div',{class:'chess-rating'},'♜ ',p.rating,el('small',{},'ELO')):el('div',{class:'chess-emblem','aria-hidden':'true'},'♞'));
  const levels=el('section',{class:'chess-lobby-grid'});
- LEVELS.forEach((v,i)=>{const level=i+1,done=p.cleared>=level,locked=level>p.cleared+1,b=btn(training?.level===level?'Продолжить':done?'Сыграть снова':locked?'Закрыто':'Начать партию',()=>working(b,async()=>{if(training?.level===level)return openGame(training.id);const r=await api('start',{level});await openGame(r.game_id)}),done?'secondary':'primary');b.disabled=locked||!!training&&training.level!==level;levels.append(el('div',{class:'chess-card chess-level'},el('div',{class:'chess-level-mark'},['♟','♞','♜'][i]),el('span',{class:'tag '+(done?'green':'')},done?'✓ Пройдено':locked?'Закрыто':'Испытание '+level),el('h2',{},v.name),el('small',{},'Примерная сила: '+v.elo+' ELO'),b))});
+ LEVELS.forEach((v,i)=>{const level=i+1,done=p.cleared>=level,locked=level>p.cleared+1,b=btn(training?.level===level?'Продолжить':done?'Сыграть снова':locked?'Закрыто':'Начать партию',()=>working(b,async()=>{if(training?.level===level)return openGame(training.id);const r=await api('start',{level});await openGame(r.game_id)}),done?'secondary':'primary');b.disabled=!!searchingMode||locked||!!training&&training.level!==level;levels.append(el('div',{class:'chess-card chess-level'},el('div',{class:'chess-level-mark'},['♟','♞','♜'][i]),el('span',{class:'tag '+(done?'green':'')},done?'✓ Пройдено':locked?'Закрыто':'Испытание '+level),el('h2',{},v.name),el('small',{},'Примерная сила: '+v.elo+' ELO'),b))});
  const children=[hero,el('div',{class:'chess-lobby-title'},el('h2',{},'Испытания · '+p.cleared+'/3'),btn('⚙ Настройки',openChessSettings,'ghost',true)),levels];
  if(p.cleared===3){
   if(!ratingGame){
-   children.push(el('section',{class:'chess-card chess-match-card'},el('div',{},el('h2',{},'Рейтинговая игра'),el('p',{class:'chess-help'},'Выбери соперника из друзей, которые открыли клуб.')),btn('Найти игру',()=>beginSearch().catch(displayError),'primary')));
+   const modes=el('div',{class:'chess-time-modes','aria-label':'Контроль времени'});
+   for(const [key,cfg] of Object.entries(TIME_CONTROLS)){
+    const b=el('button',{type:'button',class:'chess-time-choice'+(selectedTime===key?' selected':''),'aria-pressed':String(selectedTime===key),onclick:()=>{if(!searchingMode&&!searchBusy){selectedTime=key;saveChessSettings();lobbyView()}}},el('strong',{},cfg.label),el('span',{},cfg.name),el('small',{},cfg.detail));
+    b.disabled=!!searchingMode||searchBusy;modes.append(b)
+   }
+   const find=btn(searchingMode?'Отменить поиск':'Найти игру',()=>{(searchingMode?cancelSearch():beginSearch()).catch(displayError)},searchingMode?'secondary':'primary');find.disabled=searchBusy;
+   const counts=lobby.queue_counts||{},sum=['blitz','standard','long'].reduce((n,k)=>n+Number(counts[k]||0),0);
+   children.push(el('section',{class:'chess-card chess-match-v174'},el('div',{class:'chess-match-heading'},el('div',{},el('h2',{},'Рейтинговая игра'),el('p',{class:'chess-help'},'Найди соперника среди участников клуба.')),searchingMode?el('span',{class:'chess-search-live'},el('span',{class:'chess-analysis-spinner'}),'Поиск…'):null),modes,find,
+    el('div',{class:'chess-queue-count','aria-live':'polite'},'Сейчас в очереди: ',el('strong',{},Number(counts[selectedTime]||0)),el('small',{},' · '+TIME_CONTROLS[selectedTime].name+' · Всего: '+sum))));
   }
   const friends=el('div',{class:'chess-list'}),invites=el('div',{class:'chess-list'}),history=el('div',{class:'chess-list'});
-  for(const f of lobby.friends){const b=btn('Пригласить',()=>working(b,async()=>{await api('invite',{target:f.id});toast('Приглашение отправлено');await refreshLobby(true)}),'primary',true);b.disabled=f.cleared<3||!!ratingGame||lobby.invites.some(i=>i.sender_id===f.id||i.recipient_id===f.id);friends.append(el('div',{class:'chess-person'},el('div',{},el('b',{},f.nickname),el('small',{},f.cleared===3?f.rating+' ELO':'Не прошёл три уровня ('+f.cleared+'/3)')),b))}
+  for(const f of lobby.friends){const b=btn('Пригласить',()=>working(b,async()=>{await api('invite',{target:f.id,time_control:selectedTime});waitingOpponent=f.id;toast('Приглашение отправлено · '+modeLabel(selectedTime));await refreshLobby(true)}),'primary',true);b.disabled=!!searchingMode||searchBusy||f.cleared<3||!!ratingGame||lobby.invites.some(i=>i.sender_id===f.id||i.recipient_id===f.id);friends.append(el('div',{class:'chess-person'},el('div',{},el('b',{},f.nickname),el('small',{},f.cleared===3?f.rating+' ELO':'Не прошёл три уровня ('+f.cleared+'/3)')),b))}
   if(!lobby.friends.length)friends.append(empty('Добавь друзей в SandPex, чтобы пригласить их.'));
-  for(const i of lobby.invites){const incoming=i.recipient_id===userId;const accept=btn('Принять',()=>working(accept,async()=>{const r=await api('accept',{target:i.id});await openGame(r.game_id)}),'primary',true);accept.disabled=!!ratingGame;const decline=btn(incoming?'Отклонить':'Отменить',()=>working(decline,async()=>{await api(incoming?'decline':'cancel',{target:i.id});await refreshLobby(true)}),'ghost',true);invites.append(el('div',{class:'chess-person'},el('div',{},el('b',{},i.nickname),el('small',{},i.rematch_game_id?(incoming?'Предложение реванша':'Реванш · ожидает ответа'):(incoming?'Входящее приглашение':'Ожидает ответа'))),el('div',{class:'row'},incoming?accept:null,decline)))}
+  for(const i of lobby.invites){const incoming=i.recipient_id===userId;const accept=btn('Принять',()=>working(accept,async()=>{const r=await api('accept',{target:i.id});await openGame(r.game_id)}),'primary',true);accept.disabled=!!ratingGame||!!searchingMode||searchBusy;const decline=btn(incoming?'Отклонить':'Отменить',()=>working(decline,async()=>{await api(incoming?'decline':'cancel',{target:i.id});await refreshLobby(true)}),'ghost',true);invites.append(el('div',{class:'chess-person'},el('div',{},el('b',{},i.nickname),el('small',{},(i.rematch_game_id?(incoming?'Предложение реванша':'Реванш · ожидает ответа'):(incoming?'Входящее приглашение':'Ожидает ответа'))+' · '+modeLabel(i.time_control))),el('div',{class:'row'},incoming?accept:null,decline)))}
   if(!lobby.invites.length)invites.append(empty('Нет приглашений'));
-  if(ratingGame){const b=btn('Открыть партию',()=>openGame(ratingGame.id).catch(displayError),'primary');children.push(el('section',{class:'chess-card'},el('h2',{},'Активная партия'),el('p',{},'Соперник: '+describeGame(ratingGame)),b))}
-  for(const g of lobby.games.filter(g=>g.mode==='ranked'&&g.status==='finished')){const color=g.white_id===userId?'w':'b',delta=color==='w'?g.delta_w:g.delta_b;history.append(el('div',{class:'chess-game-row'},el('div',{},el('b',{},describeGame(g)),el('small',{},(g.winner==='draw'?'Ничья':g.winner===color?'Победа':'Поражение')+' · '+signed(delta)+' ELO')),btn('Партия',()=>openGame(g.id).catch(displayError),'ghost',true)))}
+  if(ratingGame){const b=btn('Открыть партию',()=>openGame(ratingGame.id).catch(displayError),'primary');children.push(el('section',{class:'chess-card'},el('h2',{},'Активная партия'),el('p',{},'Соперник: '+describeGame(ratingGame)+' · '+modeLabel(ratingGame.time_control)),b))}
+  for(const g of lobby.games.filter(g=>g.mode==='ranked'&&g.status==='finished')){const color=g.white_id===userId?'w':'b',delta=color==='w'?g.delta_w:g.delta_b;history.append(el('div',{class:'chess-game-row'},el('div',{},el('b',{},describeGame(g)),el('small',{},(g.reason==='Партия отменена до начала'?'Отменена':g.winner==='draw'?'Ничья':g.winner===color?'Победа':'Поражение')+' · '+signed(delta)+' ELO · '+modeLabel(g.time_control))),btn('Партия',()=>openGame(g.id).catch(displayError),'ghost',true)))}
   children.push(el('div',{class:'chess-lobby-columns'},el('section',{class:'chess-card'},el('h2',{},'Друзья'),friends),el('section',{class:'chess-card'},el('h2',{},'Приглашения'),invites)),el('div',{class:'chess-lobby-columns'},el('section',{class:'chess-card'},el('h2',{},'Мой рейтинг'),el('p',{},p.wins+' побед · '+p.losses+' поражений · '+p.draws+' ничьих'),el('p',{class:'chess-help'},'До 1000: +30 / −30. 1000–1999: +20 / −40. От 2000: +10 / −50. Бонусы: прекрасный +5, блестящий +10. Ничья: 0 ELO каждому, без бонусов. Бонусы начисляются после завершения остальных партий.')),el('section',{class:'chess-card'},el('h2',{},'История партий'),history.childElementCount?history:empty('Рейтинговых партий ещё нет'))))
  }else children.push(el('section',{class:'chess-card'},el('h2',{},'Рейтинговые партии пока закрыты'),el('p',{},'Стартовый рейтинг 300 ELO. Победи на всех трёх уровнях, чтобы играть с друзьями.')));
  if(!p.cleared||p.cleared<3)children.push(el('p',{class:'chess-help'},'Оценка силы ботов ориентировочная. Во время тренировок доступны разбор собственных ходов и просмотр истории.'));
@@ -101,27 +134,33 @@ async function refreshLobby(force=false){
  try{const data=await api('lobby');if(gen!==loadGeneration||id!==state.profile?.id)return;lobby=data;const key=JSON.stringify(data);if(force||key!==lastLobbyKey){lastLobbyKey=key;lobbyView();if(game?.status==='finished'&&game.mode==='ranked')renderControls()}}
  finally{loading=false}
 }
+function setQueueCounts(data){if(lobby&&data?.queue_counts)lobby={...lobby,queue_counts:data.queue_counts}}
 async function beginSearch(previous=null){
- if(pending||postgameBusy)return;
- await refreshLobby(true);if(!lobby)return;
- const active=lobby.games.find(g=>g.mode==='ranked'&&g.status==='active');if(active)return openGame(active.id);
- const previousOpponent=previous&&game?(game.white_id===userId?game.black_id:game.white_id):null;
- const rating=lobby.progress.rating;
- const eligible=lobby.friends.filter(f=>f.cleared===3).sort((a,b)=>
-   Number(a.id===previousOpponent)-Number(b.id===previousOpponent)||Math.abs(a.rating-rating)-Math.abs(b.rating-rating));
- const {body,close}=dialog('Найти новую игру');
- body.append(el('p',{class:'chess-help'},'Доступные соперники, сначала с близким рейтингом. Партия начнётся после согласия друга.'));
- const list=el('div',{class:'chess-list'});
- for(const f of eligible){
-  const inv=lobby.invites.find(i=>i.sender_id===f.id||i.recipient_id===f.id),incoming=inv?.recipient_id===userId;
-  const b=btn(incoming?'Принять':inv?'Ожидает ответа':'Пригласить',()=>working(b,async()=>{
-   const r=await api(incoming?'accept':'invite',{target:incoming?inv.id:f.id});
-   close();if(r.game_id){waitingOpponent=null;await openGame(r.game_id);return}
-   waitingOpponent=f.id;toast('Приглашение отправлено');if(game)await backLobby();else await refreshLobby(true)
-  }),'primary',true);b.disabled=!!inv&&!incoming;
-  list.append(el('div',{class:'chess-person'},el('div',{},el('b',{},f.nickname),el('small',{},f.rating+' ELO'+(f.id===previousOpponent?' · предыдущий соперник':''))),b))
- }
- body.append(eligible.length?list:empty('Пока нет друзей, которые прошли все три уровня.'),btn('Закрыть',close,'ghost'))
+ if(pending||postgameBusy||searchBusy||searchingMode)return;
+ if(game&&validControl(game.time_control)){selectedTime=game.time_control;saveChessSettings()}
+ searchPrevious=previous;searchingMode=selectedTime;rematchWaiting=null;waitingOpponent=null;
+ try{if(game)await backLobby();else lobbyView();await searchTick()}
+ catch(e){searchingMode=null;searchPrevious=null;lobbyView();throw e}
+}
+async function searchTick(){
+ if(searchBusy||!searchingMode||game||!state.profile)return;
+ const gen=loadGeneration;searchBusy=true;lastSearchPoll=Date.now();lobbyView();
+ try{
+  const result=await api('search',{time_control:searchingMode,...(searchPrevious?{game:searchPrevious}:{})});
+  if(gen!==loadGeneration)return;
+  setQueueCounts(result);
+  if(result.game_id){searchingMode=null;searchPrevious=null;await openGame(result.game_id)}
+  else if(validControl(result.searching))searchingMode=result.searching;
+  else{searchingMode=null;searchPrevious=null}
+ }catch(e){if(gen===loadGeneration){searchingMode=null;searchPrevious=null;displayError(e)}}
+ finally{if(gen===loadGeneration){searchBusy=false;lobbyView()}}
+}
+async function cancelSearch(){
+ if(searchBusy||!searchingMode)return;
+ const gen=loadGeneration;searchBusy=true;lobbyView();
+ try{const result=await api('cancel_search',{time_control:searchingMode});if(gen!==loadGeneration)return;setQueueCounts(result);searchingMode=null;searchPrevious=null;if(result.game_id)await openGame(result.game_id);else await refreshLobby(true)}
+ catch(e){if(gen===loadGeneration)displayError(e)}
+ finally{if(gen===loadGeneration){searchBusy=false;lobbyView()}}
 }
 async function postgameAction(action,target){
  if(!game||game.status!=='finished'||postgameBusy)return;const id=game.id,gen=loadGeneration;postgameBusy=true;renderControls();
@@ -137,7 +176,7 @@ async function postgameAction(action,target){
 }
 function rematchInvite(){
  if(!game)return null;const opponent=game.white_id===userId?game.black_id:game.white_id;
- return lobby?.invites.find(i=>(i.sender_id===userId&&i.recipient_id===opponent)||(i.recipient_id===userId&&i.sender_id===opponent))
+ return lobby?.invites.find(i=>i.rematch_game_id===game.id)||(!isTimed(game)?lobby?.invites.find(i=>!i.rematch_game_id&&((i.sender_id===userId&&i.recipient_id===opponent)||(i.recipient_id===userId&&i.sender_id===opponent))):null)
 }
 async function pollPostgame(){
  const id=game?.id,gen=loadGeneration;await refreshLobby();
@@ -149,8 +188,8 @@ async function pollPostgame(){
  else if(rematchWaiting===id&&!invite){rematchWaiting=null;renderControls()}
 }
 function setUrl(id){const u=new URL(location.href);u.searchParams.delete('training');id?u.searchParams.set('game',id):u.searchParams.delete('game');history.replaceState(null,'',u)}
-async function openGame(id){if(!uuid.test(id))return;const gen=loadGeneration;const g=await api('get',{game:id});if(gen!==loadGeneration)return;await refreshLobby();if(gen!==loadGeneration)return;game=g;review=-1;selected=null;provisional=null;premove=null;waitingOpponent=null;rematchWaiting=null;clearFlash();arrows=[];marks.clear();draft=null;flipped=game.color==='b';setUrl(id);buildGame();updateGame()}
-async function backLobby(){if(pending){toast('Подожди окончания текущего запроса');return}clearFlash();premove=null;game=null;chess=null;provisional=null;setUrl(null);lastLobbyKey='';await refreshLobby(true)}
+async function openGame(id){if(!uuid.test(id))return;const gen=loadGeneration;const g=await api('get',{game:id});if(gen!==loadGeneration)return;await refreshLobby();if(gen!==loadGeneration)return;game=g;review=-1;selected=null;provisional=null;premove=null;searchingMode=null;searchPrevious=null;waitingOpponent=null;rematchWaiting=null;clockNodes={};lastProfilePoll=0;clearFlash();arrows=[];marks.clear();draft=null;flipped=game.color==='b';setUrl(id);buildGame();updateGame();refreshPlayerProfiles(true)}
+async function backLobby(){if(pending){toast('Подожди окончания текущего запроса');return}clearFlash();premove=null;game=null;chess=null;provisional=null;clockNodes={};setUrl(null);lastLobbyKey='';await refreshLobby(true)}
 function playerNode(){const n=el('div',{class:'chess-player'});return n}
 function buildGame(){
  topPlayer=playerNode();bottomPlayer=playerNode();boardStatus=el('div',{class:'chess-state',role:'status'});moveList=el('div',{class:'chess-move-list'});assessment=el('div');actionArea=el('div',{class:'chess-actions'});
@@ -160,7 +199,7 @@ function buildGame(){
  const arrow=btn('↗ Стрелки',()=>{arrowMode=!arrowMode;arrow.setAttribute('aria-pressed',String(arrowMode));arrow.classList.toggle('active',arrowMode)},'ghost',true);arrow.setAttribute('aria-pressed','false');
  const clear=btn('Очистить стрелки',()=>{arrows=[];marks.clear();draft=null;renderArrows()},'ghost',true);
  const nav=el('div',{class:'chess-review-nav'},btn('⏮',()=>setReview(0),'ghost',true),btn('‹',()=>setReview(Math.max(0,atPly()-1)),'ghost',true),btn('›',()=>setReview(Math.min(visibleHistory().length,atPly()+1)),'ghost',true),btn('⏭',()=>setReview(visibleHistory().length),'ghost',true));
- const head=el('div',{class:'row'},btn('‹ К клубу',()=>backLobby().catch(displayError),'ghost',true),el('strong',{},game.mode==='training'?LEVELS[game.level-1].name+' · бот '+LEVELS[game.level-1].elo:'Рейтинговая партия'));
+ const head=el('div',{class:'row'},btn('‹ К клубу',()=>backLobby().catch(displayError),'ghost',true),el('strong',{},game.mode==='training'?LEVELS[game.level-1].name+' · бот '+LEVELS[game.level-1].elo:'Рейтинговая партия · '+modeLabel(game.time_control)));
  main.replaceChildren(head,el('div',{class:'chess-play'},el('section',{class:'chess-board-area'},topPlayer,boardWrap,bottomPlayer,el('div',{class:'chess-mobile-tools'},flip,arrow,clear),el('p',{class:'chess-help'},'ПКМ: проведи от клетки к клетке для стрелки, нажми на клетку для отметки. На телефоне включи «Стрелки».')),el('aside',{class:'chess-panel'},game.mode==='training'?el('section',{class:'chess-card chess-analysis-card'},el('div',{class:'chess-card-title'},el('span',{class:'chess-analysis-symbol'},'✧'),'Анализ хода'),assessment):null,el('section',{class:'chess-card'},boardStatus,actionArea),el('section',{class:'chess-card'},el('h3',{},'Ходы'),moveList,nav))))
 }
 const visibleHistory=()=>rawHistory().map((m,i)=>{
@@ -169,13 +208,29 @@ const visibleHistory=()=>rawHistory().map((m,i)=>{
 });
 const atPly=()=>review===-1?rawHistory().length:review;
 function setReview(ply){if(!game||pending)return;review=ply===game.history.length?-1:ply;selected=null;premove=null;clearFlash();updateGame()}
-function gameResult(){return game.winner==='draw'?'Ничья':game.winner===game.color?'Победа!':'Поражение'}
+function gameResult(){return game.reason==='Партия отменена до начала'?'Партия отменена':game.winner==='draw'?'Ничья':game.winner===game.color?'Победа!':'Поражение'}
 function renderPlayers(){
- const info=lobby?.games.find(x=>x.id===game.id);const make=(node,c)=>{
-  const mine=c===game.color,nick=mine?state.profile?.nickname||'Ты':game.mode==='training'?'Бот · '+LEVELS[game.level-1].elo:(c==='w'?info?.white_nick:info?.black_nick)||'Соперник';
-  node.classList.toggle('active',game.status==='active'&&chess.turn()===c);
-  node.replaceChildren(el('div',{class:'chess-player-name'},el('span',{class:'chess-player-piece'},c==='w'?'♔':'♚'),el('div',{},el('b',{},nick),el('div',{class:'muted smalltext'},c==='w'?'Белые':'Чёрные'))),mine?el('small',{},'Вы'):null)
- };make(topPlayer,flipped?'w':'b');make(bottomPlayer,flipped?'b':'w')
+ if(!game||!chess||!topPlayer||!bottomPlayer)return;
+ const info=lobby?.games.find(x=>x.id===game.id);clockNodes={};
+ const make=(node,c)=>{
+  const mine=c===game.color,id=c==='w'?game.white_id:game.black_id,isBot=game.mode==='training'&&!mine;
+  const name=mine?state.profile?.nickname||'Ты':isBot?'Бот · '+LEVELS[game.level-1].elo:(c==='w'?info?.white_nick:info?.black_nick)||'Соперник';
+  const p=mine?state.profile:profileCache[id]||{id,nickname:name};
+  const real=p&&!isBot&&!p.restricted&&uuid.test(id||''),href=real?'saddit.html?profile='+encodeURIComponent(id):null;
+  const active=game.status==='active'&&!isWaiting(game)&&(isTimed(game)?game.clock_turn===c:chess.turn()===c);
+  node.classList.toggle('active',active);
+  let visual,nick,status;
+  if(real){
+   visual=attachMentionPreview(el('a',{class:'chess-player-avatar',href,target:'_blank',rel:'noopener noreferrer','aria-label':'Открыть профиль '+p.nickname},avatar(p)),'profile',id,{allowUnverified:true});
+   nick=profileLabel(p);const anchor=nick.firstElementChild;
+   if(anchor){anchor.setAttribute('target','_blank');anchor.setAttribute('rel','noopener noreferrer');attachMentionPreview(anchor,'profile',id,{allowUnverified:true})}
+   status=mine||profileCache[id]?presence(p,mine):'';
+  }else{visual=el('span',{class:'chess-player-piece'},c==='w'?'♔':'♚');nick=el('b',{},name)}
+  const data=el('div',{class:'chess-player-identity'},nick,el('div',{class:'chess-player-sub'},el('span',{class:'muted smalltext'},c==='w'?'Белые':'Чёрные'),status?el('span',{class:'chess-presence'+(status==='В сети'?' online':'')},status):null));
+  let timer=null;if(isTimed(game)){timer=el('div',{class:'chess-clock','aria-label':c==='w'?'Время белых':'Время чёрных'});clockNodes[c]=timer}
+  node.replaceChildren(el('div',{class:'chess-player-name'},visual,data),el('div',{class:'chess-player-side'},mine?el('small',{},'Вы'):null,timer));
+ };
+ make(topPlayer,flipped?'w':'b');make(bottomPlayer,flipped?'b':'w');updateClocks()
 }
 function coords(s){let x=files.indexOf(s[0]),y=8-Number(s[1]);return flipped?[7-x,7-y]:[x,y]}
 function squareAt(e){const r=board.getBoundingClientRect();const x=Math.floor((e.clientX-r.left)/r.width*8),y=Math.floor((e.clientY-r.top)/r.height*8);if(x<0||x>7||y<0||y>7)return null;return files[flipped?7-x:x]+(flipped?y+1:8-y)}
@@ -236,8 +291,8 @@ function renderArrows(){if(!svg)return;svg.replaceChildren();for(const m of mark
  for(const a of [...arrows,...(draft&&draft.from!==draft.to?[draft]:[])]){const [x,y]=coords(a.from),[xx,yy]=coords(a.to),dx=xx-x,dy=yy-y,d=Math.hypot(dx,dy);if(!d)continue;const ux=dx/d,uy=dy/d,ex=xx+.5,ey=yy+.5,sx=x+.5,sy=y+.5,bx=ex-.39*ux,by=ey-.39*uy;
   svg.append(svgEl('line',{x1:sx,y1:sy,x2:bx,y2:by,stroke:'#e9a23c','stroke-width':.18,'stroke-linecap':'round',opacity:.86}),svgEl('polygon',{points:[ex+ux*.09+','+(ey+uy*.09),bx-uy*.25+','+(by+ux*.25),bx+uy*.25+','+(by-ux*.25)].join(' '),fill:'#e9a23c',opacity:.92}))
  }}
-function canPlay(){return game?.status==='active'&&review===-1&&!pending&&chess.turn()===game.color}
-function canQueuePremove(){return premovesEnabled&&game?.status==='active'&&review===-1&&!!chess&&((pending&&!!provisional)||(!pending&&chess.turn()!==game.color))}
+function canPlay(){return game?.status==='active'&&!isWaiting(game)&&review===-1&&!pending&&chess.turn()===game.color}
+function canQueuePremove(){return premovesEnabled&&game?.status==='active'&&!isWaiting(game)&&review===-1&&!!chess&&((pending&&!!provisional)||(!pending&&chess.turn()!==game.color))}
 function clearPremove(){premove=null;selected=null;if(game&&chess){renderBoard();renderControls()}}
 function queuePremove(move){if(!canQueuePremove())return;premove=move;selected=null;renderBoard();renderControls()}
 function schedulePremove(){
@@ -278,7 +333,7 @@ function tap(s,dragged=false){
 async function performMove(move,dragged=false){if(!canPlay())return;premove=null;selected=null;arrows=[];marks.clear();clearFlash();await mutate('move',{move},dragged)}
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function mutate(action,extra={},dragged=false){
- if(pending||!game)return;const id=game.id,gen=loadGeneration,revision=game.revision,oldLength=game.history.length,start=Date.now();pending=true;
+ if(pending||!game)return;const id=game.id,gen=loadGeneration,revision=game.revision,oldLength=game.history.length,start=Date.now();pending=true;moveSentAt=action==='move'?serverNow():0;
  try{
   if(action==='move'){
    const local=replay(game.history);provisional=record(local,extra.move);review=-1;updateGame([provisional],!dragged)
@@ -314,12 +369,12 @@ function renderHistory(){
  else assessment.append(el('p',{class:'chess-help'},review!==-1&&atPly()>0?'Ход бота не оценивается. Выбери свой ход в истории.':'После твоего хода здесь появится оценка.'))
 }
 function renderControls(){
- boardStatus.textContent=game.status==='finished'?gameResult()+' · '+game.reason:pending?(provisional?(game.mode==='training'?'Бот думает…':'Ход отправляется…'):'Сохранение…'):review!==-1?'Просмотр позиции · '+review+'/'+game.history.length:chess.turn()===game.color?(chess.in_check()?'Твой ход · шах':'Твой ход'):(game.mode==='training'?'Ход бота':'Ход соперника');
+ boardStatus.textContent=game.status==='finished'?gameResult()+' · '+game.reason:isWaiting(game)?'Ожидаем подключения соперника…':pending?(provisional?(game.mode==='training'?'Бот думает…':'Ход отправляется…'):'Сохранение…'):review!==-1?'Просмотр позиции · '+review+'/'+game.history.length:chess.turn()===game.color?(chess.in_check()?'Твой ход · шах':'Твой ход'):(game.mode==='training'?'Ход бота':'Ход соперника');
  actionArea.replaceChildren();
  if(game.status==='finished'){
   premove=null;
   if(game.mode==='ranked'){
-   actionArea.append(el('div',{class:'chess-result'},el('strong',{},signed(game.delta)+' ELO'),el('div',{class:'smalltext'},game.winner==='draw'?'Ничья · рейтинг не изменился':'Бонусы за сильные ходы: +'+game.bonus)));
+   actionArea.append(el('div',{class:'chess-result'},el('strong',{},signed(game.delta)+' ELO'),el('div',{class:'smalltext'},game.reason==='Партия отменена до начала'?'Без изменения рейтинга':game.winner==='draw'?'Ничья · рейтинг не изменился':'Бонусы за сильные ходы: +'+game.bonus)));
    const invite=rematchInvite(),incoming=invite?.recipient_id===userId;
    const active=lobby?.games.find(g=>g.mode==='ranked'&&g.status==='active');
    if(active){actionArea.append(btn('Открыть новую партию',()=>openGame(active.id).catch(displayError),'primary'))}
@@ -333,6 +388,10 @@ function renderControls(){
   }else if(game.winner==='w')actionArea.append(el('div',{class:'chess-result'},'Уровень пройден!'));
   actionArea.append(btn('К клубу',()=>backLobby().catch(displayError),'ghost'));return
  }
+ if(isWaiting(game)){
+  actionArea.append(el('p',{class:'chess-help'},'Часы начнут идти, когда оба игрока откроют доску.'));
+  const abort=btn('Отменить ожидание',()=>mutate('abort'),'ghost',true);abort.disabled=pending;actionArea.append(abort);return
+ }
  if(premove){const cancel=btn('Отменить предход',clearPremove,'ghost',true);actionArea.append(el('div',{class:'chess-premove-status'},el('span',{},'Предход: '+premove.from+' → '+premove.to),cancel))}
 
  const resign=btn('Сдаться',()=>{const {body,close}=dialog('Сдаться?');body.append(el('p',{},'Партия завершится поражением.'),btn('Сдаться',()=>{close();mutate('resign')},'danger'),btn('Отмена',close,'ghost'))},'danger',true);resign.disabled=pending;actionArea.append(resign);
@@ -344,14 +403,14 @@ async function poll(){
  if(polling||pending||loading||document.hidden||!state.profile)return;polling=true;
  try{
   if(game&&game.status==='active'&&game.mode==='ranked'){
-   const interval=chess?.turn()===game.color?3500:1100;
-   if(Date.now()-lastGamePoll<interval)return;lastGamePoll=Date.now();
+   const interval=isTimed(game)?(!game.turn_started_at?900:clockRemaining(game,game.clock_turn,serverNow())<5000?500:game.clock_turn===game.color?1600:700):chess?.turn()===game.color?3500:1100;
+   if(Date.now()-lastGamePoll<interval)return;lastGamePoll=Date.now();refreshPlayerProfiles();
    const id=game.id,gen=loadGeneration,oldLength=game.history.length;
    const g=await api('get',{game:id,known_revision:game.revision});
    if(!g.unchanged&&game?.id===id&&gen===loadGeneration&&!pending&&g.revision>game.revision){
     game=g;selected=null;if(g.status!=='active')premove=null;updateGame(review===-1?g.history.slice(oldLength):[]);schedulePremove();if(game.status==='finished')await refreshLobby(true)
-   }
-  }else if(game?.mode==='ranked'&&game.status==='finished'&&Date.now()-lastLobbyPoll>=2800){lastLobbyPoll=Date.now();await pollPostgame()}else if(!game&&Date.now()-lastLobbyPoll>=(waitingOpponent?2800:6500)){
+   }else updateClocks()
+  }else if(game?.mode==='ranked'&&game.status==='finished'&&Date.now()-lastLobbyPoll>=2800){lastLobbyPoll=Date.now();await pollPostgame()}else if(!game&&searchingMode&&Date.now()-lastSearchPoll>=2500){await searchTick()}else if(!game&&!searchBusy&&!searchingMode&&Date.now()-lastLobbyPoll>=(waitingOpponent?2800:4000)){
    lastLobbyPoll=Date.now();await refreshLobby();
    if(waitingOpponent){const active=lobby?.games.find(g=>g.mode==='ranked'&&g.status==='active'&&[g.white_id,g.black_id].includes(waitingOpponent));if(active){waitingOpponent=null;await openGame(active.id)}else if(!lobby?.invites.some(i=>i.sender_id===userId&&i.recipient_id===waitingOpponent))waitingOpponent=null}
   }
@@ -359,9 +418,9 @@ async function poll(){
 }
 async function onAuth(){
  if(!state.ready)return;const id=state.profile?.id||null;if(id===userId&&(lobby||loading))return;
- if(id!==userId){cancelAnalysisJobs();userId=id;loadGeneration++;lobby=null;game=null;chess=null;lastLobbyKey='';provisional=null;premove=null;waitingOpponent=null;rematchWaiting=null;postgameBusy=false;clearFlash();pending=false;loading=false;loadChessSettings();loadAnalysisCache()}
+ if(id!==userId){cancelAnalysisJobs();searchingMode=null;searchBusy=false;searchPrevious=null;profileCache={};clockNodes={};clockServer=0;userId=id;loadGeneration++;lobby=null;game=null;chess=null;lastLobbyKey='';provisional=null;premove=null;waitingOpponent=null;rematchWaiting=null;postgameBusy=false;clearFlash();pending=false;loading=false;loadChessSettings();loadAnalysisCache()}
  if(!id||!state.confirmed||!state.terms||state.profile?.restricted){showWelcome();return}
- try{await refreshLobby(true);const requested=new URL(location.href).searchParams.get('game');if(requested&&uuid.test(requested)&&!game)await openGame(requested)}catch(e){main.replaceChildren(el('section',{class:'chess-card'},el('h2',{},'Шахматы недоступны'),notice(errorText(e),'error'),btn('Повторить',()=>onAuth(),'primary'),link('На карту','index.html')))}
+ try{await refreshLobby(true);const requested=new URL(location.href).searchParams.get('game');if(requested&&uuid.test(requested)&&!game)await openGame(requested);else if(validControl(lobby?.searching)){selectedTime=lobby.searching;searchingMode=lobby.searching;lobbyView();await searchTick()}}catch(e){main.replaceChildren(el('section',{class:'chess-card'},el('h2',{},'Шахматы недоступны'),notice(errorText(e),'error'),btn('Повторить',()=>onAuth(),'primary'),link('На карту','index.html')))}
 }
 window.addEventListener('keydown',e=>{if(e.key==='Escape'&&premove&&game)clearPremove()});
-installHeader();subscribe(()=>onAuth());init().then(onAuth);setInterval(poll,1000);window.addEventListener('focus',poll);document.addEventListener('visibilitychange',poll);
+installHeader();subscribe(()=>onAuth());init().then(onAuth);setInterval(poll,500);setInterval(updateClocks,100);window.addEventListener('focus',poll);document.addEventListener('visibilitychange',poll);

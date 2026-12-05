@@ -26,11 +26,11 @@ async function profileFor(id){
 }
 function line(icon,n,label){return el('span',{class:'mention-preview-count',title:label},glyph(icon),String(n||0))}
 function personHeader(p){return el('div',{class:'mention-preview-person'},avatar(p),el('div',{class:'mention-preview-identity'},p?profileLabel(p,{links:false}):el('strong',{},'Автор поста'),p?.show_online!==false&&p?.last_seen_at&&Date.now()-Date.parse(p.last_seen_at)<180000&&!p.restricted?el('small',{class:'mention-preview-online'},'В сети'):p?.verified?el('small',{class:'muted'},p.legend?'Легенда проекта':'Подтверждённый игрок'):null))}
-async function contentFor(kind,key){
+async function contentFor(kind,key,options={}){
  if(kind==='tag')return [el('div',{class:'mention-preview-kicker'},'Тег'),el('strong',{class:'mention-preview-title'},key),el('p',{class:'mention-preview-description'},'Нажми на тег, чтобы открыть публикации по этой теме.')];
  if(kind==='profile'){
   const p=await profileFor(key);
-  if(!p||!p.verified||p.restricted)return [el('div',{class:'mention-preview-kicker'},'Профиль'),el('strong',{},'Профиль недоступен')];
+  if(!p||p.restricted||!p.verified&&!(options.allowUnverified&&state.user))return [el('div',{class:'mention-preview-kicker'},'Профиль'),el('strong',{},'Профиль недоступен')];
   return [el('div',{class:'mention-preview-kicker'},'Игрок SandPex'),personHeader(p),el('p',{class:'mention-preview-description'},plain(p.bio,180)||'О себе пока ничего не написано.'),p.created_at?el('small',{class:'muted'},'На сайте с '+dateText(p.created_at)):null].filter(Boolean)
  }
  if(!state.db||!uuid.test(key))return [el('strong',{},'Пост недоступен')];
@@ -41,20 +41,20 @@ async function contentFor(kind,key){
  if(author?.restricted)author=null;
  return [el('div',{class:'mention-preview-kicker'},'Публикация'),author?personHeader(author):null,el('strong',{class:'mention-preview-title'},p.title||'Пост'),el('p',{class:'mention-preview-description'},plain(p.body)||'Вложения к посту'),el('div',{class:'mention-preview-footer'},el('small',{class:'muted'},dateText(p.created_at)),el('div',{class:'mention-preview-metrics'},line('heart',p.like_count,'Лайки'),line('chat',p.comment_count,'Комментарии'),line('share',p.repost_count,'Репосты')))].filter(Boolean)
 }
-async function showPreview(anchor,kind,key){
+async function showPreview(anchor,kind,key,options){
  closeMentionPreview();if(!anchor.isConnected)return;
  const box=el('div',{class:'mention-preview',id:'saddit-mention-preview',role:'tooltip',popover:'manual'},el('div',{class:'muted smalltext'},'Загрузка…'));
  const item={anchor,box};active=item;document.body.append(box);anchor.setAttribute('aria-describedby',box.id);
  try{box.showPopover()}catch{box.removeAttribute('popover')}positionPreview(item);
- try{const content=await contentFor(kind,key);if(active!==item)return;box.replaceChildren(...content);for(const node of box.querySelectorAll('a,button,input,textarea,select'))node.tabIndex=-1;positionPreview(item)}
+ try{const content=await contentFor(kind,key,options);if(active!==item)return;box.replaceChildren(...content);for(const node of box.querySelectorAll('a,button,input,textarea,select'))node.tabIndex=-1;positionPreview(item)}
  catch{if(active===item){box.replaceChildren(el('div',{class:'muted smalltext'},'Предпросмотр недоступен'));positionPreview(item)}}
 }
-export function attachMentionPreview(anchor,kind,key){
+export function attachMentionPreview(anchor,kind,key,options={}){
  function arm(delay=260){
   if(active?.anchor===anchor){clearTimeout(closeTimer);return}
   if(active)closeMentionPreview();
   clearTimeout(openTimer);clearTimeout(closeTimer);pending=anchor;
-  openTimer=setTimeout(()=>{if(pending===anchor)showPreview(anchor,kind,key)},delay)
+  openTimer=setTimeout(()=>{if(pending===anchor)showPreview(anchor,kind,key,options)},delay)
  }
  function leave(){
   if(pending===anchor){clearTimeout(openTimer);pending=null}

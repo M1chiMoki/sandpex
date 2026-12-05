@@ -61,3 +61,15 @@ const {premoveDestinations,legalPremove}=await import('../assets/chess/premove.j
 const waiting=new Chess();waiting.move('e4');assert(premoveDestinations(waiting,'g1','w').includes('f3'));assert.equal(legalPremove(waiting,{from:'g1',to:'f3'},'w'),null);waiting.move('e5');assert(legalPremove(waiting,{from:'g1',to:'f3'},'w'));
 const captured=new Chess();for(const move of ['e4','d5','exd5','Qxd5'])assert(captured.move(move));assert.equal(legalPremove(captured,{from:'d5',to:'d6'},'w'),null);
 console.log('PASS screenshot regression, exact opening positions, premove validation');
+const clocks=await import('../assets/chess/clock.js');
+const {flagWinnerForPosition}=await import('../supabase/functions/sandpex-chess/timeout.js');
+assert.deepEqual(Object.values(clocks.TIME_CONTROLS).map(x=>[x.base,x.increment]),[[60000,1000],[600000,0],[1800000,30000]]);
+const anchor=Date.now();const timed={mode:'ranked',time_control:'blitz',status:'active',clock_w_ms:60000,clock_b_ms:60000,clock_turn:'w',turn_started_at:new Date(anchor).toISOString()};
+assert.equal(clocks.clockRemaining(timed,'w',anchor+3500),56500);
+assert.equal(clocks.clockRemaining(timed,'b',anchor+3500),60000);
+assert.equal(clocks.clockRemaining(timed,'w',anchor+61000),0);
+assert.equal(clocks.clockRemaining({...timed,status:'finished'},'w',anchor+61000),60000);
+assert.equal(clocks.formatClock(60000),'1:00');assert.equal(clocks.formatClock(9500),'0:09.5');assert.equal(clocks.formatClock(1800000),'30:00');
+assert.equal(flagWinnerForPosition(new Chess('7k/8/8/8/8/8/R7/K7 w - - 0 1'),'w'),'draw');
+assert.equal(flagWinnerForPosition(new Chess('7k/8/8/8/8/8/R7/K7 b - - 0 1'),'b'),'w');
+console.log('PASS clock display, controls and timeout material');

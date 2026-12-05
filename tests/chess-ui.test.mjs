@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import * as engine from '../assets/chess/engine.js';
 import * as premoves from '../assets/chess/premove.js';
+import * as clocks from '../assets/chess/clock.js';
 const source=fs.readFileSync(new URL('../assets/chess/chess-page.js',import.meta.url),'utf8').replace(/^import .*\n/gm,'');
 class NodeMock{
  constructor(tag,attrs={},children=[]){this.tag=tag;this.attrs=attrs||{};this.children=[];this.style={};this.handlers={};this.namespaceURI='http://www.w3.org/2000/svg';this.classes=new Set((this.attrs.class||'').split(' '));this.classList={toggle:(c,on)=>on?this.classes.add(c):this.classes.delete(c)};this.append(...children)}
@@ -16,7 +17,7 @@ class NodeMock{
 }
 const el=(tag,attrs,...children)=>new NodeMock(tag,attrs,children);
 const uid='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',fid='bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',other='cccccccc-cccc-cccc-cccc-cccccccccccc',gid='11111111-1111-1111-1111-111111111111',gid2='22222222-2222-2222-2222-222222222222',inviteId='33333333-3333-3333-3333-333333333333';
-const main=el('main'),body=el('body');let lastDialog,currentUrl='https://m1chimoki.github.io/sandpex/chess.html',calls=[],messages=[],current,games=[],invites=[],botMoves=[];
+const main=el('main'),body=el('body');let lastDialog,currentUrl='https://m1chimoki.github.io/sandpex/chess.html',calls=[],messages=[],current,games=[],invites=[],botMoves=[],queueMode=null,queueCounts={blitz:3,standard:2,long:1},matchOnSearch=false;
 const mkGame=(mode='training',history=[],extra={})=>({id:gid,mode,level:1,white_id:uid,black_id:mode==='ranked'?fid:null,history,color:'w',revision:history.length,status:'active',draw_by:null,...extra});
 function line(s){const c=new engine.Chess();return s.split(' ').filter(Boolean).map(san=>{const m=c.move(san);assert(m,san);return m})}
 const clone=o=>JSON.parse(JSON.stringify(o));
@@ -27,25 +28,38 @@ class WorkerMock{
 }
 const state={ready:true,confirmed:true,terms:true,profile:{id:uid,nickname:'Test'},user:{id:uid},db:{functions:{invoke:async(n,{body:b})=>{
  calls.push(b);let data;
- if(b.action==='lobby')data={progress:{cleared:3,rating:300,wins:0,losses:0,draws:0},leaderboard:[{place:1,id:fid,nickname:'Friend',rating:330}],friends:[{id:fid,nickname:'Friend',cleared:3,rating:330},{id:other,nickname:'Other',cleared:3,rating:310}],invites,games};
- else if(b.action==='get')data=b.known_revision===current.revision?{unchanged:true,revision:current.revision}:current;
+ if(b.action==='lobby')data={progress:{cleared:3,rating:300,wins:0,losses:0,draws:0},leaderboard:[{place:1,id:fid,nickname:'Friend',rating:330}],friends:[{id:fid,nickname:'Friend',cleared:3,rating:330},{id:other,nickname:'Other',cleared:3,rating:310}],invites,games,queue_counts:queueCounts,searching:queueMode};
+ else if(b.action==='get')data=b.known_revision===current.revision?{unchanged:true,revision:current.revision,server_now:Date.now()}:{...current,server_now:Date.now()};
  else if(b.action==='move'){
   const c=engine.replay(current.history),history=[...current.history,engine.record(c,b.move)];if(current.mode==='training'){const san=botMoves.shift();if(san){const m=c.move(san);assert(m,san);history.push({...m,analysis:{...dummy,label:'great'}})}} // malicious/legacy bot annotation must never show
   await new Promise(r=>setTimeout(r,65));current={...current,history,revision:current.revision+1};data=current;
- }else if(b.action==='rematch'){invites=[{id:inviteId,sender_id:uid,recipient_id:fid,nickname:'Friend'}];data={ok:true}}
+ }else if(b.action==='search'){
+  if(matchOnSearch){queueMode=null;current=mkGame('ranked',[],{id:gid2,time_control:b.time_control,clock_w_ms:clocks.TIME_CONTROLS[b.time_control].base,clock_b_ms:clocks.TIME_CONTROLS[b.time_control].base,clock_turn:'w',turn_started_at:null,ready_mask:1});games=[current];data={game_id:gid2,queue_counts:queueCounts}}
+  else{if(!queueMode)queueCounts={...queueCounts,[b.time_control]:queueCounts[b.time_control]+1};queueMode=b.time_control;data={searching:queueMode,queue_counts:queueCounts}}
+ }else if(b.action==='cancel_search'){if(queueMode)queueCounts={...queueCounts,[queueMode]:queueCounts[queueMode]-1};queueMode=null;data={searching:null,queue_counts:queueCounts}}
+ else if(b.action==='abort'){current={...current,status:'finished',winner:'draw',reason:'Партия отменена до начала',delta:0,bonus:0,revision:current.revision+1};data=current}
+ else if(b.action==='rematch'){invites=[{id:inviteId,sender_id:uid,recipient_id:fid,nickname:'Friend',rematch_game_id:b.game,time_control:current.time_control}];data={ok:true}}
  else if(b.action==='invite'){invites=[{id:inviteId,sender_id:uid,recipient_id:b.target,nickname:'Friend'}];data={ok:true}}
  else if(b.action==='accept'){current=mkGame('ranked',[],{id:gid2});games=[current];invites=[];data={game_id:gid2}}
  else if(b.action==='cancel'||b.action==='decline'){invites=[];data={ok:true}}
  else throw Error('Unsupported '+b.action);
  return {data:clone(data)};
 }}}};
-const context={...engine,...premoves,el,btn:(label,fn,style)=>el('button',{onclick:fn,class:style},label),dialog:()=>{const node=el('div');lastDialog=node;return {body:node,close(){}}},notice:t=>el('div',{},t),empty:t=>el('div',{},t),toast:t=>messages.push(t),working:async(b,f)=>f(),state,subscribe:()=>{},installHeader:()=>{},openAccount:()=>{},init:()=>Promise.resolve(state),document:{body,hidden:false,getElementById:()=>main,createElementNS:(ns,tag)=>new NodeMock(tag),addEventListener(){}},location:{get href(){return currentUrl},get search(){return new URL(currentUrl).search}},history:{replaceState(a,b,u){currentUrl=String(u)}},window:{addEventListener(){}},setTimeout,clearTimeout,matchMedia:()=>({matches:false}),URL,URLSearchParams,console,setInterval(){},Date,Worker:WorkerMock,localStorage:{data:new Map(),getItem(k){return this.data.get(k)||null},setItem(k,v){this.data.set(k,v)}}};
+const context={...engine,...premoves,...clocks,
+ avatar:p=>el('div',{class:'avatar'},p.nickname?.slice(0,2)),
+ profileLabel:p=>el('span',{class:'profile-label'},el('a',{href:'saddit.html?profile='+p.id},p.nickname),p.verified?el('span',{},'✓'):null,p.role==='admin'?el('span',{},'ADMIN'):null),
+ getProfiles:async ids=>Object.fromEntries(ids.map(id=>[id,{id,nickname:'RandomOpponent',verified:true,role:'admin',show_online:false,appearance:{nick_color:'#123456'}}])),
+ attachMentionPreview:(n,k,id,options)=>{n.preview={k,id,options};return n},dateText:v=>String(v),el,btn:(label,fn,style)=>el('button',{onclick:fn,class:style},label),dialog:()=>{const node=el('div');lastDialog=node;return {body:node,close(){}}},notice:t=>el('div',{},t),empty:t=>el('div',{},t),toast:t=>messages.push(t),working:async(b,f)=>f(),state,subscribe:()=>{},installHeader:()=>{},openAccount:()=>{},init:()=>Promise.resolve(state),document:{body,hidden:false,getElementById:()=>main,createElementNS:(ns,tag)=>new NodeMock(tag),addEventListener(){}},location:{get href(){return currentUrl},get search(){return new URL(currentUrl).search}},history:{replaceState(a,b,u){currentUrl=String(u)}},window:{addEventListener(){}},setTimeout,clearTimeout,matchMedia:()=>({matches:false}),URL,URLSearchParams,console,setInterval(){},Date,Worker:WorkerMock,localStorage:{data:new Map(),getItem(k){return this.data.get(k)||null},setItem(k,v){this.data.set(k,v)}}};
 vm.createContext(context);
-vm.runInContext(source+'\nthis.test={openGame,backLobby,performMove,tap,setReview,poll,beginSearch,postgameAction,openChessSettings,clearPremove,renderAnnotation,get game(){return game},get chess(){return chess},get premove(){return premove},get annotationLayer(){return annotationLayer},get assessment(){return assessment},get actionArea(){return actionArea},get moveList(){return moveList},get board(){return board},resetPoll(){lastGamePoll=lastLobbyPoll=0}};',context);
+vm.runInContext(source+'\nthis.test={openGame,backLobby,performMove,tap,setReview,poll,beginSearch,cancelSearch,searchTick,updateClocks,canPlay,postgameAction,openChessSettings,clearPremove,renderAnnotation,get game(){return game},get chess(){return chess},get premove(){return premove},get annotationLayer(){return annotationLayer},get assessment(){return assessment},get actionArea(){return actionArea},get moveList(){return moveList},get board(){return board},get clockNodes(){return clockNodes},get searchingMode(){return searchingMode},resetPoll(){lastGamePoll=lastLobbyPoll=lastSearchPoll=0}};',context);
 const t=context.test,wait=(ms)=>new Promise(r=>setTimeout(r,ms));
 const tree=(n,pred)=>n instanceof NodeMock?(pred(n)?n:n.children.map(c=>tree(c,pred)).find(Boolean)):null;
 await wait(15);
 assert.match(main.textContent,/Настройки/);assert.match(main.textContent,/Найти игру/);
+assert.match(main.textContent,/1\+1/);assert.match(main.textContent,/30\+30/);assert.match(main.textContent,/Сейчас в очереди:/);
+const mode=tree(main,n=>n.tag==='button'&&n.textContent.includes('1+1'));assert(mode);mode.attrs.onclick();
+await t.beginSearch();assert.equal(t.searchingMode,'blitz');assert.match(main.textContent,/Сейчас в очереди: 4/);
+assert(calls.some(c=>c.action==='search'&&c.time_control==='blitz'));await t.cancelSearch();assert.equal(t.searchingMode,null);assert.match(main.textContent,/Сейчас в очереди: 3/);
 t.openChessSettings();assert.match(lastDialog.textContent,/Предходы/);
 current=mkGame('training',line('e4 d5'));games=[current];botMoves=['Qxd5','Nc6'];
 await t.openGame(gid);
@@ -77,6 +91,13 @@ current=mkGame('ranked',line('e4 e5'),{status:'finished',winner:'w',reason:'Сд
 assert.match(t.actionArea.textContent,/Реванш/);assert.match(t.actionArea.textContent,/Найти новую игру/);
 await t.postgameAction('rematch');assert.match(t.actionArea.textContent,/Реванш отправлен/);
 await t.postgameAction('cancel',inviteId);assert.match(t.actionArea.textContent,/Реванш/);
-await t.beginSearch(gid);assert.match(lastDialog.textContent,/Other/);assert.match(lastDialog.textContent,/Friend/);
-const b=tree(lastDialog,n=>n.tag==='button'&&n.textContent==='Пригласить');assert(b);await b.attrs.onclick();assert(calls.some(c=>c.action==='invite'&&c.target===other));
-console.log('PASS own-only analysis, captured piece annotation, browser worker, training & ranked premoves, mate marker, rematch, opponent chooser');
+await t.beginSearch(gid);assert.equal(t.searchingMode,'blitz');
+assert(calls.some(c=>c.action==='search'&&c.game===gid));matchOnSearch=true;await t.searchTick();
+assert.equal(t.game.id,gid2);assert.equal(t.game.time_control,'blitz');assert(!t.canPlay());assert.match(t.actionArea.textContent,/Отменить ожидание/);assert.equal(t.clockNodes.w.textContent,'1:00');
+await wait(5);
+const opponentAnchor=tree(main,n=>n.tag==='a'&&n.attrs.href==='saddit.html?profile='+fid&&n.attrs.target==='_blank');assert(opponentAnchor);assert.equal(opponentAnchor.preview.options.allowUnverified,true);
+assert.match(main.textContent,/RandomOpponent/);assert.match(main.textContent,/ADMIN/);assert.match(main.textContent,/Статус скрыт/);
+current={...current,revision:current.revision+1,ready_mask:3,turn_started_at:new Date(Date.now()-2000).toISOString()};
+t.resetPoll();await t.poll();assert(t.canPlay());assert.equal(t.clockNodes.b.textContent,'1:00');assert.match(t.clockNodes.w.textContent,/0:58/);
+assert(!t.actionArea.textContent.includes('Отменить ожидание'));
+console.log('PASS own-only analysis, premoves, mate marker, mode picker, real queue flow and counter, readiness, clocks, new-tab profile and hover, rematch');
