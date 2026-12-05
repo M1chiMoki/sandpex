@@ -28,7 +28,7 @@ console.log('PASS gallery permissions, bulk 125 photos, file size cap, stable ph
 
 // A staged folder edit does not touch the live gallery until Save.
 vm.runInContext('this.folderEditPlan=folderEditPlan;this.uploadFolderPlan=uploadFolderPlan;',context);
-const original=[{id:'a',title:'Renamed',originalTitle:'Old',image_count:5},{id:'b',title:'Keep',originalTitle:'Keep'},{id:'c',title:'Remove',originalTitle:'Remove',removed:true},{title:'New folder',files}];
+const original=[{id:'a',title:'Renamed',originalTitle:'Old',image_count:5},{id:'b',title:'Keep',originalTitle:'Keep'},{id:'c',title:'Remove',originalTitle:'Remove',removed:true},{title:'New folder',files,ref_key:'12345678-1234-4123-a123-123456789abc'}];
 const plan=context.folderEditPlan(original);
 assert.equal(plan.new[0].files.length,125);assert.equal(plan.rename[0].id,'a');assert.equal(plan.rename[0].title,'Renamed');assert.equal(plan.remove[0],'c');assert.equal(plan.rename.length,1);
 assert.throws(()=>context.folderEditPlan([{title:' ',files}]),/название/);
@@ -37,7 +37,7 @@ const uploads=[];state.user={id:'u'};state.db.storage.from=()=>({upload:async(pa
 let serial=0;context.crypto={randomUUID:()=>String(++serial).padStart(36,'0')};
 const progress={textContent:''},attempted=[];
 const payload=await context.uploadFolderPlan(plan,progress,attempted);
-assert.equal(payload.new[0].paths.length,125);assert.equal(uploads.length,125);assert.equal(attempted.length,125);
+assert.equal(payload.new[0].ref_key,original[3].ref_key);assert.equal(payload.new[0].paths.length,125);assert.equal(uploads.length,125);assert.equal(attempted.length,125);
 assert.equal(payload.new[0].names[0],'image0.png');assert.equal(payload.new[0].names[124],'image124.png');assert.equal(progress.textContent,'Фотоархив: 125 / 125 фото');
 assert.equal(payload.remove[0],'c');
 const saddit=fs.readFileSync(new URL('../assets/saddit.js',import.meta.url),'utf8');

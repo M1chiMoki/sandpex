@@ -1,4 +1,4 @@
-import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openNickRequest,query,rpc,profileLabel,dateText} from './common.js?v=73';
+import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openNickRequest,query,rpc,profileLabel,dateText} from './common.js?v=75';
 import {fractureResult,primeSearchAudio} from './search-feedback.js?v=69';
 const view=$('map-view'),canvas=$('world'),search=$('map-search-input'),matches=$('matches'),selection=$('selection');
 const initialUrl=new URL(location.href),initialNick=initialUrl.searchParams.get('nick');let pendingInitialNick=initialNick;if(initialNick){initialUrl.searchParams.delete('nick');history.replaceState(null,'',initialUrl.href)}

@@ -1,10 +1,10 @@
-import {trustedPublisher,folderSummaries,folderLink,folderEditor,uploadFolderPlan,removeGalleryFiles,imageReplyUrl,folderUrl,photoPath} from './gallery.js?v=74';
-import {attachMentionPreview,closeMentionPreview} from './mention-preview.js?v=73';
-import {renderProfile,topUsers,suggested,peopleDirectory} from './social.js?v=74';
-import {richEditor,formattedPost} from './rich-editor.js?v=74';
+import {trustedPublisher,folderSummaries,folderLink,folderEditor,uploadFolderPlan,removeGalleryFiles,imageReplyUrl,folderUrl,photoPath} from './gallery.js?v=75';
+import {attachMentionPreview,closeMentionPreview} from './mention-preview.js?v=75';
+import {renderProfile,topUsers,suggested,peopleDirectory} from './social.js?v=75';
+import {richEditor,formattedPost} from './rich-editor.js?v=75';
 import {styleText} from './preferences.js?v=69';
-import {albumEditor} from './media-editor.js?v=74';
-import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,updateHomeLink,openAccount,requireProfile,requireDB,rpc,query,dateText,statusBadge,profileLabel,avatar,getProfiles,mediaGrid,loadNews,safeError,copyLink,openReport,getStats,enterToSend,glyph,iconAction,editTextDialog,attachContext,copyText} from './common.js?v=73';
+import {albumEditor} from './media-editor.js?v=75';
+import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,updateHomeLink,openAccount,requireProfile,requireDB,rpc,query,dateText,statusBadge,profileLabel,avatar,getProfiles,mediaGrid,loadNews,safeError,copyLink,openReport,getStats,enterToSend,glyph,iconAction,editTextDialog,attachContext,copyText} from './common.js?v=75';
 const feed=$('feed'),more=$('more'),sort=$('sort'),search=$('feed-search'),info=$('filter-info');
 const params=new URLSearchParams(location.search);
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -100,9 +100,9 @@ async function commentsPanel(post,target,folders=[]){
  if(state.profile)target.append(replyBanner,add);else target.append(btn('Войти, чтобы комментировать',openAccount,'primary'));
  await refresh();if(replyTarget)requestAnimationFrame(()=>replyBanner.scrollIntoView({block:'center',behavior:'smooth'}))
 }
-function postCopyText(post){const body=String(post.body||'').replace(/\[\[photo:(\d+):[^\]]+\]\]/g,'').replace(/\[\[shot:(\d+)\]\]/g,'[Фото $1]').trim();return [post.title,body].filter(Boolean).join('\n\n')}
+function postCopyText(post){const body=String(post.body||'').replace(/\[\[photo:(\d+):[^\]]+\]\]/g,'').replace(/\[\[shot:(\d+)\]\]/g,'[Фото $1]').replace(/\[\[folder:[^\]]+\]\]/g,'[Папка фотографий]').trim();return [post.title,body].filter(Boolean).join('\n\n')}
 function postCopyActions(post){return [['Скопировать текст','copy',()=>copyText(postCopyText(post))],['Скопировать ссылку','link',()=>copyLink(urlFor(post.id))]]}
-function excerpt(body){return String(body||'').replace(/\[\[(?:photo:[^\]]+|shot:\d+)\]\]/g,'').replace(/\s*\n\s*/g,'\n').trim().slice(0,800)}
+function excerpt(body){return String(body||'').replace(/\[\[(?:photo:[^\]]+|shot:\d+|folder:[^\]]+)\]\]/g,'').replace(/\s*\n\s*/g,'\n').trim().slice(0,800)}
 function repostButton(post,reposted){const b=iconAction('share','Поделиться или сделать репост',()=>{const {body,close}=dialog('Поделиться постом');body.append(el('strong',{},post.title),btn('Копировать ссылку',()=>copyLink(urlFor(post.id)),'secondary'));if(state.profile){const rep=btn(reposted?'Отменить репост':'Репост в мой профиль',()=>working(rep,async()=>{if(!requireProfile())return;const result=await rpc('toggle_repost',{p_post:post.id});reposted=result.active;b.classList.toggle('active',reposted);b.querySelector('.action-count').textContent=result.count;post.repost_count=result.count;close();toast(reposted?'Репост добавлен в твой профиль':'Репост отменён')}),'primary');body.append(rep)}else body.append(btn('Войти для репоста',openAccount,'primary'))},post.repost_count||0,reposted);return b}
 function postMenu(post){const choices=[];const item=(icon,label,fn,danger=false)=>{const b=el('button',{type:'button',class:'post-menu-item'+(danger?' danger-text':''),onclick:()=>{menu.open=false;working(b,fn)}},glyph(icon),label);choices.push(b)};
  for(const [label,icon,action] of postCopyActions(post))item(icon,label,action);
@@ -115,7 +115,7 @@ async function card(post,profiles,liked,reposted,folders=[],revision=null){
  const p=profiles[post.author_id],full=onlyPost===post.id;
  const header=el('div',{class:'post-head'},avatar(p),el('div',{class:'post-meta'},profileLabel(p),el('div',{class:'muted smalltext'},dateText(post.created_at)+(post.edited_at?' · ред.':''))),post.pinned?el('span',{class:'post-pin-indicator',title:'Закреплённый пост'},glyph('pin')):null,post.status!=='approved'?statusBadge(post.status):null,postMenu(post));
  const n=el('article',{class:'post-card '+(full?'post-full':'post-preview'),id:'post-'+post.id},onlyProfile&&post.author_id!==onlyProfile?el('div',{class:'repost-label'},glyph('share'),'Репост'):null,header,el('h2',{},full?post.title:el('a',{href:urlFor(post.id),class:'post-title-link'},post.title)));
- if(full){const grid=await mediaGrid(post.media_paths,{sizes:post.media_sizes,onReply:post.status==='approved'?entry=>{if(requireProfile())location.href=imageReplyUrl(post.id,entry.path)}:null});if(post.body)n.append(formattedPost(post,txt=>richText(txt,profiles),grid));if(grid.children.length)n.append(grid);
+ if(full){const grid=await mediaGrid(post.media_paths,{sizes:post.media_sizes,onReply:post.status==='approved'?entry=>{if(requireProfile())location.href=imageReplyUrl(post.id,entry.path)}:null});if(post.body)n.append(formattedPost(post,txt=>richText(txt,profiles),grid,folders));if(grid.children.length)n.append(grid);
   const desired=params.get('photo'),i=post.media_paths?.indexOf(desired)??-1;if(i>=0)setTimeout(()=>n.querySelector('[data-media-index="'+(i+1)+'"] .media-zoom')?.click(),150);
  }
  else{const text=excerpt(post.body);n.append(el('a',{class:'post-excerpt',href:urlFor(post.id)},text||'Вложения к посту'));if(post.media_paths?.length)n.append(el('a',{class:'post-media-hint',href:urlFor(post.id)},glyph('image'),post.media_paths.length+' влож.'));n.append(el('a',{class:'post-open textlink',href:urlFor(post.id)},'Читать полностью'))}
@@ -190,12 +190,21 @@ function postForm(post=null){
  const {body,dialog:d,close}=dialog(post?'Редактировать пост':'Новый пост'),title=field('Заголовок','input',{required:true,maxlength:160,placeholder:'Что ты помнишь о SandPex?',value:post?.title||''}),text=richEditor(post?.body||'',post?.formatting||[]);
  const attach=field('Добавить фотографии и видео','input',{type:'file',multiple:true,accept:Object.keys(mimeExt).join(',')}),limitText=el('p',{class:'muted smalltext'},'Проверяем лимиты хранилища…'),album=albumEditor(attach.input,{unlimited:state.admin||state.profile?.role==='admin'}),progress=el('div',{class:'muted smalltext',role:'status'}),legend=trustedPublisher()&&post?.status!=='rejected'&&!(post?.status==='pending'&&post.reason),submit=el('button',{class:'btn primary',type:'submit'},post?'Сохранить изменения':legend?'Опубликовать':'Отправить на модерацию');
  const folders=legend?folderEditor(post):null;
+ if(folders)folders.onChange(text.bindFolders);else if(!post)text.bindFolders([]);
+ attach.row.classList.add('photo-upload-drop');attach.row.append(el('small',{class:'upload-drop-hint'},'Можно перетащить файлы сюда'));
  const f=el('form',{class:'form-grid'},title.row,text.row,attach.row,limitText,album.element,folders?.element,progress,submit);
  body.append(notice(legend?'Этот пост можно опубликовать сразу.':post?.status==='approved'?'Правки отправятся на проверку. Опубликованная версия останется в ленте.':'Новые публикации проходят модерацию. Не публикуй личные данные без разрешения.',legend?'':'error'),f);
  d.addEventListener('close',album.dispose,{once:true});setupLimit(album,limitText);
- let saving=false;const editorArea=text.row.querySelector('.rich-area');d.addEventListener('cancel',e=>{if(saving)e.preventDefault()});
+ let saving=false;const editorArea=text.row.querySelector('.rich-area');
+ const fileDrag=e=>Array.from(e.dataTransfer?.types||[]).includes('Files');
+ const nearUpload=e=>{const r=attach.row.getBoundingClientRect();return e.clientX>=r.left-24&&e.clientX<=r.right+24&&e.clientY>=r.top-65&&e.clientY<=r.bottom+65&&!editorArea.contains(e.target)};
+ const collapseUpload=()=>attach.row.classList.remove('drop-expanded');
+ d.addEventListener('dragover',e=>{if(!fileDrag(e))return;e.preventDefault();const near=!saving&&!attach.input.disabled&&nearUpload(e);attach.row.classList.toggle('drop-expanded',near);if(near)e.dataTransfer.dropEffect='copy'});
+ d.addEventListener('dragleave',e=>{if(!d.contains(e.relatedTarget))collapseUpload()});
+ d.addEventListener('drop',e=>{if(!fileDrag(e))return;e.preventDefault();const near=nearUpload(e);collapseUpload();if(saving||attach.input.disabled||!near)return;try{album.addFiles(e.dataTransfer.files)}catch(err){toast(err.message,'error')}});
+ editorArea.addEventListener('drop',collapseUpload);d.addEventListener('dragend',collapseUpload);d.addEventListener('cancel',e=>{if(saving)e.preventDefault()});
  // Neither the album nor the folder editor may be saved before loading the existing data.
- if(post){submit.disabled=true;attach.input.disabled=true;editorArea.setAttribute('contenteditable','false');Promise.all([existingMedia(post.media_paths,post.media_sizes),folders?.load()]).then(([items])=>{if(!d.isConnected)return;album.setExisting(items);if(/\[\[photo:/.test(post.body||''))album.setMode('special');text.bindAlbum(album);submit.disabled=false;attach.input.disabled=false;editorArea.setAttribute('contenteditable','true')}).catch(err=>{progress.textContent=safeError(err);progress.classList.add('error')})}else{text.bindAlbum(album)}
+ if(post){submit.disabled=true;attach.input.disabled=true;editorArea.setAttribute('contenteditable','false');Promise.all([existingMedia(post.media_paths,post.media_sizes),folders?folders.load():folderSummaries([post.id])]).then(([items,loadedFolders])=>{if(!d.isConnected)return;album.setExisting(items);if(!folders)text.bindFolders(loadedFolders?.[post.id]||[]);if(/\[\[photo:/.test(post.body||''))album.setMode('special');text.bindAlbum(album);submit.disabled=false;attach.input.disabled=false;editorArea.setAttribute('contenteditable','true')}).catch(err=>{progress.textContent=safeError(err);progress.classList.add('error')})}else{text.bindAlbum(album)}
  f.addEventListener('submit',e=>{e.preventDefault();working(submit,async()=>{
   if(!state.profile)throw Error('Сначала войди в аккаунт');const items=await album.files(),headline=title.input.value,plan=folders?.plan();let bodyText=text.input.value,format=text.runs();
   if(folders?.hasFolders()&&!bodyText.trim()&&!items.length){bodyText='Фотоархив';format=[]}

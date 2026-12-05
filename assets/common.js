@@ -298,7 +298,7 @@ export async function loadNews(target){
  if(heading){heading.disabled=true;heading.onclick=null}
  if(versionBadge)versionBadge.hidden=true;
  try{
-  const response=await fetch('news.json?v=73');if(!response.ok)throw Error();
+  const response=await fetch('news.json?v=75');if(!response.ok)throw Error();
   const data=await response.json();if(!Array.isArray(data))throw Error();
   const rows=sortReleases(data.filter(n=>n&&typeof n==='object')),version=releaseVersion(rows[0]?.version);
   const recent=el('div',{class:'news-recent'},rows.length?rows.slice(0,3).map(renderRelease):el('p',{class:'muted smalltext'},'Пока нет обновлений'));
@@ -381,7 +381,7 @@ export async function openModeration(){
    for(const r of rows){
     const choice=viewType==='verification'?el('select',{class:'search','aria-label':'Тип галочки'},el('option',{value:'single'},'✓ Обычная галочка'),el('option',{value:'double'},'✓✓ Двойная галочка'),el('option',{value:'auto'},'Автоматически по карте')):null;const reason=field('Причина отказа (необязательно)','input',{maxlength:1000,placeholder:'Комментарий модератора'});
     const card=el('div',{class:'queue-card'},el('div',{class:'row spread'},profileLabel(profiles[r.author_id]),el('span',{class:'muted smalltext'},dateText(r.created_at))),el('div',{class:'queue-title'},viewType==='nick'?r.nickname:viewType==='post'?r.title:'Подтверждение '+(profiles[r.author_id]?.nickname||'')),el('div',{class:'item-text'},viewType==='nick'?r.note:viewType==='post'?'':r.evidence));
-    if(viewType==='post'){if(r.revision)card.append(notice('Правки к опубликованному посту. До принятия исходный пост остаётся в ленте.'));const {formattedPost}=await import('./rich-editor.js?v=73');const grid=await mediaGrid(r.media_paths,{sizes:r.media_sizes});card.append(formattedPost(r,text=>document.createTextNode(text),grid));if(grid.children.length)card.append(grid);}
+    if(viewType==='post'){if(r.revision)card.append(notice('Правки к опубликованному посту. До принятия исходный пост остаётся в ленте.'));const {formattedPost}=await import('./rich-editor.js?v=75');const grid=await mediaGrid(r.media_paths,{sizes:r.media_sizes});const {folderSummaries}=await import('./gallery.js?v=75');const folders=(await folderSummaries([r.id]))[r.id]||[];card.append(formattedPost(r,text=>document.createTextNode(text),grid,folders));if(grid.children.length)card.append(grid);}
     let x,y;
     if(viewType==='nick'){
      x=field('X на карте (необязательно)','input',{type:'number',step:'any',placeholder:'Автоматически'});y=field('Y на карте','input',{type:'number',step:'any',placeholder:'Автоматически'});card.append(x.row,y.row)

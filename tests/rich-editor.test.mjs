@@ -26,7 +26,7 @@ class NodeMock {
  replaceWith(n){const p=this.parentElement,i=p.childNodes.indexOf(this);this.remove();p.insert(i,n)}
  insert(i,n){const list=n.nodeType===11?n.childNodes.slice():[n];for(const child of list){child.remove();child.parentElement=this;pInsert(this.childNodes,i++,child)}}
  contains(n){return n===this||this.childNodes.some(c=>c.contains(n))}
- matches(s){if(s.startsWith('.'))return this.classes.has(s.slice(1));if(s==='[data-media-id]')return !!this.dataset.mediaId;if(s==='[data-kind="photo"]')return this.dataset.kind==='photo';return this.tagName===s.toUpperCase()}
+ matches(s){if(s.startsWith('.'))return this.classes.has(s.slice(1));if(s==='[data-media-id]')return !!this.dataset.mediaId;if(s==='[data-folder-id]')return !!this.dataset.folderId;if(s==='[data-kind="photo"]')return this.dataset.kind==='photo';return this.tagName===s.toUpperCase()}
  closest(s){return this.matches(s)?this:this.parentElement?.closest(s)||null}
  querySelectorAll(s){return this.childNodes.flatMap(n=>[...(n.matches(s)?[n]:[]),...n.querySelectorAll(s)])}
  querySelector(s){return this.querySelectorAll(s)[0]||null}
@@ -45,6 +45,8 @@ class RangeMock{
  cloneRange(){return new RangeMock(this.startContainer,this.startOffset,this.endOffset,this.endContainer)}
  selectNodeContents(n){this.startContainer=this.endContainer=n;this.startOffset=0;this.endOffset=n.nodeType===3?n.nodeValue.length:n.childNodes.length}
  collapse(start=true){if(start){this.endContainer=this.startContainer;this.endOffset=this.startOffset}else{this.startContainer=this.endContainer;this.startOffset=this.endOffset}}
+ getBoundingClientRect(){return {left:125,top:140,width:0,height:18}}
+ setStartBefore(n){this.startContainer=n.parentElement;this.startOffset=n.parentElement.childNodes.indexOf(n)}
  setStartAfter(n){this.startContainer=n.parentElement;this.startOffset=n.parentElement.childNodes.indexOf(n)+1}
  insertNode(n){const p=this.startContainer;if(p.nodeType===3){const parent=p.parentElement,i=parent.childNodes.indexOf(p),suffix=text(p.nodeValue.slice(this.startOffset));p.nodeValue=p.nodeValue.slice(0,this.startOffset);parent.insert(i+1,suffix);parent.insert(i+1,n)}else p.insert(this.startOffset,n)}
 }
@@ -108,3 +110,40 @@ assert.equal(published.children[3].children[0],image1);
 assert.equal(grid.children.length,0);
 assert(!published.textContent.includes('[[photo:'));
 console.log('PASS published photo flow, formatted text, media indices above 99');
+
+// The draft folder key survives renaming and is resolved only within its own post.
+const key='12345678-1234-4123-a123-123456789abc',folder={id:'folder-real-id',post_id:'post-id',ref_key:key,title:'Первый альбом'};
+const marker='[[folder:'+key+']]';
+const folderEd=context.richEditor('Before '+marker+' after');outer.append(folderEd.row);folderEd.bindFolders([folder]);flush();
+const folderArea=folderEd.row.querySelector('.rich-area');
+assert.match(folderArea.textContent,/Первый альбом/);
+assert.equal(folderEd.input.value,'Before '+marker+' after');
+folderEd.bindFolders([{...folder,title:'Новое название'}]);flush();
+assert.match(folderArea.textContent,/Новое название/);assert.equal(folderEd.input.value,'Before '+marker+' after');
+folderEd.bindFolders([]);flush();assert.match(folderArea.textContent,/Папка недоступна/);
+const linkPost=context.formattedPost({id:'post-id',body:marker},text,el('div'),[folder]);
+assert.equal(linkPost.querySelector('a').getAttribute('href'),'gallery.html?folder=folder-real-id');
+assert(!context.formattedPost({id:'foreign',body:marker},text,el('div'),[folder]).querySelector('a'));
+const insertFolderEd=context.richEditor('Here');outer.append(insertFolderEd.row);insertFolderEd.bindFolders([folder]);flush();
+button(insertFolderEd.row,'Вставить ссылку на папку').click();flush();assert.equal(insertFolderEd.input.value,'Here'+marker);
+console.log('PASS folder draft reference hydration, insertion, renaming, removal and post scoping');
+
+// Drop multiple files at the exact caret; move existing album photos without duplicating.
+const dragEd=context.richEditor('Left right');outer.append(dragEd.row);
+const dragArea=dragEd.row.querySelector('.rich-area');
+let dragItems=[],dragListener,dragMode='classic';
+const dragAlbum={onChange(fn){dragListener=fn;fn(dragItems,dragMode)},setMode(m){dragMode=m;dragListener(dragItems,m)},addFiles(files,{inline}){assert.equal(inline,true);dragItems=files.map((f,i)=>({...f,id:'new'+i,url:'blob:new'+i}));dragMode='special';dragListener(dragItems,dragMode);return dragItems}};
+dragEd.bindAlbum(dragAlbum);flush();
+const dropEvent=(types,files=[],data={})=>({clientX:125,clientY:149,preventDefault(){this.prevented=true},stopPropagation(){},dataTransfer:{types,files,getData:k=>data[k]||''}});
+document.caretRangeFromPoint=()=>new RangeMock(dragArea.childNodes[0],4);
+const filesEvent=dropEvent(['Files'],[{type:'image/png',name:'A.png'},{type:'image/jpeg',name:'B.jpg'}]);
+dragArea.ondragover(filesEvent);assert(filesEvent.prevented);assert.equal(outer.querySelector('.editor-drop-marker').hidden,false);
+dragArea.ondrop(filesEvent);flush();assert.equal(outer.querySelector('.editor-drop-marker').hidden,true);
+assert.equal(dragEd.input.value,'Left[[photo:1:inline:45]] [[photo:2:inline:45]]  right');
+assert.equal(dragMode,'special');
+document.caretRangeFromPoint=()=>new RangeMock(dragArea,dragArea.childNodes.length);
+dragArea.ondrop(dropEvent(['application/x-sandpex-album-list'],[],{'application/x-sandpex-album-list':JSON.stringify(['new0','new1'])}));flush();
+assert.deepEqual(dragArea.querySelectorAll('[data-kind="photo"]').map(n=>n.dataset.mediaId),['new0','new1']);
+assert.match(dragEd.input.value,/right\[\[photo:1:inline:45\]\] \[\[photo:2:inline:45\]\]$/);
+assert.equal(dragEd.input.value.replace(/\[\[photo:[^\]]+\]\]/g,'').replace(/ +/g,' ').trim(),'Left right');
+console.log('PASS multi-file drop, black insertion marker, mode switch and album move without duplicated images or lost text');

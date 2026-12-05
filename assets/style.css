@@ -512,3 +512,18 @@ html[data-chess-access-hint] #chess-link[hidden]{display:inline-flex!important}
 .private-messenger .message-heading .avatar{width:44px;height:44px;border-radius:50%}
 .private-messenger .conversation-preview{font-size:11px;opacity:.85}
 @media(max-width:600px){.private-messenger .message-heading{padding:10px;gap:8px}.private-messenger .chat-peer-info .profile-label{flex-wrap:wrap}}
+
+/* Drag and drop inside the rich post editor. The insertion marker is outside
+   the editable DOM and never becomes part of the saved text. */
+.editor-drop-marker{position:fixed;z-index:9999;width:12px;height:12px;background:#111;border:1px solid #fff;box-shadow:0 1px 5px #0006;transform:translate(-50%,-50%);pointer-events:none;border-radius:1px}
+.editor-drop-marker[hidden]{display:none}
+.photo-upload-drop{border:1px dashed var(--line);border-radius:11px;padding:12px;transition:padding .16s ease,background .16s ease,border-color .16s ease}
+.photo-upload-drop.drop-expanded{padding-block:27px;background:var(--rose);border-color:#e81961}
+.upload-drop-hint{color:var(--muted);font-weight:400;font-size:12px}
+.photo-upload-drop.drop-expanded .upload-drop-hint{color:var(--ink);font-weight:700}
+.album-drag-check{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px;cursor:pointer}
+.album-drag-check input[type=checkbox]{width:16px;height:16px;accent-color:#e81961;margin:0}
+.album-item.album-drag-selected{border-color:#e81961;box-shadow:inset 0 0 0 1px #e81961}
+.inline-drag-selected{outline:2px solid #e81961!important;outline-offset:2px}
+.folder-inline-ref,.folder-post-ref{display:inline-block;max-width:100%;overflow-wrap:anywhere;vertical-align:baseline}
+@media(prefers-reduced-motion:reduce){.photo-upload-drop{transition:none}}
