@@ -403,3 +403,11 @@ body[data-page=messages] .social-main{max-width:1530px;padding-top:16px;gap:12px
  .private-messenger .chat-back{display:grid;place-items:center;min-width:38px;min-height:38px;width:38px;height:38px;padding:8px;flex:none}
  .private-messenger .chat-back .glyph{width:20px;height:20px}
 }
+
+/* Search feedback — keep animated fragments away from the interactive controls. */
+.search-results.search-fracturing{overflow:visible}
+.search-fracture-stage{position:relative;width:100%;isolation:isolate;pointer-events:none}
+.search-fracture-card{position:relative;display:flex;align-items:center;min-height:44px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-soft);color:var(--muted);font-size:13px;font-weight:600;line-height:1.35;overflow:hidden;box-sizing:border-box}
+.search-fracture-cracks{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:hidden}
+.search-fracture-fragments{position:absolute;inset:0;pointer-events:none;overflow:visible;z-index:3}
+.search-fracture-shard{position:absolute;inset:0;width:100%;height:100%;margin:0;will-change:transform,opacity;pointer-events:none}

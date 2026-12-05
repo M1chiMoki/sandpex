@@ -1,4 +1,5 @@
 import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openNickRequest,query,rpc,profileLabel,dateText} from './common.js?v=58';
+import {fractureResult,primeSearchAudio} from './search-feedback.js?v=59';
 const view=$('map-view'),canvas=$('world'),search=$('map-search-input'),matches=$('matches'),selection=$('selection');
 const initialUrl=new URL(location.href),initialNick=initialUrl.searchParams.get('nick');if(initialNick){initialUrl.searchParams.delete('nick');history.replaceState(null,'',initialUrl.href)}
 const editor=$('editor'),pointers=new Map(),ctx=canvas.getContext('2d',{alpha:false});
@@ -74,15 +75,19 @@ function look(p){
  focus=p.id;zoom=Math.min(3,Math.max(1.1,220/Math.max(80,width(p))));const r=view.getBoundingClientRect();
  pan={x:r.width/2-(p.x+width(p)/2)*zoom,y:r.height/2-(p.y+FONT_SIZE/2)*zoom};transform();applyHighlights();matches.hidden=true;
 }
+let cancelSearchFeedback=null;
 function findResults(){
+ if(cancelSearchFeedback){cancelSearchFeedback();cancelSearchFeedback=null}
  const q=search.value.trim().toLowerCase();focus=null;applyHighlights();matches.replaceChildren();matches.hidden=!q;
  if(!q)return;
+ if(q==='naomi'){primeSearchAudio();cancelSearchFeedback=fractureResult(matches);return}
  const found=players.filter(p=>visible(p)&&!guide(p)&&p.name.toLowerCase().includes(q)).slice(0,20);
  if(!found.length){matches.append(el('div',{class:'muted smalltext'},'Ничего не найдено'));return}
  for(const p of found){const b=btn(p.name,()=>{search.value=p.name;look(p)},'ghost',true);b.style.justifyContent='flex-start';matches.append(b)}
  const exact=found.find(p=>p.name.toLowerCase()===q);if(exact)look(exact)
 }
-search.addEventListener('input',findResults);search.addEventListener('keydown',e=>{if(e.key==='Enter'){const p=players.find(p=>visible(p)&&p.name.toLowerCase().includes(search.value.trim().toLowerCase()));if(p)look(p)}if(e.key==='Escape'){search.value='';findResults()}});
+search.addEventListener('pointerup',primeSearchAudio,{passive:true});
+search.addEventListener('input',findResults);search.addEventListener('keydown',e=>{primeSearchAudio();if(e.key==='Enter'){if(search.value.trim().toLowerCase()==='naomi'){e.preventDefault();return}const p=players.find(p=>visible(p)&&p.name.toLowerCase().includes(search.value.trim().toLowerCase()));if(p)look(p)}if(e.key==='Escape'){search.value='';findResults()}});
 function point(e){const r=view.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top}}
 const local=q=>({x:(q.x-pan.x)/zoom,y:(q.y-pan.y)/zoom});
 view.addEventListener('pointerdown',e=>{
@@ -195,11 +200,11 @@ $('export-png').onclick=()=>working($('export-png'),async()=>{
 window.addEventListener('sandpex:theme',schedule);document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedule()});
 installHeader();subscribe(()=>{updateEditor();loadAdditions()});
 const hud=$('hud-content'),hudToggle=$('hud-toggle');
-function setHud(open){hud.hidden=!open;hudToggle.setAttribute('aria-expanded',String(open));hudToggle.textContent=open?'Скрыть панель ▴':'Показать панель ▾';try{localStorage.setItem('sandpex-hud',open?'open':'closed')}catch{}}
+function setHud(open){if(!open&&cancelSearchFeedback){cancelSearchFeedback();cancelSearchFeedback=null;matches.hidden=true}hud.hidden=!open;hudToggle.setAttribute('aria-expanded',String(open));hudToggle.textContent=open?'Скрыть панель ▴':'Показать панель ▾';try{localStorage.setItem('sandpex-hud',open?'open':'closed')}catch{}}
 let hudOpen=true;try{hudOpen=localStorage.getItem('sandpex-hud')!=='closed'}catch{}setHud(hudOpen);hudToggle.onclick=()=>setHud(hud.hidden);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedule()});
 const fontReady=document.fonts?Promise.all([document.fonts.load(FONT),document.fonts.load(FONT_SIZE+'px '+fontOptions.minecraft)]).then(()=>{widths.clear();meter.font=FONT}).catch(()=>{}):Promise.resolve();
 adjustShell();new ResizeObserver(adjustShell).observe(document.querySelector('.nav'));centerD();
 window.addEventListener('resize',()=>{adjustShell();schedule()});new ResizeObserver(schedule).observe(view);
-(async()=>{try{const r=await fetch('players.json?v=58');if(!r.ok)throw Error('Не удалось загрузить карту');const d=await r.json();await fontReady;if(!Array.isArray(d))throw Error('Неверный формат карты');players=d.filter(safeData).map(p=>({...p,scale:1,isLegend:String(p.color).toUpperCase()==='#FF0059'}));baseLoaded=true;render();const nick=initialNick;if(nick){const p=players.find(p=>p.name.toLowerCase()===nick.toLowerCase());if(p&&visible(p)){search.value=p.name;look(p)}}await loadAdditions()}catch(e){toast(e.message,'error')}})();
+(async()=>{try{const r=await fetch('players.json?v=59');if(!r.ok)throw Error('Не удалось загрузить карту');const d=await r.json();await fontReady;if(!Array.isArray(d))throw Error('Неверный формат карты');players=d.filter(safeData).map(p=>({...p,scale:1,isLegend:String(p.color).toUpperCase()==='#FF0059'}));baseLoaded=true;render();const nick=initialNick;if(nick){const p=players.find(p=>p.name.toLowerCase()===nick.toLowerCase());if(p&&visible(p)){search.value=p.name;look(p)}}await loadAdditions()}catch(e){toast(e.message,'error')}})();
 init();
