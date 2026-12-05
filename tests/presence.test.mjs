@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+const ctx={Date};vm.createContext(ctx);
+vm.runInContext(fs.readFileSync(new URL('../assets/presence.js',import.meta.url),'utf8').replace('export function','function')+'\nthis.chatPresence=chatPresence;',ctx);
+const now=new Date(2026,11,5,12,30,0),p=seen=>({last_seen_at:seen.toISOString(),show_online:true});
+const test=ctx.chatPresence;
+assert.equal(test(p(new Date(2026,11,5,12,29)),now).label,'В сети');
+assert.equal(test(p(new Date(2026,11,5,12,27)),now).online,false);
+assert.equal(test(p(new Date(2026,11,5,10,5)),now).label,'Был(а) в сети в 10:05');
+assert.equal(test(p(new Date(2026,11,4,23,4)),now).label,'Был(а) в сети вчера в 23:04');
+assert.equal(test(p(new Date(2026,11,3,9,7)),now).label,'Был(а) в сети 03.12.2026 в 09:07');
+assert.equal(test({...p(now),show_online:false},now).label,'Статус скрыт');
+assert.equal(test({...p(now),restricted:true},now).online,false);
+assert.equal(test({},now).label,'Был(а) в сети давно');
+console.log('PASS online, offline today/yesterday/earlier, date formatting, hidden status');

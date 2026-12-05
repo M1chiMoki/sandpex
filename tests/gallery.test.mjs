@@ -25,3 +25,23 @@ assert.equal(new URL(t.folderUrl('folder-id','u/photo.png')).searchParams.get('p
 const entries=t.galleryEntries({media_paths:['u/a.png','u/b.png'],file_names:['a.png','nested/b.png']});
 assert.equal(entries[1].filename,'b.png');assert.equal(await entries[1].resolve(),'https://example.test/u/b.png');entries[1].setSigned('https://example.test/cached');assert.equal(await entries[1].resolve(),'https://example.test/cached');
 console.log('PASS gallery permissions, bulk 125 photos, file size cap, stable photo links and URL cache');
+
+// A staged folder edit does not touch the live gallery until Save.
+vm.runInContext('this.folderEditPlan=folderEditPlan;this.uploadFolderPlan=uploadFolderPlan;',context);
+const original=[{id:'a',title:'Renamed',originalTitle:'Old',image_count:5},{id:'b',title:'Keep',originalTitle:'Keep'},{id:'c',title:'Remove',originalTitle:'Remove',removed:true},{title:'New folder',files}];
+const plan=context.folderEditPlan(original);
+assert.equal(plan.new[0].files.length,125);assert.equal(plan.rename[0].id,'a');assert.equal(plan.rename[0].title,'Renamed');assert.equal(plan.remove[0],'c');assert.equal(plan.rename.length,1);
+assert.throws(()=>context.folderEditPlan([{title:' ',files}]),/название/);
+assert.throws(()=>context.folderEditPlan([{title:'Empty',files:[]}]),/Выбери фотографии/);
+const uploads=[];state.user={id:'u'};state.db.storage.from=()=>({upload:async(path,f)=>{uploads.push({path,name:f.name});return {error:null}}});
+let serial=0;context.crypto={randomUUID:()=>String(++serial).padStart(36,'0')};
+const progress={textContent:''},attempted=[];
+const payload=await context.uploadFolderPlan(plan,progress,attempted);
+assert.equal(payload.new[0].paths.length,125);assert.equal(uploads.length,125);assert.equal(attempted.length,125);
+assert.equal(payload.new[0].names[0],'image0.png');assert.equal(payload.new[0].names[124],'image124.png');assert.equal(progress.textContent,'Фотоархив: 125 / 125 фото');
+assert.equal(payload.remove[0],'c');
+const saddit=fs.readFileSync(new URL('../assets/saddit.js',import.meta.url),'utf8');
+assert(!saddit.includes('openFolderUpload'),'no direct post-body folder mutation');
+assert(saddit.includes('folders?.element')&&saddit.includes("rpc('submit_post_v6'")&&saddit.includes("rpc('edit_post_v6'"));
+assert(saddit.includes("if(folders.length)n.append"),'empty archive absent in published view');
+console.log('PASS staged folder creation, rename/removal, 125-file upload and atomic RPC integration');

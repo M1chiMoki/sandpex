@@ -490,3 +490,25 @@ html[data-chess-access-hint] #chess-link[hidden]{display:inline-flex!important}
 .image-reply-banner>span{flex:1;min-width:0}.image-reply-quote{font-size:12px;margin:6px 0;width:fit-content;max-width:100%;color:var(--pink)}
 .image-reply-banner>.glyph,.image-reply-quote>.glyph{width:17px;height:17px;flex:none}
 @media(max-width:600px){.gallery-main{padding:14px 10px 40px}.gallery-heading{padding:17px}.gallery-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.gallery-panel{padding:9px}.gallery-tile-name{font-size:10px}.image-viewer-controls .btn{font-size:12px;padding:7px}.viewer-fullscreen .image-viewer-stage{height:calc(100dvh - 205px)}}
+
+/* Unplaced post attachments retain their complete natural aspect ratio.
+   The gallery preview's thumbnail cropping is intentionally separate. */
+.post-full > .attachment-grid .media-item img{display:block;width:100%;height:auto;max-height:none;object-fit:contain;background:transparent;border:0;border-radius:8px}
+.post-full > .attachment-grid .media-zoom{background:transparent}
+.folder-editor{margin-top:5px}
+.folder-editor-list{display:grid;gap:8px}
+.folder-editor-row{display:flex;align-items:center;gap:10px;padding:10px;border:1px solid var(--line);border-radius:11px;background:var(--card);min-width:0}
+.folder-editor-details{flex:1;min-width:0;display:grid;gap:4px}
+.folder-editor-details .search{width:100%;min-width:0;max-width:none}
+.folder-editor-row.folder-removed{opacity:.65}.folder-editor-row.folder-removed input{text-decoration:line-through}
+.folder-editor-row .folder-link-icon{font-size:23px}
+/* Presence in the conversation list and in the active chat header. */
+.private-messenger .conversation-details{display:grid;gap:2px;flex:1;min-width:0}
+.private-messenger .chat-peer-info{display:grid;gap:2px;min-width:0;flex:1}
+.private-messenger .chat-presence{display:block;font-size:12px;line-height:1.35;white-space:normal;overflow-wrap:anywhere;max-width:none}
+.private-messenger .chat-presence.online{color:#22b967;font-weight:650}
+.private-messenger .avatar{position:relative;overflow:visible;flex:none}
+.private-messenger .avatar .online-dot{width:13px;height:13px;right:-1px;bottom:-1px;background:#22c765;border:2px solid var(--card);border-radius:50%;z-index:2}
+.private-messenger .message-heading .avatar{width:44px;height:44px;border-radius:50%}
+.private-messenger .conversation-preview{font-size:11px;opacity:.85}
+@media(max-width:600px){.private-messenger .message-heading{padding:10px;gap:8px}.private-messenger .chat-peer-info .profile-label{flex-wrap:wrap}}
