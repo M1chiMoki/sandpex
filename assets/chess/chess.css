@@ -102,7 +102,7 @@
 @media(max-width:500px){.chess-time-modes{gap:7px}.chess-time-choice{padding:10px 4px}.chess-time-choice small{font-size:9px}.chess-player{padding:8px;gap:7px}.chess-player-side{gap:5px}.chess-clock{padding:7px;min-width:75px}.chess-player-side>small{display:none}.chess-player-avatar .avatar{width:36px;height:36px;min-width:36px}}
 
 /* Player statistics and training selection */
-.chess-bot-section .chess-lobby-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
+.chess-bot-section{margin-top:20px}.chess-bot-section .chess-lobby-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px;margin-bottom:0}
 .chess-bot-section .chess-level{padding:12px;background:var(--surface-soft);box-shadow:none}
 .chess-rank-row{width:100%;font:inherit;text-align:left;background:transparent;color:var(--ink);border:0;border-bottom:1px solid var(--line);grid-template-columns:26px 34px minmax(0,1fr) auto;cursor:pointer}
 .chess-rank-row:hover,.chess-rank-row:focus-visible{background:var(--surface-soft);outline-offset:-2px}

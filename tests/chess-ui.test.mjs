@@ -56,7 +56,7 @@ vm.runInContext(source+'\nthis.test={openGame,backLobby,performMove,tap,setRevie
 const t=context.test,wait=(ms)=>new Promise(r=>setTimeout(r,ms));
 const tree=(n,pred)=>n instanceof NodeMock?(pred(n)?n:n.children.map(c=>tree(c,pred)).find(Boolean)):null;
 await wait(15);
-assert.match(main.textContent,/Шах & Мат/);assert.match(main.textContent,/Игра с ботом/);assert(!main.textContent.includes('Испытания'));
+assert.match(main.textContent,/Шах & Мат/);assert.match(main.textContent,/Игра с ботом/);assert(!main.textContent.includes('Испытания'));assert(main.children.at(-1).classes.has('chess-bot-section'),'bot training must be the final lobby section, including mobile');
 for(const elo of [100,300,500,750,1000,2000])assert(main.textContent.includes('≈ '+elo+' ELO'));
 const rankButton=tree(main,n=>n.tag==='button'&&n.attrs['aria-label']==='Шахматный профиль Friend');assert(rankButton);await rankButton.attrs.onclick();
 assert.match(lastDialog.textContent,/50%/);assert.match(lastDialog.textContent,/84%/);assert.match(lastDialog.textContent,/Блестящие ходы/);

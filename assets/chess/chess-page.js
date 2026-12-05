@@ -100,7 +100,7 @@ function lobbyView(){
  if(!lobby||game)return;const p=lobby.progress,training=lobby.games.find(g=>g.status==='active'&&g.mode==='training'),ratingGame=lobby.games.find(g=>g.status==='active'&&g.mode==='ranked');
  const hero=el('section',{class:'chess-hero'},el('div',{},el('div',{class:'chess-kicker'},'SandPex · Шах & Мат'),el('h1',{},p.cleared===3?'Игровой зал':'Три шахматных испытания'),el('p',{},p.cleared===3?'Выбирай контроль времени, играй с друзьями и другими участниками клуба.':'Победи ботов по очереди, чтобы открыть рейтинговые партии с друзьями.')),p.cleared===3?el('div',{class:'chess-rating'},'♜ ',p.rating,el('small',{},'ELO')):el('div',{class:'chess-emblem','aria-hidden':'true'},'♞'));
  const children=[hero,el('div',{class:'chess-lobby-title'},el('h2',{},p.cleared<3?'Испытания · '+p.cleared+'/3':'Режимы игры'),btn('⚙ Настройки',openChessSettings,'ghost',true))];
- const levels=el('section',{class:'chess-lobby-grid'});
+ const levels=el('section',{class:'chess-lobby-grid'});let botSection=null;
  function levelCard(level,challenge){
   const v=LEVELS[level-1],locked=challenge&&level>p.cleared+1,b=btn(training?.level===level?'Продолжить':locked?'Закрыто':'Играть',()=>working(b,async()=>{if(training?.level===level)return openGame(training.id);const r=await api('start',{level});await openGame(r.game_id)}),'primary');
   b.disabled=!!searchingMode||locked||!!training&&training.level!==level;
@@ -111,7 +111,7 @@ function lobbyView(){
   children.push(levels);
  }else{
   for(const level of BOT_ORDER)levels.append(levelCard(level,false));
-  children.push(el('section',{class:'chess-card chess-bot-section'},el('h2',{},'Игра с ботом'),el('p',{class:'chess-help'},'Тренировки не меняют рейтинг. Выбери силу соперника.'),levels))
+  botSection=el('section',{class:'chess-card chess-bot-section'},el('h2',{},'Игра с ботом'),el('p',{class:'chess-help'},'Тренировки не меняют рейтинг. Выбери силу соперника.'),levels)
  }
  if(p.cleared===3){
   if(!ratingGame){
@@ -139,7 +139,7 @@ function lobbyView(){
  for(const p of lobby.leaderboard||[]){const place=Number(p.place),profile=leaderProfiles[p.id]||{id:p.id,nickname:p.nickname};ranks.append(el('button',{type:'button',class:'chess-rank-row'+(p.id===userId?' own':''),onclick:()=>openRankProfile(p),'aria-label':'Шахматный профиль '+p.nickname},el('span',{class:'chess-rank-num'+(place<=3?' podium-'+place:'')},place<=3?['🥇','🥈','🥉'][place-1]:place),avatar(profile),el('span',{class:'chess-rank-name'},el('strong',{},profile.nickname),p.id===userId?el('small',{},'Вы'):null),el('span',{class:'chess-rank-rating'},p.rating,el('small',{},'ELO'))))}
  if(!ranks.childElementCount)ranks.append(empty('Пока нет игроков, открывших рейтинг.'));
  const leader=el('aside',{class:'chess-card chess-leaderboard'},el('div',{class:'chess-leaderboard-head'},el('span',{class:'chess-leader-icon'},'♜'),el('div',{},el('h2',{},'Топ игроков'),el('div',{class:'chess-help'},'Рейтинг клуба · топ 20'))),ranks);
- main.replaceChildren(hero,el('div',{class:'chess-lobby-shell'},el('section',{class:'chess-lobby-content'},...children.slice(1)),leader))
+ main.replaceChildren(hero,el('div',{class:'chess-lobby-shell'},el('section',{class:'chess-lobby-content'},...children.slice(1)),leader),...(botSection?[botSection]:[]))
 }
 async function refreshLeaderboardProfiles(){
  if(leaderProfileBusy||!lobby||game)return;
