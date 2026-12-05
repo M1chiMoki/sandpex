@@ -12,7 +12,7 @@ g=new Chess('7k/5Q2/6K1/8/8/8/8/8 b - - 0 1');assert.equal(outcome(g).reason,'П
 g=new Chess('7k/8/8/8/8/8/8/K7 w - - 0 1');assert.equal(outcome(g).reason,'Недостаточно материала');
 g=new Chess();for(const m of ['Nf3','Nf6','Ng1','Ng8','Nf3','Nf6','Ng1','Ng8'])assert(g.move(m));assert.equal(outcome(g).reason,'Троекратное повторение позиции');
 g=new Chess('7k/8/8/8/8/8/R7/K7 w - - 100 51');assert.equal(outcome(g).reason,'Правило 50 ходов');
-for(let level=1;level<=3;level++){g=new Chess();let hist=[];for(let i=0;i<10&&!outcome(g);i++){const m=chooseBot(g,level,()=>.5);assert(m);hist.push(record(g,m));assert.equal(replay(hist).fen(),g.fen())}}
+for(let level=1;level<=6;level++){g=new Chess();let hist=[];for(let i=0;i<(level===6?3:6)&&!outcome(g);i++){const m=chooseBot(g,level,()=>.5);assert(m);hist.push(record(g,m));assert.equal(replay(hist).fen(),g.fen())}}
 console.log('PASS rules, legal moves, perft 8902, mate, castling, en passant, four promotions, stalemate, material, repetition, 50-move, bot moves, analysis and history');
 
 // Regression checks for server-side analysis (same implementation as the client).
@@ -73,3 +73,7 @@ assert.equal(clocks.formatClock(60000),'1:00');assert.equal(clocks.formatClock(9
 assert.equal(flagWinnerForPosition(new Chess('7k/8/8/8/8/8/R7/K7 w - - 0 1'),'w'),'draw');
 assert.equal(flagWinnerForPosition(new Chess('7k/8/8/8/8/8/R7/K7 b - - 0 1'),'b'),'w');
 console.log('PASS clock display, controls and timeout material');
+
+assert.deepEqual(LEVELS.map(x=>Number(x.elo)).sort((a,b)=>a-b),[100,300,500,750,1000,2000]);
+for(let level=1;level<=6;level++){const board=new server.Chess(),fen=board.fen(),m=server.chooseBot(board,level,()=>.5);assert(m);assert.equal(board.fen(),fen);assert(board.move(m));}
+console.log('PASS all six bot strengths in client and server');

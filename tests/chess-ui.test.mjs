@@ -28,7 +28,8 @@ class WorkerMock{
 }
 const state={ready:true,confirmed:true,terms:true,profile:{id:uid,nickname:'Test'},user:{id:uid},db:{functions:{invoke:async(n,{body:b})=>{
  calls.push(b);let data;
- if(b.action==='lobby')data={progress:{cleared:3,rating:300,wins:0,losses:0,draws:0},leaderboard:[{place:1,id:fid,nickname:'Friend',rating:330}],friends:[{id:fid,nickname:'Friend',cleared:3,rating:330},{id:other,nickname:'Other',cleared:3,rating:310}],invites,games,queue_counts:queueCounts,searching:queueMode};
+ if(b.action==='player_stats')data={rating:330,games:4,wins:2,losses:1,draws:1,analyzed_moves:18,brilliant:2,accuracy:83.7};
+ else if(b.action==='lobby')data={progress:{cleared:3,rating:300,wins:0,losses:0,draws:0},leaderboard:[{place:1,id:fid,nickname:'Friend',rating:330}],friends:[{id:fid,nickname:'Friend',cleared:3,rating:330},{id:other,nickname:'Other',cleared:3,rating:310}],invites,games,queue_counts:queueCounts,searching:queueMode};
  else if(b.action==='get')data=b.known_revision===current.revision?{unchanged:true,revision:current.revision,server_now:Date.now()}:{...current,server_now:Date.now()};
  else if(b.action==='move'){
   const c=engine.replay(current.history),history=[...current.history,engine.record(c,b.move)];if(current.mode==='training'){const san=botMoves.shift();if(san){const m=c.move(san);assert(m,san);history.push({...m,analysis:{...dummy,label:'great'}})}} // malicious/legacy bot annotation must never show
@@ -55,6 +56,11 @@ vm.runInContext(source+'\nthis.test={openGame,backLobby,performMove,tap,setRevie
 const t=context.test,wait=(ms)=>new Promise(r=>setTimeout(r,ms));
 const tree=(n,pred)=>n instanceof NodeMock?(pred(n)?n:n.children.map(c=>tree(c,pred)).find(Boolean)):null;
 await wait(15);
+assert.match(main.textContent,/Шах & Мат/);assert.match(main.textContent,/Игра с ботом/);assert(!main.textContent.includes('Испытания'));
+for(const elo of [100,300,500,750,1000,2000])assert(main.textContent.includes('≈ '+elo+' ELO'));
+const rankButton=tree(main,n=>n.tag==='button'&&n.attrs['aria-label']==='Шахматный профиль Friend');assert(rankButton);await rankButton.attrs.onclick();
+assert.match(lastDialog.textContent,/50%/);assert.match(lastDialog.textContent,/84%/);assert.match(lastDialog.textContent,/Блестящие ходы/);
+assert(tree(lastDialog,n=>n.tag==='a'&&n.attrs.href==='saddit.html?profile='+fid&&n.attrs.target==='_blank'));
 assert.match(main.textContent,/Настройки/);assert.match(main.textContent,/Найти игру/);
 assert.match(main.textContent,/1\+1/);assert.match(main.textContent,/30\+30/);assert.match(main.textContent,/Сейчас в очереди:/);
 const mode=tree(main,n=>n.tag==='button'&&n.textContent.includes('1+1'));assert(mode);mode.attrs.onclick();

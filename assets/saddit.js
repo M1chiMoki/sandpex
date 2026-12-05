@@ -1,9 +1,9 @@
-import {attachMentionPreview,closeMentionPreview} from './mention-preview.js?v=65';
-import {renderProfile,topUsers,suggested,peopleDirectory} from './social.js?v=65';
-import {richEditor,formattedPost} from './rich-editor.js?v=65';
-import {styleText} from './preferences.js?v=65';
-import {albumEditor} from './media-editor.js?v=65';
-import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openAccount,requireProfile,requireDB,rpc,query,dateText,statusBadge,profileLabel,avatar,getProfiles,mediaGrid,loadNews,safeError,copyLink,openReport,getStats,enterToSend,glyph,iconAction,editTextDialog,attachContext,copyText} from './common.js?v=65';
+import {attachMentionPreview,closeMentionPreview} from './mention-preview.js?v=69';
+import {renderProfile,topUsers,suggested,peopleDirectory} from './social.js?v=69';
+import {richEditor,formattedPost} from './rich-editor.js?v=69';
+import {styleText} from './preferences.js?v=69';
+import {albumEditor} from './media-editor.js?v=69';
+import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,updateHomeLink,openAccount,requireProfile,requireDB,rpc,query,dateText,statusBadge,profileLabel,avatar,getProfiles,mediaGrid,loadNews,safeError,copyLink,openReport,getStats,enterToSend,glyph,iconAction,editTextDialog,attachContext,copyText} from './common.js?v=69';
 const feed=$('feed'),more=$('more'),sort=$('sort'),search=$('feed-search'),info=$('filter-info');
 const params=new URLSearchParams(location.search);
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -12,7 +12,7 @@ let ownMode=params.get('me')==='1',community=['posts','likes','members','subscri
 let cursor=0,generation=0,searchTimer,loading=false;
 const limit=15;
 const escapeLike=s=>s.replace(/[\\%_]/g,'\\$&');
-function filterBy(tag){community=people=null;ownMode=false;onlyPost=null;onlyProfile=null;sort.value='new';search.value=tag;history.replaceState(null,'','saddit.html');loadFeed(true)}
+function filterBy(tag){community=people=null;ownMode=false;onlyPost=null;onlyProfile=null;sort.value='new';search.value=tag;history.replaceState(null,'','saddit.html');updateHomeLink();loadFeed(true)}
 function urlFor(post,comment){const u=new URL('saddit.html',location.href);u.searchParams.set('post',post);if(comment)u.hash='comment-'+comment;return u.href}
 function richText(text,profiles={},allowLinks=true){
  const n=el('span',{class:'item-text'}),re=/(post:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|https?:\/\/[^\s]+|@[\p{L}\p{N}_-]{1,32}|#[\p{L}\p{N}_-]{1,60})/gu;
@@ -100,7 +100,7 @@ function repostButton(post,reposted){const b=iconAction('share','Поделит�
 function postMenu(post){const choices=[];const item=(icon,label,fn,danger=false)=>{const b=el('button',{type:'button',class:'post-menu-item'+(danger?' danger-text':''),onclick:()=>{menu.open=false;working(b,fn)}},glyph(icon),label);choices.push(b)};
  for(const [label,icon,action] of postCopyActions(post))item(icon,label,action);
  if(post.status==='approved'&&state.staff){item('pin',post.pinned?'Открепить':'Закрепить',async()=>{await rpc('set_post_pin',{p_id:post.id,p_pinned:!post.pinned});await loadFeed(true)});item('trash','Удалить из ленты',async()=>{const reason=prompt('Причина удаления поста из общей ленты');if(reason&&reason.trim().length>=3){await rpc('moderate_post',{p_id:post.id,p_reason:reason});await loadFeed(true)}},true)}
- if(state.profile?.id===post.author_id){item('edit','Редактировать',()=>editPost(post));item('trash','Удалить пост',async()=>{if(confirm('Удалить пост из общей ленты?')){await rpc('delete_own_post',{p_id:post.id});if(onlyPost===post.id){onlyPost=null;history.replaceState(null,'','saddit.html')}await loadFeed(true);toast('Пост удалён')}},true)}else if(state.profile)item('flag','Пожаловаться',()=>openReport('Жалоба на пост: '+post.title,post.id));
+ if(state.profile?.id===post.author_id){item('edit','Редактировать',()=>editPost(post));item('trash','Удалить пост',async()=>{if(confirm('Удалить пост из общей ленты?')){await rpc('delete_own_post',{p_id:post.id});if(onlyPost===post.id){onlyPost=null;history.replaceState(null,'','saddit.html');updateHomeLink()}await loadFeed(true);toast('Пост удалён')}},true)}else if(state.profile)item('flag','Пожаловаться',()=>openReport('Жалоба на пост: '+post.title,post.id));
  if(!choices.length)return null;const menu=el('details',{class:'post-menu'},el('summary',{class:'action-icon',title:'Действия с постом','aria-label':'Действия с постом'},glyph('dots')),el('div',{class:'post-menu-popover'},choices));return menu
 }
 document.addEventListener('pointerdown',e=>{document.querySelectorAll('.post-menu[open]').forEach(m=>{if(!m.contains(e.target))m.open=false})});

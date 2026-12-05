@@ -1,7 +1,16 @@
-import {rankPosition} from './vendor/garbo.js?v=67';
-import {Chess} from './rules.js?v=65';
+import {rankPosition} from './vendor/garbo.js?v=69';
+import {Chess} from './rules.js?v=69';
 export {Chess};
-export const LEVELS=[{name:'Лёгкий',elo:'100',noise:850,random:.58},{name:'Средний',elo:'300',noise:380,random:.24},{name:'Сложный',elo:'750+',noise:95,random:.04}];
+// IDs 1–3 are the original unlock challenges; do not reorder them.
+export const LEVELS=[
+ {name:'Лёгкий',elo:'100',noise:850,random:.58,depth:2},
+ {name:'Средний',elo:'300',noise:380,random:.24,depth:2},
+ {name:'Сложный',elo:'750',noise:95,random:.04,depth:3},
+ {name:'Любитель',elo:'500',noise:190,random:.12,depth:2},
+ {name:'Опытный',elo:'1000',noise:48,random:.015,depth:4,budgetMs:180,maxNodes:100000},
+ {name:'Мастер',elo:'2000',noise:0,random:0,depth:7,budgetMs:650,maxNodes:420000}
+];
+export const BOT_ORDER=[1,2,4,3,5,6];
 export const labels={book:['📖','Книжный ход'],forced:['↪','Вынужденный ход'],brilliant:['!!','Блестящий ход'],great:['!','Прекрасный ход'],best:['★','Лучший ход'],excellent:['✓','Отличный ход'],good:['✓','Хороший ход'],inaccuracy:['?!','Неточность'],mistake:['?','Ошибка'],blunder:['??','Зевок'],miss:['×','Упущенная возможность']};
 const val={p:100,n:320,b:335,r:500,q:950,k:0};
 const sign=c=>c==='w'?1:-1;
@@ -21,7 +30,13 @@ function search(g,depth,alpha,beta,ply){if(depth===0)return g.fastHasMove()?sign
  for(const m of moves){g.fastPlay(m);let v=-search(g,depth-1,-beta,-alpha,ply+1);g.fastUndo();if(v>best)best=v;if(v>alpha)alpha=v;if(alpha>=beta)break}return best;
 }
 export function rank(g,depth=2){const arr=[];for(const m of g.fastMoves()){const coord=g.fastCoordinates(m);g.fastPlay(m);const score=-search(g,depth-1,-Infinity,Infinity,1);g.fastUndo();arr.push({...coord,score})}return arr.sort((a,b)=>b.score-a.score)}
-export function chooseBot(g,level,random=Math.random){const cfg=LEVELS[level-1];const r=rank(g,level===3?3:2);if(!r.length)return null;if(random()<cfg.random)return r[Math.floor(random()*r.length)];const pool=r.slice(0,Math.min(8,r.length));return pool.map(m=>({...m,weight:m.score+random()*cfg.noise})).sort((a,b)=>b.weight-a.weight)[0]}
+export function chooseBot(g,level,random=Math.random){
+ const cfg=LEVELS[level-1];if(!cfg)throw Error('Неизвестный уровень');
+ let r=cfg.budgetMs?rankPosition(g.fen(),{maxDepth:cfg.depth,budgetMs:cfg.budgetMs,maxNodes:cfg.maxNodes}).moves.map(m=>({...fromUci(m.uci),score:m.score})):rank(g,cfg.depth);
+ if(!r.length)r=rank(g,2);if(!r.length)return null;
+ if(random()<cfg.random)return r[Math.floor(random()*r.length)];
+ const pool=r.slice(0,Math.min(8,r.length));return pool.map(m=>({...m,weight:m.score+random()*cfg.noise})).sort((a,b)=>b.weight-a.weight)[0]
+}
 // Opening membership is keyed by the exact board and side to move, not by
 // coordinates that might happen to recur in a completely different position.
 const bookLines=["e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 d6", "e4 e5 Nf3 Nc6 Bb5 Nf6 O-O Nxe4 d4 Nd6 Bxc6 dxc6", "e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d4 exd4 cxd4 Bb4+", "e4 e5 Nf3 Nc6 Bc4 Nf6 d3 Bc5 O-O d6 c3 O-O", "e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Na5 Bb5+ c6", "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nf6 Nc3 Bb4 Nxc6 bxc6", "e4 e5 Nf3 Nf6 Nxe5 d6 Nf3 Nxe4 d4 d5 Bd3", "e4 e5 Nf3 d6 d4 exd4 Nxd4 Nf6 Nc3 Be7", "e4 e5 Bc4 Nf6 d3 Nc6 Nf3 Bc5", "e4 e5 Nc3 Nf6 f4 d5 fxe5 Nxe4", "e4 e5 f4 exf4 Nf3 g5 h4 g4 Ne5", "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be3 e5", "e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 Nf6 Nc3 e5 Ndb5 d6", "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 g6 Be3 Bg7", "e4 c5 Nf3 e6 d4 cxd4 Nxd4 Nc6 Nc3 Qc7", "e4 c5 c3 Nf6 e5 Nd5 d4 cxd4 Nf3 Nc6", "e4 c5 Nc3 Nc6 f4 g6 Nf3 Bg7 Bc4 e6", "e4 e6 d4 d5 Nc3 Bb4 e5 c5 a3 Bxc3+ bxc3", "e4 e6 d4 d5 Nd2 Nf6 e5 Nfd7 Bd3 c5", "e4 e6 d4 d5 e5 c5 c3 Nc6 Nf3 Qb6", "e4 e6 d4 d5 exd5 exd5 Nf3 Nf6 Bd3 Bd6", "e4 c6 d4 d5 Nc3 dxe4 Nxe4 Bf5 Ng3 Bg6 h4 h6", "e4 c6 d4 d5 e5 Bf5 Nf3 e6 Be2 c5", "e4 c6 d4 d5 exd5 cxd5 Bd3 Nc6 c3 Nf6", "e4 d5 exd5 Qxd5 Nc3 Qa5 d4 Nf6 Nf3 c6", "e4 d5 exd5 Nf6 d4 Nxd5 Nf3 g6", "e4 d6 d4 Nf6 Nc3 g6 Be3 Bg7 Qd2 O-O", "e4 g6 d4 Bg7 Nc3 d6 Nf3 Nf6", "e4 Nf6 e5 Nd5 d4 d6 Nf3 dxe5 Nxe5", "d4 d5 c4 e6 Nc3 Nf6 Bg5 Be7 e3 O-O Nf3", "d4 d5 c4 dxc4 Nf3 Nf6 e3 e6 Bxc4 c5 O-O", "d4 d5 c4 c6 Nf3 Nf6 Nc3 dxc4 a4 Bf5", "d4 Nf6 c4 e6 Nc3 Bb4 e3 O-O Bd3 d5 Nf3", "d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O Be2 e5", "d4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3 Bg7", "d4 Nf6 c4 e6 Nf3 b6 g3 Ba6 Qa4 Bb7", "d4 Nf6 Nf3 g6 Bf4 Bg7 e3 O-O Be2 d6", "d4 d5 Nf3 Nf6 Bf4 e6 e3 c5 c3 Nc6", "d4 d5 Nc3 Nf6 Bg5 e6 e4 dxe4 Nxe4", "c4 e5 Nc3 Nf6 g3 d5 cxd5 Nxd5 Bg2", "c4 c5 Nc3 Nc6 g3 g6 Bg2 Bg7 Nf3", "Nf3 d5 g3 Nf6 Bg2 g6 O-O Bg7 d3 O-O", "Nf3 Nf6 c4 g6 g3 Bg7 Bg2 O-O O-O d6"];

@@ -430,3 +430,12 @@ body[data-page=messages] .social-main{max-width:1530px;padding-top:16px;gap:12px
 .mention-preview-metrics{display:flex;align-items:center;gap:10px;color:var(--muted)}
 .mention-preview-count{display:inline-flex;align-items:center;gap:3px;font-size:11px}
 .mention-preview-count .glyph{width:14px;height:14px}
+
+/* Project emblem and keyboard help */
+a.brand,a.brand:hover,a.brand:focus-visible{text-decoration:none;cursor:pointer}
+a.brand .brand-mark{display:block;object-fit:contain;flex:none;padding:0;transition:filter .15s,transform .15s}
+a.brand:hover .brand-mark{filter:brightness(1.13);transform:translateY(-1px)}
+.photo-history{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.photo-history .btn{white-space:nowrap}.photo-hotkeys{font-size:12px;color:var(--muted)}
+
+html[data-chess-access-hint] #chess-link[hidden]{display:inline-flex!important}

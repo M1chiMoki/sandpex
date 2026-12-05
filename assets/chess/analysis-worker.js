@@ -1,4 +1,4 @@
-import {replay,analyze} from './engine.js?v=67';
+import {replay,analyze} from './engine.js?v=69';
 // This worker receives only training positions from the page. It never
 // submits moves or calculates/changes any server-side rating.
 self.onmessage=({data})=>{

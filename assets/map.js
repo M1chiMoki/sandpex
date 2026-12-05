@@ -1,9 +1,9 @@
-import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openNickRequest,query,rpc,profileLabel,dateText} from './common.js?v=65';
-import {fractureResult,primeSearchAudio} from './search-feedback.js?v=65';
+import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openNickRequest,query,rpc,profileLabel,dateText} from './common.js?v=69';
+import {fractureResult,primeSearchAudio} from './search-feedback.js?v=69';
 const view=$('map-view'),canvas=$('world'),search=$('map-search-input'),matches=$('matches'),selection=$('selection');
 const initialUrl=new URL(location.href),initialNick=initialUrl.searchParams.get('nick');let pendingInitialNick=initialNick;if(initialNick){initialUrl.searchParams.delete('nick');history.replaceState(null,'',initialUrl.href)}
 const editor=$('editor'),pointers=new Map(),ctx=canvas.getContext('2d',{alpha:false});
-import {fontOptions,preference} from './preferences.js?v=65';
+import {fontOptions,preference} from './preferences.js?v=69';
 const FONT_SIZE=26, FONT_FAMILY=fontOptions[preference('mapfont')]||fontOptions.minecraft, FONT=FONT_SIZE+'px '+FONT_FAMILY, widths=new Map(),baseWidths=new Map();
 const changedPlayers=new Set();let heartStart=0,heartGesture=null,heartBounds=null,heartTimer=0;
 const legend=p=>p.isLegend||String(p.color).toUpperCase()==='#FF0059';
@@ -153,7 +153,7 @@ function specialClick(p){
  const now=Date.now(),key=p.name.toLowerCase(),prev=clicks.get(key),n=prev&&now-prev.at<3000?prev.n+1:1;
  clicks.set(key,{at:now,n});
  if(p.name==='jeb_'&&n===3){rainbowUntil=now+10000;clicks.delete(key);schedule()}
- if(key==='horvard'&&n===100){clicks.delete(key);location.href='file1.html'}
+ if(key==='horvard'&&n===10){clicks.delete(key);location.href='file1.html'}
  if(key==='mokinas48888'&&n===10){clicks.delete(key);location.href='chess.html?training=1'}
  if(key==='topcaper'&&n===10){clicks.delete(key);location.href='file2.html'}
  if(p.name==='AC/DC')window.open('https://www.youtube.com/@acdc','_blank','noopener,noreferrer');
@@ -176,8 +176,8 @@ function addLocal(pos){
 }
 async function showPlayer(p){
  const {body,close}=dialog(p.name);
- body.append(el('div',{class:'row'},el('span',{class:'tag '+(String(p.color).toUpperCase()==='#FF0059'?'rose':'')},String(p.color).toUpperCase()==='#FF0059'?'Легенда проекта':userTag(p)?'Администрация':'Игрок SandPex'),p.pinned?el('span',{class:'tag'},'Закреплён'):null),el('p',{class:'item-text'},(p.name.toLowerCase()==='mokinas48888'&&p.description?.startsWith('Спасибо за такой замечательный сайт')?'':p.description)||'Игрок SandPex.'));
- if(p.name.toLowerCase()==='horvard'&&(!p.description||p.description.startsWith('Спасибо за такой'))){const t=body.querySelector('.item-text');t.replaceChildren(el('span',{class:'owner-thanks'},'Спасибо за такой замечательный сайт ♥'),el('span',{class:'item-text'},'\n     - Пожалуйста :)'))}
+ body.append(el('div',{class:'row'},el('span',{class:'tag '+(String(p.color).toUpperCase()==='#FF0059'?'rose':'')},String(p.color).toUpperCase()==='#FF0059'?'Легенда проекта':userTag(p)?'Администрация':'Игрок SandPex'),p.pinned?el('span',{class:'tag'},'Закреплён'):null),el('p',{class:'item-text'},p.description||'Игрок SandPex.'));
+ if(['horvard','mokinas48888'].includes(p.name.toLowerCase())&&p.description==='Спасибо за такой замечательный сайт ♥\n     - Пожалуйста :)'){const t=body.querySelector('.item-text');t.replaceChildren(el('span',{class:'owner-thanks'},'Спасибо за такой замечательный сайт ♥'),el('span',{class:'item-text'},'\n     - Пожалуйста :)'))}
  const date=p.created_at||((p.id>1e12&&p.id<Date.now())?new Date(p.id).toISOString():null);body.append(el('div',{class:'muted smalltext'},date?'Добавлен: '+dateText(date)+(p.created_at?'':' (по архивному ID)'):'Дата добавления неизвестна'));
  if(state.db){
    try{const {data}=await query(state.db.from('profiles').select('id,nickname,verified,role,avatar_path,last_seen_at,legend,appearance').eq('verified',true).ilike('nickname',p.name.replace(/[\%_]/g,'\\$&')).limit(3));const profile=data.find(q=>q.nickname.toLowerCase()===p.name.toLowerCase());if(profile)body.append(profileLabel(profile))}catch{}
@@ -252,14 +252,18 @@ $('export-png').onclick=()=>working($('export-png'),async()=>{
 });
 window.addEventListener('sandpex:theme',schedule);document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedule()});
 let chessAccessGeneration=0,chessAccessUser=null;
+const accessHint='sandpex-chess-access-v175';
+try{if(sessionStorage.getItem(accessHint))$('chess-link').hidden=false}catch{}
+delete document.documentElement.dataset.chessAccessHint;
 async function refreshChessAccess(){
  const generation=++chessAccessGeneration,link=$('chess-link'),id=state.profile?.id;
  if(!link)return;
- if(id!==chessAccessUser){chessAccessUser=id;link.hidden=true}
- if(!id||!state.db||state.profile?.restricted){link.hidden=true;return}
+ if(!state.ready)return;
+ if(id!==chessAccessUser){chessAccessUser=id;try{link.hidden=sessionStorage.getItem(accessHint)!==id}catch{link.hidden=true}}
+ if(!id||!state.db||state.profile?.restricted){link.hidden=true;try{sessionStorage.removeItem(accessHint)}catch{}return}
  try{
   const {data}=await query(state.db.from('chess_progress').select('cleared').eq('user_id',id).maybeSingle());
-  if(generation===chessAccessGeneration&&id===state.profile?.id)link.hidden=data?.cleared!==3;
+  if(generation===chessAccessGeneration&&id===state.profile?.id){link.hidden=data?.cleared!==3;try{if(link.hidden)sessionStorage.removeItem(accessHint);else sessionStorage.setItem(accessHint,id)}catch{}}
  }catch{if(generation===chessAccessGeneration)link.hidden=true}
 }
 installHeader();subscribe(()=>{updateEditor();loadAdditions();refreshChessAccess()});
@@ -271,5 +275,5 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedule()
 const fontReady=document.fonts?Promise.all([document.fonts.load(FONT),document.fonts.load(FONT_SIZE+'px '+fontOptions.minecraft)]).then(()=>{widths.clear();meter.font=FONT}).catch(()=>{}):Promise.resolve();
 adjustShell();new ResizeObserver(adjustShell).observe(document.querySelector('.nav'));centerD();
 window.addEventListener('resize',()=>{adjustShell();schedule()});new ResizeObserver(schedule).observe(view);
-(async()=>{try{const r=await fetch('players.json?v=65');if(!r.ok)throw Error('Не удалось загрузить карту');const d=await r.json();await fontReady;if(!Array.isArray(d))throw Error('Неверный формат карты');basePlayers=d.filter(safeData).map(p=>({...p,scale:1,isLegend:String(p.color).toUpperCase()==='#FF0059'}));players=basePlayers.map(p=>({...p}));baseLoaded=true;render();resolveInitialNick();await loadAdditions()}catch(e){statsUnavailable();toast(e.message,'error')}})();
+(async()=>{try{const r=await fetch('players.json?v=65');if(!r.ok)throw Error('Не удалось загрузить карту');const d=await r.json();await fontReady;if(!Array.isArray(d))throw Error('Неверный формат карты');basePlayers=d.filter(safeData).map(p=>({...p,scale:1,description:p.description||(p.name.toLowerCase()==='mokinas48888'?'Спасибо за такой замечательный сайт ♥\n     - Пожалуйста :)':''),isLegend:String(p.color).toUpperCase()==='#FF0059'}));players=basePlayers.map(p=>({...p}));baseLoaded=true;render();resolveInitialNick();await loadAdditions()}catch(e){statsUnavailable();toast(e.message,'error')}})();
 init().then(()=>{if(baseLoaded&&!statsReady&&!remoteLoad)loadAdditions()});

@@ -52,6 +52,7 @@ Deno.serve(async req=>{
    if(error)throw Error(error.message);
    if(data&&expired(data,pollCutoff()))await timeout(data,pollCutoff());
   };
+  if(action==='player_stats'){if(!uuid.test(input.target||''))throw Error('Профиль не найден');return reply(await rpc('chess_profile_v175',{p_uid:uid,p_target:input.target}));}
   if(action==='lobby'){await expireOwn();return reply(await rpc('chess_lobby_v174',{p_uid:uid}));}
   if(action==='search'||action==='cancel_search'){
    const control=input.time_control??'standard';
@@ -60,7 +61,7 @@ Deno.serve(async req=>{
    return reply(await rpc('chess_match_v174',{p_uid:uid,p_action:action,p_control:control,p_game:input.game||null}));
   }
   if(['start','invite','accept','decline','cancel','rematch'].includes(action)){
-    if(action==='start'&&(!Number.isInteger(input.level)||input.level<1||input.level>3))throw Error('Неизвестный уровень');
+    if(action==='start'&&(!Number.isInteger(input.level)||input.level<1||input.level>6))throw Error('Неизвестный уровень');
     const target=action==='rematch'?input.game:input.target,control=input.time_control??'standard';
     if(action!=='start'&&!uuid.test(target||'')||!validControl(control))throw Error('Некорректный запрос');
     if(action!=='start')await expireOwn();
@@ -103,7 +104,9 @@ Deno.serve(async req=>{
     if(g.mode==='ranked'){
        if(!priorPositions.has(positionKey(game)))bonus=analysis!.bonus;
     }
-    history=[...history,record(game,move,g.mode==='training'?analysis:undefined)];
+    // Keep only the small private metrics needed for completed ranked statistics.
+    const storedAnalysis=g.mode==='ranked'&&analysis?{label:analysis.label,expectedLoss:analysis.expectedLoss}:analysis;
+    history=[...history,record(game,move,storedAnalysis)];
     let result=outcome(game);
     if(g.mode==='training'&&!result){
       const bot=chooseBot(game,g.level);if(!bot)throw Error('Бот не смог сделать ход');

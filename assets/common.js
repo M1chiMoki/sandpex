@@ -1,6 +1,6 @@
-import {initEvents,setEventAdmin,refreshEventNews} from './events.js?v=65';
+import {initEvents,setEventAdmin,refreshEventNews} from './events.js?v=69';
 import { CONFIG } from './config.js';
-import { preference,styleText } from './preferences.js?v=65';
+import { preference,styleText } from './preferences.js?v=69';
 
 export const $=(id)=>document.getElementById(id);
 export function el(tag, attrs={}, ...children){
@@ -93,9 +93,9 @@ export async function refreshAuth(force=true){
    const {data,error}=await state.db.auth.getSession();if(error)throw error;
    session=data.session;const token=session?.access_token||null;
    if(!force&&state.ready&&!state.error&&token===lastToken)return;
-   if(!session){clearAccount();lastToken=null;state.error=null}
+   if(!session){try{sessionStorage.removeItem('sandpex-chess-access-v175')}catch{};clearAccount();lastToken=null;state.error=null}
    else{
-    if(state.user?.id!==session.user.id){clearAccount();state.user=session.user}
+    if(state.user?.id!==session.user.id){try{const hint=sessionStorage.getItem('sandpex-chess-access-v175');if(hint&&hint!==session.user.id)sessionStorage.removeItem('sandpex-chess-access-v175')}catch{};clearAccount();state.user=session.user}
     const {data:b,error:e}=await state.db.rpc('account_bootstrap');if(e)throw e;
     if(!b)throw Error('Не удалось проверить сессию');
     state.user=session.user;state.profile=b.profile||null;state.admin=b.admin===true;state.staff=b.staff===true;state.canGrantAdmin=b.can_grant_admin===true;state.mfa=b.mfa===true;state.mfaEnrolled=b.mfa_enrolled===true;state.owner=b.owner===true;state.terms=b.terms===true;state.confirmed=b.confirmed===true;state.hasPassword=b.has_password===true;
@@ -298,7 +298,7 @@ export async function loadNews(target){
  if(heading){heading.disabled=true;heading.onclick=null}
  if(versionBadge)versionBadge.hidden=true;
  try{
-  const response=await fetch('news.json?v=65');if(!response.ok)throw Error();
+  const response=await fetch('news.json?v=69');if(!response.ok)throw Error();
   const data=await response.json();if(!Array.isArray(data))throw Error();
   const rows=sortReleases(data.filter(n=>n&&typeof n==='object')),version=releaseVersion(rows[0]?.version);
   const recent=el('div',{class:'news-recent'},rows.length?rows.slice(0,3).map(renderRelease):el('p',{class:'muted smalltext'},'Пока нет обновлений'));
@@ -341,7 +341,7 @@ function imageViewer(items,index){
  const {body,dialog:d,close}=dialog('Просмотр фотографий');d.classList.add('image-viewer');const img=el('img',{alt:'',decoding:'async'}),stage=el('div',{class:'image-viewer-stage'},img),counter=el('span',{class:'viewer-counter'});let zoom=false;
  const prev=btn('‹',()=>show(index-1),'ghost'),next=btn('›',()=>show(index+1),'ghost'),zoomButton=btn('Увеличить',()=>changeZoom(!zoom),'ghost');
  prev.title='Предыдущее фото';prev.setAttribute('aria-label','Предыдущее фото');next.title='Следующее фото';next.setAttribute('aria-label','Следующее фото');
- function changeZoom(value){zoom=value;stage.classList.toggle('zoomed',zoom);zoomButton.textContent=zoom?'Уместить':'Увеличить';img.style.width=zoom?Math.max(img.naturalWidth||0,stage.clientWidth*1.6)+'px':'';if(!zoom){stage.scrollLeft=0;stage.scrollTop=0}}
+ function changeZoom(value){zoom=value;stage.classList.toggle('zoomed',zoom);zoomButton.textContent=zoom?'Уменьшить':'Увеличить';img.style.width=zoom?Math.max(img.naturalWidth||0,stage.clientWidth*1.6)+'px':'';if(!zoom){stage.scrollLeft=0;stage.scrollTop=0}}
  function show(i){index=(i+items.length)%items.length;const item=items[index];changeZoom(false);img.src=item.src;img.alt=item.alt;counter.textContent=(index+1)+' / '+items.length;prev.hidden=next.hidden=items.length<2}
  img.onclick=()=>changeZoom(!zoom);img.onload=()=>{if(zoom)changeZoom(true)};img.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();changeZoom(!zoom)}};img.tabIndex=0;
  d.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'){e.preventDefault();show(index-1)}else if(e.key==='ArrowRight'){e.preventDefault();show(index+1)}});
@@ -415,9 +415,16 @@ export async function refreshNotifications(sound=true){const id=state.profile?.i
 function watchNotifications(){const id=state.profile?.id||null;if(id===notificationUser)return;if(notificationChannel&&state.db)state.db.removeChannel(notificationChannel);notificationChannel=null;notificationUser=id;lastNotificationId=null;notifyRows=[];realtimeActive=false;if(!id)return;refreshNotifications(false);try{notificationChannel=state.db.channel('saddit-inbox-'+id).on('postgres_changes',{event:'INSERT',schema:'public',table:'notifications',filter:'user_id=eq.'+id},()=>refreshNotifications()).on('postgres_changes',{event:'UPDATE',schema:'public',table:'notifications',filter:'user_id=eq.'+id},()=>refreshNotifications(false)).subscribe(status=>{if(notificationUser===id){realtimeActive=status==='SUBSCRIBED';if(realtimeActive)refreshNotifications()}})}catch{}}
 export async function refreshBadges(){try{if(state.profile)refreshNotifications();if(state.staff&&$('requests')){const s=await getStats(true);if(s)infoBadge($('requests'),s.requests||0)}}catch(e){console.warn('Счётчики недоступны')}}
 export async function openNotifications(){if(!state.profile){openAccount();return}const {body,dialog:d}=dialog('Уведомления');const list=el('div',{class:'stack'},notice('Загрузка…'));notificationPanel=list;const mark=btn('Отметить все прочитанными',()=>working(mark,async()=>{await rpc('read_notifications');await refreshNotifications(false)}),'secondary',true);const sound=btn(preference('notification-sound')==='off'?'🔇 Включить звук':'🔔 Звук включён',()=>{const on=preference('notification-sound')==='off';preference('notification-sound',on?'on':'off');sound.textContent=on?'🔔 Звук включён':'🔇 Включить звук';if(on){unlockNotificationSound();playNotificationSound(true)}},'ghost',true);body.append(el('div',{class:'row'},mark,sound),list);d.addEventListener('close',()=>{if(notificationPanel===list)notificationPanel=null});renderNotificationList();await refreshNotifications(false);try{const {data:suggested}=await query(state.db.from('profiles').select('*').neq('id',state.profile.id).eq('restricted',false).limit(4));if(suggested.length){body.append(el('h3',{},'Возможно, вы знакомы'));for(const p of suggested)body.append(el('div',{class:'row'},avatar(p),profileLabel(p)))}}catch(e){console.warn('Рекомендации недоступны')}}
+export function updateHomeLink(){
+ const nav=document.querySelector('.nav');if(!nav)return;
+ const u=new URL(location.href),home=u.pathname.endsWith('/saddit.html')&&!['post','profile','me','community','people'].some(k=>u.searchParams.has(k));
+ const existing=nav.querySelector('.nav-home');
+ if(home){existing?.remove();return}
+ if(!existing)nav.prepend(el('a',{class:'nav-home',href:'saddit.html',title:'На главную: воспоминания'},glyph('arrow'),el('span',{},'На главную')));
+}
 export function installHeader(){
  const account=$('account'),requests=$('requests'),nav=document.querySelector('.nav'),spacer=nav?.querySelector('.navspacer');
- if(nav&&!nav.querySelector('.nav-home'))nav.prepend(el('a',{class:'nav-home',href:'saddit.html',title:'На главную: воспоминания'},glyph('arrow'),el('span',{},'На главную')));
+ updateHomeLink();window.addEventListener('popstate',updateHomeLink);window.addEventListener('pageshow',updateHomeLink);
  if(account){account.disabled=true;account.textContent='...';account.onclick=()=>{if(state.user&&state.profile&&state.terms)location.href='saddit.html?me=1';else openAccount()}}
  if(requests)requests.onclick=()=>state.staff?openModeration():openMfa(openModeration);
  const make=(id,title,icon,href,action)=>{let b=$(id);if(!b){b=href?el('a',{id,class:'btn ghost nav-icon',href,title,'aria-label':title},icon):el('button',{id,class:'btn ghost nav-icon',type:'button',title,'aria-label':title},icon);nav.insertBefore(b,account||null)}else{b.textContent=icon;b.title=title;b.setAttribute('aria-label',title);b.classList.add('nav-icon')}if(action)b.onclick=action;return b};
