@@ -1,5 +1,5 @@
 import {el,btn,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openAccount} from '../common.js?v=65';
-import {Chess,replay,record,labels,LEVELS} from './engine.js?v=65';
+import {Chess,replay,record,labels,LEVELS} from './engine.js?v=66';
 const main=document.getElementById('chess-main'),params=new URLSearchParams(location.search);
 const files='abcdefgh',pieces={k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'};
 const pieceNames={k:'король',q:'ферзь',r:'ладья',b:'слон',n:'конь',p:'пешка'};
@@ -164,7 +164,7 @@ function renderHistory(){
  assessment.replaceChildren();if(game.mode!=='training')return;
  const m=assessedMove();
  if(provisional&&pending){assessment.append(el('div',{class:'chess-analysis-wait'},el('span',{class:'chess-analysis-spinner'}),'Оцениваем ход ',el('strong',{},provisional.san),'…'));return}
- if(m?.analysis){const a=m.analysis,lab=labels[a.label]||labels.good;assessment.append(el('div',{class:'chess-assessment','data-label':a.label},el('div',{class:'chess-assessment-heading'},el('span',{class:'chess-analysis-badge'},lab[0]),el('div',{},el('strong',{},lab[1]),el('div',{class:'chess-analysis-san'},m.san)),el('span',{class:'chess-analysis-eval'},Math.abs(a.score)>=9999?'Мат':signed(Math.round(a.score)/100))),el('div',{class:'chess-analysis-details'},el('span',{},'Лучший найденный ход'),el('b',{},a.best)),el('div',{class:'chess-help'},'Оценка SandPex · приблизительная')))}
+ if(m?.analysis){const a=m.analysis,lab=labels[a.label]||labels.good;assessment.append(el('div',{class:'chess-assessment','data-label':a.label},el('div',{class:'chess-assessment-heading'},el('span',{class:'chess-analysis-badge'},lab[0]),el('div',{},el('strong',{},lab[1]),el('div',{class:'chess-analysis-san'},m.san)),el('span',{class:'chess-analysis-eval'},Math.abs(a.score)>=9999?(a.score>0?'+Мат':'−Мат'):signed(Math.round(a.score)/100))),el('div',{class:'chess-analysis-details'},el('span',{},'Лучший найденный ход'),el('b',{},a.best)),typeof a.expectedLoss==='number'?el('div',{class:'chess-analysis-details'},el('span',{},'Потеря шансов (оценка)'),el('b',{},Math.round(a.expectedLoss*100)+' п. п.')):null,el('div',{class:'chess-help'},a.method==='expected-v2'?'Оценка SandPex · глубина '+a.depth:'Предыдущий алгоритм оценки')))}
  else assessment.append(el('p',{class:'chess-help'},'После твоего хода здесь появится оценка.'))
 }
 function renderControls(){

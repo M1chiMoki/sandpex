@@ -14,3 +14,37 @@ g=new Chess();for(const m of ['Nf3','Nf6','Ng1','Ng8','Nf3','Nf6','Ng1','Ng8'])a
 g=new Chess('7k/8/8/8/8/8/R7/K7 w - - 100 51');assert.equal(outcome(g).reason,'Правило 50 ходов');
 for(let level=1;level<=3;level++){g=new Chess();let hist=[];for(let i=0;i<10&&!outcome(g);i++){const m=chooseBot(g,level,()=>.5);assert(m);hist.push(record(g,m));assert.equal(replay(hist).fen(),g.fen())}}
 console.log('PASS rules, legal moves, perft 8902, mate, castling, en passant, four promotions, stalemate, material, repetition, 50-move, bot moves, analysis and history');
+
+// Regression checks for server-side analysis (same implementation as the client).
+const server=await import('../supabase/functions/sandpex-chess/engine.js');
+const {rankPosition}=await import('../supabase/functions/sandpex-chess/vendor/garbo.js');
+function checkAnalysis(fen,move,allowed){
+ const position=new server.Chess(fen),before=position.fen();
+ const a=server.analyze(position,move,12);
+ assert(allowed.includes(a.label),JSON.stringify({move,a,allowed}));
+ assert.equal(position.fen(),before,'analysis must not alter the position');
+ assert.equal(a.method,'expected-v2');assert(a.depth>=2);
+ assert(a.expectedLoss>=0&&a.expectedLoss<=1);
+ assert.equal(a.bonus,a.label==='brilliant'?10:a.label==='great'?5:0);
+ return a;
+}
+const criticalFen='6k1/8/8/8/8/8/4q3/4R1K1 w - - 0 1';
+checkAnalysis(criticalFen,{from:'e1',to:'e2'},['great']);
+checkAnalysis(criticalFen,{from:'e1',to:'f1'},['blunder']);
+// The celebrated queen sacrifice in Morphy's 1858 Opera Game.
+const opera='4kb1r/p2n1ppp/4q3/4p1B1/4P3/1Q6/PPP2PPP/2KR4 w k - 0 16';
+checkAnalysis(opera,{from:'b3',to:'b8'},['brilliant']);
+const queenCheck=new Chess();for(const m of ['e4','e5','Qh5','Nc6'])assert(queenCheck.move(m));
+checkAnalysis(queenCheck.fen(),{from:'h5',to:'e5'},['blunder']);
+const ordinary=new Chess();for(const m of ['e4','d5'])assert(ordinary.move(m));
+checkAnalysis(ordinary.fen(),{from:'e4',to:'d5'},['best','excellent','good','book','inaccuracy']);
+const scholar=new Chess();for(const m of ['e4','e5','Qh5','Nc6','Bc4','Nf6'])assert(scholar.move(m));
+checkAnalysis(scholar.fen(),{from:'h5',to:'f7'},['best']);
+assert(server.expectedScore(1300)-server.expectedScore(700)<.05,'large material advantage is not lost winning chances');
+for(const fen of ['r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1','7k/P7/8/8/8/8/8/7K w - - 0 1','rnbqkbnr/ppp1pppp/8/3pP3/8/8/PPPP1PPP/RNBQKBNR w KQkq d6 0 3']){
+ const p=new Chess(fen);
+ const legal=p.moves({verbose:true}).map(m=>m.from+m.to+(m.promotion||'')).sort();
+ const rated=rankPosition(fen,{maxDepth:2}).moves.map(m=>m.uci).sort();
+ assert.deepEqual(rated,legal);
+}
+console.log('PASS expected-score regressions, true blunder, unique critical move, brilliant queen sacrifice, routine capture, checkmate, castling/promotion/en passant parity');

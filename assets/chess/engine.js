@@ -1,3 +1,4 @@
+import {rankPosition} from './vendor/garbo.js?v=66';
 import {Chess} from './rules.js?v=65';
 export {Chess};
 export const LEVELS=[{name:'Лёгкий',elo:'100',noise:850,random:.58},{name:'Средний',elo:'300',noise:380,random:.24},{name:'Сложный',elo:'750+',noise:95,random:.04}];
@@ -22,19 +23,79 @@ function search(g,depth,alpha,beta,ply){if(depth===0)return g.fastHasMove()?sign
 export function rank(g,depth=2){const arr=[];for(const m of g.fastMoves()){const coord=g.fastCoordinates(m);g.fastPlay(m);const score=-search(g,depth-1,-Infinity,Infinity,1);g.fastUndo();arr.push({...coord,score})}return arr.sort((a,b)=>b.score-a.score)}
 export function chooseBot(g,level,random=Math.random){const cfg=LEVELS[level-1];const r=rank(g,level===3?3:2);if(!r.length)return null;if(random()<cfg.random)return r[Math.floor(random()*r.length)];const pool=r.slice(0,Math.min(8,r.length));return pool.map(m=>({...m,weight:m.score+random()*cfg.noise})).sort((a,b)=>b.weight-a.weight)[0]}
 const opening=new Set(['e2e4','d2d4','c2c4','g1f3','e7e5','c7c5','d7d5','e7e6','g8f6','b8c6','b1c3','d7d6','c1f4','f1c4','f1b5','f8c5','f8b4','g7g6','c7c6','c2c3','d2d3','f1e2','e1g1','e8g8']);
-export function analyze(g,move,ply){let arr=rank(g,3),entry=arr.find(x=>same(x,move));if(!entry)throw Error('Нелегальный ход');const best=arr[0],loss=Math.max(0,best.score-entry.score),gap=arr.length>1?best.score-arr[1].score:0;let label;
- const m=g.move(move);if(!m)throw Error('Нелегальный ход');const mate=g.in_checkmate(),enemyCaptures=g.moves({verbose:true}).filter(x=>x.to===m.to&&x.captured);
- // Only a genuinely offered non-pawn piece, with compensation and a strong continuation,
- // may earn a sacrifice annotation. This is SandPex's own heuristic, not Chess.com scoring.
- const sacrifice=val[m.piece]>=320&&m.piece!=='k'&&enemyCaptures.some(x=>val[x.piece]<val[m.piece])&&(!m.captured||val[m.piece]-(val[m.captured]||0)>=180);
- const materialBefore=sign(m.color)*evaluate(g);
- let compensation=false;
- if(sacrifice&&loss<=25&&best.score>-120){
-   const cap=enemyCaptures.sort((a,b)=>val[a.piece]-val[b.piece])[0];g.move(cap);
-   const response=rank(g,2)[0];g.undo();compensation=!!response&&response.score>=Math.max(-80,materialBefore-80);
- }
- g.undo();
- if(arr.length===1)label='forced';else if(mate)label='great';else if(compensation)label='brilliant';else if(loss<=18&&gap>=150&&ply>=6)label='great';else if(ply<8&&loss<=85&&opening.has(move.from+move.to))label='book';else if(loss<=12)label='best';else if(loss<=45)label='excellent';else if(loss<=90)label='good';else if(best.score>=200&&entry.score<60&&loss>=150)label='miss';else if(loss<=170)label='inaccuracy';else if(loss<=330)label='mistake';else label='blunder';
- return {label,score:Math.max(-9999,Math.min(9999,entry.score)),loss:Math.min(loss,9999),best:best.from+best.to+(best.promotion||''),bonus:label==='brilliant'?10:label==='great'?5:0};
+// Expected score (win + half the draw probability), using a smooth centipawn
+// model. This is intentionally not a replica of a proprietary rating model.
+export const expectedScore=cp=>cp>=90000?1:cp<=-90000?0:1/(1+Math.exp(-cp/215));
+const uci=m=>m.from+m.to+(m.promotion||'');
+const cpDisplay=cp=>Math.max(-9999,Math.min(9999,Math.round(cp)));
+const material=(g,color)=>g.board().flat().reduce((s,p)=>s+(p?(p.color===color?1:-1)*val[p.type]:0),0);
+const fromUci=s=>({from:s.slice(0,2),to:s.slice(2,4),...(s.length>4?{promotion:s[4]}:{})});
+export function analyze(g,move,ply){
+ const beforeFen=g.fen(),color=g.turn(),beforeMaterial=material(g,color);
+ const legal=g.moves({verbose:true}),played=legal.find(x=>same(x,move));
+ if(!played)throw Error('Нелегальный ход');
+ const key=uci(played), result=rankPosition(beforeFen);
+ let ranked=result.moves.map(x=>({...fromUci(x.uci),score:x.score})), depth=result.depth;
+ // A rare engine timeout must not prevent a legal move, or award a bonus.
+ if(!ranked.length||!ranked.some(x=>same(x,played))){ranked=rank(g,2);depth=0}
+ const entry=ranked.find(x=>same(x,played));
+ if(!entry)throw Error('Нелегальный ход');
+ const m=g.move(played);
+ if(!m)throw Error('Нелегальный ход');
+ let label,score=entry.score,best,loss,expectedLoss;
+ try{
+   const finished=outcome(g);
+   if(finished)score=finished.winner==='draw'?0:finished.winner===color?100000:-100000;
+   entry.score=score;
+   ranked.sort((a,b)=>b.score-a.score);best=ranked[0];
+   loss=Math.max(0,best.score-score);
+   const pBest=expectedScore(best.score),pPlayed=expectedScore(score);
+   expectedLoss=Math.max(0,pBest-pPlayed);
+   const prevActual=result.previous.find(x=>x.uci===key),prevBest=result.previous[0];
+   const prevLoss=prevActual&&prevBest?Math.max(0,expectedScore(prevBest.score)-expectedScore(prevActual.score)):null;
+   const nearBest=expectedLoss<=.012&&loss<=35;
+   const second=ranked[1],secondExpected=second?expectedScore(second.score):pBest;
+   const prevSecond=result.previous[1];
+   // A check, capture or mate on its own is never a special annotation.
+   // Great = uniquely critical choice, supported by consecutive iterations.
+   const critical=depth>=3&&nearBest&&pBest>=.48&&pBest-secondExpected>=.17&&
+     ((pBest>=.70&&secondExpected<.58)||secondExpected<.40)&&
+     !!prevSecond&&expectedScore(prevBest.score)-expectedScore(prevSecond.score)>=.10&&
+     prevBest.uci===key&&ply>=6;
+   // Brilliant = a real non-pawn sacrifice with a sound continuation.
+   // Check the opponent accepting the offer, and rule out ordinary trades.
+   let brilliant=false;
+   if(depth>=3&&nearBest&&pPlayed>=.46&&secondExpected<.94&&ply>=6&&val[m.piece]>=320&&m.piece!=='k'&&!m.promotion&&!finished){
+     const captures=g.moves({verbose:true}).filter(x=>x.to===m.to&&x.captured===m.piece)
+       .sort((a,b)=>val[a.piece]-val[b.piece]);
+     if(captures.length&&val[m.piece]-(val[m.captured]||0)>=180){
+       const accepted=g.move(captures[0]);
+       try{
+         if(accepted&&beforeMaterial-material(g,color)>=180){
+           const reply=rankPosition(g.fen(),{maxDepth:4,budgetMs:95,maxNodes:45000});
+           const strongest=reply.moves[0];
+           if(reply.depth>=3&&strongest&&expectedScore(strongest.score)>=Math.max(.43,pBest-.07)){
+             const response=g.move(fromUci(strongest.uci));
+             if(response){try{brilliant=g.in_checkmate()||beforeMaterial-material(g,color)>=180}finally{g.undo()}}
+           }
+         }
+       }finally{if(accepted)g.undo()}
+     }
+   }
+   if(legal.length===1)label='forced';
+   else if(depth<2)label=expectedLoss<=.05?'good':'inaccuracy';
+   else if(finished?.winner===color)label='best';
+   else if(brilliant)label='brilliant';
+   else if(critical)label='great';
+   else if(ply<8&&expectedLoss<=.02&&opening.has(move.from+move.to))label='book';
+   else if(loss<=12||uci(best)===key)label='best';
+   else if(expectedLoss<=.02)label='excellent';
+   else if(expectedLoss<=.05)label='good';
+   else if(expectedLoss<=.10)label='inaccuracy';
+   else if(expectedLoss<=.20||depth<3||(depth<4&&prevLoss!==null&&prevLoss<.10))label='mistake';
+   else if(pBest>=.85&&pPlayed>=.35&&pPlayed<=.65&&prevLoss!==null&&prevLoss>=.12)label='miss';
+   else label='blunder';
+   return {label,score:cpDisplay(score),loss:Math.min(9999,Math.round(loss)),best:uci(best),expectedLoss:Math.round(expectedLoss*1000)/1000,depth,method:'expected-v2',bonus:label==='brilliant'?10:label==='great'?5:0};
+ }finally{g.undo()}
 }
 export function record(g,move,analysis){const m=g.move(move);if(!m)throw Error('Нелегальный ход');return {from:m.from,to:m.to,...(m.promotion?{promotion:m.promotion}:{}),san:m.san,color:m.color,...(analysis?{analysis}:{})}}
