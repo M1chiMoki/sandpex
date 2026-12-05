@@ -1,6 +1,6 @@
-import {setEventPreview,getEventPreview} from './events.js?v=64';
-import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openAccount,requireProfile,rpc,query,profileLabel,avatar,getProfiles,dateText,refreshAuth,termsForm,applyTheme,openReport,photoField,uploadSupport,supportImages,safeError,openModeration,requireDB,openVerification,enterToSend,dayGroups,timeText,playNotificationSound,openMfa,glyph,editTextDialog,attachContext,copyText,closeContextMenu} from './common.js?v=64';
-import {fontOptions,fontLabels,preference,styleText} from './preferences.js?v=64';
+import {setEventPreview,getEventPreview} from './events.js?v=65';
+import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openAccount,requireProfile,rpc,query,profileLabel,avatar,getProfiles,dateText,refreshAuth,termsForm,applyTheme,openReport,photoField,uploadSupport,supportImages,safeError,openModeration,requireDB,openVerification,enterToSend,dayGroups,timeText,playNotificationSound,openMfa,glyph,editTextDialog,attachContext,copyText,closeContextMenu} from './common.js?v=65';
+import {fontOptions,fontLabels,preference,styleText} from './preferences.js?v=65';
 export const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const safeNick=s=>s.replace(/[\\%_]/g,'\\$&');
 export async function findProfile(nick){const {data}=await query(state.db.from('profiles').select('*').ilike('nickname',safeNick(nick.trim())).limit(5));return data.find(p=>p.nickname.toLowerCase()===nick.trim().toLowerCase())}

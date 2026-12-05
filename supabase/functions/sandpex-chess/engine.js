@@ -1,19 +1,20 @@
 import {Chess} from './rules.js';
 export {Chess};
 export const LEVELS=[{name:'Лёгкий',elo:'100',noise:850,random:.58},{name:'Средний',elo:'300',noise:380,random:.24},{name:'Сложный',elo:'750+',noise:95,random:.04}];
-export const labels={book:['📖','Книжный ход'],forced:['↪','Вынужденный ход'],brilliant:['!!','Бриллиантовый ход'],great:['!','Прекрасный ход'],best:['★','Лучший ход'],excellent:['✓','Отличный ход'],good:['✓','Хороший ход'],inaccuracy:['?!','Неточность'],mistake:['?','Ошибка'],blunder:['??','Зевок'],miss:['×','Упущенная возможность']};
+export const labels={book:['📖','Книжный ход'],forced:['↪','Вынужденный ход'],brilliant:['!!','Блестящий ход'],great:['!','Прекрасный ход'],best:['★','Лучший ход'],excellent:['✓','Отличный ход'],good:['✓','Хороший ход'],inaccuracy:['?!','Неточность'],mistake:['?','Ошибка'],blunder:['??','Зевок'],miss:['×','Упущенная возможность']};
 const val={p:100,n:320,b:335,r:500,q:950,k:0};
 const sign=c=>c==='w'?1:-1;
 export const opposite=c=>c==='w'?'b':'w';
 const same=(a,b)=>a.from===b.from&&a.to===b.to&&(a.promotion||'')===(b.promotion||'');
-export function replay(history=[]){const g=new Chess();for(const m of history){if(!g.move({from:m.from,to:m.to,promotion:m.promotion||'q'}))throw Error('Некорректная история партии')}return g}
+export const positionKey=g=>g.fen().split(' ').slice(0,4).join(' ');
+export function replay(history=[],priorPositions=null){const g=new Chess();for(const m of history){if(priorPositions)priorPositions.add(positionKey(g));if(!g.move({from:m.from,to:m.to,promotion:m.promotion||'q'}))throw Error('Некорректная история партии')}return g}
 export function outcome(g){if(g.in_checkmate())return {winner:opposite(g.turn()),reason:'Мат'};if(g.in_stalemate())return {winner:'draw',reason:'Пат'};if(g.insufficient_material())return {winner:'draw',reason:'Недостаточно материала'};if(g.in_threefold_repetition())return {winner:'draw',reason:'Троекратное повторение позиции'};if(Number(g.fen().split(' ')[4])>=100)return {winner:'draw',reason:'Правило 50 ходов'};return null}
 function evaluate(g){let score=0;const b=g.board();let heavy=0;for(let r=0;r<8;r++)for(let f=0;f<8;f++){const p=b[r][f];if(p&&p.type!=='k'&&p.type!=='p')heavy+=val[p.type]}
  for(let r=0;r<8;r++)for(let f=0;f<8;f++){const p=b[r][f];if(!p)continue;const advance=p.color==='w'?6-r:r-1,center=7-Math.abs(3.5-f)-Math.abs(3.5-r);let bonus=0;if(p.type==='p')bonus=advance*8+center*3;if(p.type==='n')bonus=center*12;if(p.type==='b')bonus=center*7;if(p.type==='r')bonus=advance*1.5;if(p.type==='q')bonus=center*2;if(p.type==='k')bonus=heavy<1800?center*8:-center*7+((f===6||f===2)?22:0);score+=sign(p.color)*(val[p.type]+bonus)}
  return score;
 }
-function search(g,depth,alpha,beta,ply){const moves=g.fastMoves();if(!moves.length)return g.in_check()?-100000+ply:0;
- if(depth===0)return sign(g.turn())*evaluate(g);
+function search(g,depth,alpha,beta,ply){if(depth===0)return g.fastHasMove()?sign(g.turn())*evaluate(g):g.in_check()?-100000+ply:0;
+ const moves=g.fastMoves();if(!moves.length)return g.in_check()?-100000+ply:0;
  moves.sort((a,b)=>(val[b.captured]||0)-(val[a.captured]||0));
  let best=-Infinity;
  for(const m of moves){g.fastPlay(m);let v=-search(g,depth-1,-beta,-alpha,ply+1);g.fastUndo();if(v>best)best=v;if(v>alpha)alpha=v;if(alpha>=beta)break}return best;
@@ -36,4 +37,4 @@ export function analyze(g,move,ply){let arr=rank(g,3),entry=arr.find(x=>same(x,m
  if(arr.length===1)label='forced';else if(mate)label='great';else if(compensation)label='brilliant';else if(loss<=18&&gap>=150&&ply>=6)label='great';else if(ply<8&&loss<=85&&opening.has(move.from+move.to))label='book';else if(loss<=12)label='best';else if(loss<=45)label='excellent';else if(loss<=90)label='good';else if(best.score>=200&&entry.score<60&&loss>=150)label='miss';else if(loss<=170)label='inaccuracy';else if(loss<=330)label='mistake';else label='blunder';
  return {label,score:Math.max(-9999,Math.min(9999,entry.score)),loss:Math.min(loss,9999),best:best.from+best.to+(best.promotion||''),bonus:label==='brilliant'?10:label==='great'?5:0};
 }
-export function record(g,move,analysis){const m=g.move(move);if(!m)throw Error('Нелегальный ход');return {from:m.from,to:m.to,...(m.promotion?{promotion:m.promotion}:{}),san:m.san,color:m.color,...(analysis?{analysis}:{}),fen:g.fen()}}
+export function record(g,move,analysis){const m=g.move(move);if(!m)throw Error('Нелегальный ход');return {from:m.from,to:m.to,...(m.promotion?{promotion:m.promotion}:{}),san:m.san,color:m.color,...(analysis?{analysis}:{})}}

@@ -1,5 +1,5 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.120.0';
-import {replay,outcome,analyze,record,chooseBot,opposite} from './engine.js';
+import {replay,outcome,analyze,record,chooseBot,opposite,positionKey} from './engine.js';
 const origin='https://m1chimoki.github.io';
 const headers={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'authorization, apikey, content-type, x-client-info','Access-Control-Allow-Methods':'POST, OPTIONS','Content-Type':'application/json','Cache-Control':'no-store'};
 const reply=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers});
@@ -7,7 +7,7 @@ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const sq=/^[a-h][1-8]$/;
 function safeGame(g:any,uid:string){
  const {bonus_w,bonus_b,delta_w,delta_b,...rest}=g;
- return {...rest,...(g.status==='finished'?{bonus:g.white_id===uid?bonus_w:bonus_b,delta:g.white_id===uid?delta_w:delta_b}:{}),color:g.white_id===uid?'w':'b'};
+ return {...rest,...(g.status==='finished'?{bonus:g.winner==='draw'?0:g.white_id===uid?bonus_w:bonus_b,delta:g.white_id===uid?delta_w:delta_b}:{}),color:g.white_id===uid?'w':'b'};
 }
 Deno.serve(async req=>{
  if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
@@ -29,29 +29,34 @@ Deno.serve(async req=>{
     return reply(await rpc('chess_control',{p_uid:uid,p_action:action,p_target:input.target||null,p_level:input.level||null}));
   }
   if(!uuid.test(input.game||''))throw Error('Партия не найдена');
+  const memberGame=()=>admin.from('chess_games').select('revision').eq('id',input.game).or('white_id.eq.'+uid+',black_id.eq.'+uid);
+  if(action==='get'&&Number.isInteger(input.known_revision)){
+    const {data:rev,error:revError}=await memberGame().maybeSingle();
+    if(revError||!rev)throw Error('Партия недоступна');
+    if(rev.revision===input.known_revision)return reply({unchanged:true,revision:rev.revision});
+  }
   const {data:g,error}=await admin.from('chess_games').select('*').eq('id',input.game).or('white_id.eq.'+uid+',black_id.eq.'+uid).maybeSingle();
   if(error||!g)throw Error('Партия недоступна');
   if(action==='get')return reply(safeGame(g,uid));
   if(g.status!=='active')throw Error('Партия уже завершена');
   if(input.revision!==g.revision)throw Error('Партия изменилась. Обновите её');
   const color=g.white_id===uid?'w':'b';
-  let history=g.history,winner=null,reason=null,bonus=0,drawBy=g.draw_by;
+  let history=g.history.map(({fen,...m}:any)=>m),winner=null,reason=null,bonus=0,drawBy=g.draw_by;
   if(action==='resign'){winner=opposite(color);reason='Сдался игрок';}
   else if(action==='offer_draw'){
-    if(g.mode!=='ranked'||drawBy)throw Error('Нельзя предложить ничью');drawBy=uid;
+    if(g.mode==='training'){winner='draw';reason='Согласованная ничья'}else{if(drawBy)throw Error('Нельзя предложить ничью');drawBy=uid;}
   }else if(action==='accept_draw'||action==='decline_draw'){
     if(g.mode!=='ranked'||!drawBy||drawBy===uid)throw Error('Нет предложения ничьей');if(action==='accept_draw'){winner='draw';reason='Согласованная ничья'}drawBy=null;
   }else if(action==='move'){
     const m=input.move;
     if(!m||typeof m.from!=='string'||typeof m.to!=='string'||!sq.test(m.from)||!sq.test(m.to)||m.promotion!==undefined&&!['q','r','b','n'].includes(m.promotion))throw Error('Некорректный ход');
-    const game=replay(history);if(game.turn()!==color||outcome(game))throw Error('Сейчас не ваш ход');
+    const priorPositions=new Set<string>(),game=replay(history,priorPositions);if(game.turn()!==color||outcome(game))throw Error('Сейчас не ваш ход');
     const move={from:m.from,to:m.to,...(m.promotion?{promotion:m.promotion}:{})};
     const analysis=analyze(game,move,history.length);
     // Ranked feedback is never returned per move. Bonus is calculated by the server.
     // Repeated positions are not bonus-eligible to discourage farming.
     if(g.mode==='ranked'){
-       const pos=game.fen().split(' ').slice(0,4).join(' ');
-       if(!history.some((h:any)=>h.fen?.split(' ').slice(0,4).join(' ')===pos&&h!==history.at(-1)))bonus=analysis.bonus;
+       if(!priorPositions.has(positionKey(game)))bonus=analysis.bonus;
     }
     history=[...history,record(game,move,g.mode==='training'?analysis:undefined)];
     let result=outcome(game);

@@ -1,6 +1,6 @@
-import {initEvents,setEventAdmin,refreshEventNews} from './events.js?v=64';
+import {initEvents,setEventAdmin,refreshEventNews} from './events.js?v=65';
 import { CONFIG } from './config.js';
-import { preference,styleText } from './preferences.js?v=64';
+import { preference,styleText } from './preferences.js?v=65';
 
 export const $=(id)=>document.getElementById(id);
 export function el(tag, attrs={}, ...children){
@@ -298,7 +298,7 @@ export async function loadNews(target){
  if(heading){heading.disabled=true;heading.onclick=null}
  if(versionBadge)versionBadge.hidden=true;
  try{
-  const response=await fetch('news.json?v=64');if(!response.ok)throw Error();
+  const response=await fetch('news.json?v=65');if(!response.ok)throw Error();
   const data=await response.json();if(!Array.isArray(data))throw Error();
   const rows=sortReleases(data.filter(n=>n&&typeof n==='object')),version=releaseVersion(rows[0]?.version);
   const recent=el('div',{class:'news-recent'},rows.length?rows.slice(0,3).map(renderRelease):el('p',{class:'muted smalltext'},'Пока нет обновлений'));

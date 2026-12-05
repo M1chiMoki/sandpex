@@ -818,6 +818,7 @@ export const Chess = function (fen) {
         legal_moves.push(moves[i])
       }
       undo_move()
+      if (options && options.first && legal_moves.length) break
     }
 
     return legal_moves
@@ -1380,6 +1381,7 @@ export const Chess = function (fen) {
 
     // SandPex extension: internal search helpers; never feed untrusted moves to fastPlay.
     fastMoves: function () { return generate_moves({legal: true}) },
+    fastHasMove: function () { return generate_moves({legal: true, first: true}).length > 0 },
     fastPlay: function (move) { make_move(move) },
     fastUndo: function () { undo_move() },
     fastCoordinates: function (move) { return {from: algebraic(move.from), to: algebraic(move.to), promotion: move.promotion} },

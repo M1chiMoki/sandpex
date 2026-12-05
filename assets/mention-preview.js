@@ -1,4 +1,4 @@
-import {el,state,query,avatar,profileLabel,dateText,glyph} from './common.js?v=64';
+import {el,state,query,avatar,profileLabel,dateText,glyph} from './common.js?v=65';
 
 // One lightweight preview at a time; it never intercepts the anchor's click or touch.
 let active=null,openTimer=0,closeTimer=0,pending=null;

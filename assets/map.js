@@ -1,9 +1,9 @@
-import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openNickRequest,query,rpc,profileLabel,dateText} from './common.js?v=64';
-import {fractureResult,primeSearchAudio} from './search-feedback.js?v=64';
+import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openNickRequest,query,rpc,profileLabel,dateText} from './common.js?v=65';
+import {fractureResult,primeSearchAudio} from './search-feedback.js?v=65';
 const view=$('map-view'),canvas=$('world'),search=$('map-search-input'),matches=$('matches'),selection=$('selection');
 const initialUrl=new URL(location.href),initialNick=initialUrl.searchParams.get('nick');let pendingInitialNick=initialNick;if(initialNick){initialUrl.searchParams.delete('nick');history.replaceState(null,'',initialUrl.href)}
 const editor=$('editor'),pointers=new Map(),ctx=canvas.getContext('2d',{alpha:false});
-import {fontOptions,preference} from './preferences.js?v=64';
+import {fontOptions,preference} from './preferences.js?v=65';
 const FONT_SIZE=26, FONT_FAMILY=fontOptions[preference('mapfont')]||fontOptions.minecraft, FONT=FONT_SIZE+'px '+FONT_FAMILY, widths=new Map(),baseWidths=new Map();
 const changedPlayers=new Set();let heartStart=0,heartGesture=null,heartBounds=null,heartTimer=0;
 const legend=p=>p.isLegend||String(p.color).toUpperCase()==='#FF0059';
@@ -271,5 +271,5 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedule()
 const fontReady=document.fonts?Promise.all([document.fonts.load(FONT),document.fonts.load(FONT_SIZE+'px '+fontOptions.minecraft)]).then(()=>{widths.clear();meter.font=FONT}).catch(()=>{}):Promise.resolve();
 adjustShell();new ResizeObserver(adjustShell).observe(document.querySelector('.nav'));centerD();
 window.addEventListener('resize',()=>{adjustShell();schedule()});new ResizeObserver(schedule).observe(view);
-(async()=>{try{const r=await fetch('players.json?v=64');if(!r.ok)throw Error('Не удалось загрузить карту');const d=await r.json();await fontReady;if(!Array.isArray(d))throw Error('Неверный формат карты');basePlayers=d.filter(safeData).map(p=>({...p,scale:1,isLegend:String(p.color).toUpperCase()==='#FF0059'}));players=basePlayers.map(p=>({...p}));baseLoaded=true;render();resolveInitialNick();await loadAdditions()}catch(e){statsUnavailable();toast(e.message,'error')}})();
+(async()=>{try{const r=await fetch('players.json?v=65');if(!r.ok)throw Error('Не удалось загрузить карту');const d=await r.json();await fontReady;if(!Array.isArray(d))throw Error('Неверный формат карты');basePlayers=d.filter(safeData).map(p=>({...p,scale:1,isLegend:String(p.color).toUpperCase()==='#FF0059'}));players=basePlayers.map(p=>({...p}));baseLoaded=true;render();resolveInitialNick();await loadAdditions()}catch(e){statsUnavailable();toast(e.message,'error')}})();
 init().then(()=>{if(baseLoaded&&!statsReady&&!remoteLoad)loadAdditions()});
