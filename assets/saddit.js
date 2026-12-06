@@ -1,6 +1,6 @@
 import {favoritePhoto} from './profile-next.js?v=83';
 import {uploadWithResume} from './resume-upload.js?v=82';
-import {collabDialog,coauthorBlock} from './collab-media.js?v=82';
+import {collabDialog,coauthorBlock} from './collab-media.js?v=91';
 import {selfTag,selfTagButton,photoTagButton,openPostFavorite,savedPosts,pollPanel,reactionBar,attachDraft,outline} from './community-next.js?v=83';
 import {trustedPublisher,folderSummaries,folderLink,folderEditor,uploadFolderPlan,removeGalleryFiles,clearGalleryTransfers,imageReplyUrl,folderUrl,photoPath} from './gallery.js?v=83';
 import {attachMentionPreview,closeMentionPreview} from './mention-preview.js?v=78';
@@ -219,7 +219,7 @@ function postForm(post=null){
  const evidence=new URLSearchParams(location.search).get('nickname');if(!post&&evidence)title.input.value='Первое появление '+evidence;
  const draft=!post?attachDraft(title.input,text,f):null;const stagedGalleryPaths=new Set();let publishedGallery=false;
  d.addEventListener('close',()=>{draft?.close();if(!publishedGallery&&stagedGalleryPaths.size){const paths=[...stagedGalleryPaths];clearGalleryTransfers(paths);removeGalleryFiles(paths)}},{once:true});
- if(!post)body.append(el('div',{class:'composer-tools'},btn('Совместные черновики',collabDialog,'secondary',true),el('a',{class:'btn secondary small',href:'videos.html',target:'_blank',rel:'noopener'},'Видеоархив')));
+ if(!post)body.append(el('div',{class:'composer-tools composer-collab-tools'},el('button',{class:'composer-collab-card',type:'button',onclick:()=>collabDialog()},el('span',{class:'composer-collab-icon'},'✎'),el('span',{},el('strong',{},'Совместные черновики'),el('small',{},'Написать пост вместе · пригласить соавторов')),el('span',{},'›')),el('a',{class:'btn secondary small',href:'videos.html',target:'_blank',rel:'noopener'},'Видеоархив')));
  body.append(notice(legend?'Этот пост можно опубликовать сразу.':post?.status==='approved'?'Правки отправятся на проверку. Опубликованная версия останется в ленте.':'Новые публикации проходят модерацию. Не публикуй личные данные без разрешения.',legend?'':'error'),f);
  d.addEventListener('close',()=>{album.dispose();text.dispose()},{once:true});text.refreshMentions();setupLimit(album,limitText);
  let saving=false;const editorArea=text.row.querySelector('.rich-area');
@@ -263,6 +263,6 @@ search.oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>{commun
 more.onclick=()=>loadFeed(false);
 window.addEventListener('sandpex:moderated',()=>{loadFeed(true);updateStats(true)});
 setInterval(()=>{if(!document.hidden&&state.ready)updateStats(true)},30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden&&state.ready)updateStats(true)});
-installHeader();let composeRequested=new URLSearchParams(location.search).get('compose')==='1';
+installHeader();let composeRequested=new URLSearchParams(location.search).get('compose')==='1',draftRequested=new URLSearchParams(location.search).get('draft');
  loadNews($('news-sidebar'));let lastFeedAuth=null;
-subscribe(()=>{if(!state.ready)return;if(composeRequested&&state.profile&&state.terms){composeRequested=false;setTimeout(compose,0)}const p=state.profile,key=JSON.stringify([state.user?.id||null,p?.id,p?.nickname,p?.avatar_path,p?.verified,p?.legend,p?.role,p?.restricted,p?.appearance,p?.bio,state.terms,state.confirmed,state.staff,state.error]);if(key===lastFeedAuth)return;lastFeedAuth=key;loadFeed(true);updateStats(true);suggested($('suggested-users'))});init();
+subscribe(()=>{if(!state.ready)return;if(draftRequested&&state.profile&&state.terms){const id=draftRequested;draftRequested=null;setTimeout(()=>collabDialog(id),0)}if(composeRequested&&state.profile&&state.terms){composeRequested=false;setTimeout(compose,0)}const p=state.profile,key=JSON.stringify([state.user?.id||null,p?.id,p?.nickname,p?.avatar_path,p?.verified,p?.legend,p?.role,p?.restricted,p?.appearance,p?.bio,state.terms,state.confirmed,state.staff,state.error]);if(key===lastFeedAuth)return;lastFeedAuth=key;loadFeed(true);updateStats(true);suggested($('suggested-users'))});init();
