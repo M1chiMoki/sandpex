@@ -1,3 +1,5 @@
+import {favoritePhoto} from './profile-next.js?v=82';
+import {uploadWithResume} from './resume-upload.js?v=82';
 import {selfTagButton,selfTag} from './community-next.js?v=81';
 import {el,btn,dialog,field,notice,empty,toast,working,state,rpc,query,requireProfile,imageViewer,safeError,resolveSignedMedia,lazyMediaImage} from './common.js?v=78';
 export const GALLERY_BUCKET='post-galleries',GALLERY_LIMIT=500;
@@ -35,7 +37,7 @@ function chooseFolderDraft(onSave){
  const choose=input=>{try{const next=validateGalleryFiles([...input.files]);selection=next.selected.sort((a,b)=>(a.webkitRelativePath||a.name).localeCompare(b.webkitRelativePath||b.name,'ru',{numeric:true}));const bytes=selection.reduce((s,f)=>s+f.size,0);summary.textContent=selection.length+' фото · '+(bytes/1048576).toFixed(1)+' МБ'+(next.skipped.length?' · Пропущено других файлов: '+next.skipped.length:'');if(!title.input.value&&selection.length)title.input.value=(selection[0].webkitRelativePath?.split('/')[0]||'Фотографии').slice(0,120);save.disabled=!selection.length}catch(e){selection=[];summary.textContent=e.message;save.disabled=true}input.value=''};
  files.onchange=()=>choose(files);directory.onchange=()=>choose(directory);
  const form=el('form',{class:'form-grid'},title.row,el('div',{class:'gallery-upload-pickers'},el('label',{class:'field'},'Выбрать целую папку',directory),el('label',{class:'field'},'Или выбрать несколько фотографий',files)),summary,el('div',{class:'row spread'},btn('Отмена',close,'ghost'),save));
- body.append(notice((unlimitedGallery()?'Количество фотографий в папке не ограничено. До 15 МБ каждая.':'До 500 фотографий в папке, до 15 МБ каждая.')+' Файлы загрузятся только при сохранении поста. Действует общий лимит хранилища.'),form);
+ body.append(notice((unlimitedGallery()?'Количество фотографий в папке не ограничено. До 15 МБ каждая.':'До 500 фотографий в папке, до 15 МБ каждая.')+' Файлы загрузятся только при сохранении поста. При сбое повтори сохранение; при перезагрузке выбери ту же папку с тем же названием. Действует общий лимит хранилища.'),form);
  form.onsubmit=e=>{e.preventDefault();if(!selection.length||!title.input.value.trim())return;onSave({title:title.input.value.trim(),files:[...selection],image_count:selection.length});close()};
 }
 export function folderEditor(post=null){
@@ -58,12 +60,28 @@ export function folderEditor(post=null){
  render();
  return {element,onChange(fn){listeners.add(fn);emit()},async load(){if(!post)return;const data=(await folderSummaries([post.id]))[post.id]||[];entries.push(...data.map(f=>({...f,originalTitle:f.title})));ready=true;render()},hasFolders(){return entries.some(e=>!e.removed)},plan(){if(!ready)throw Error('Дождись загрузки папок');return folderEditPlan(entries)}};
 }
+const keyForPath=new Map();
+async function transferKey(uid,folder,file){
+ const first=await file.slice(0,32768).arrayBuffer(),last=await file.slice(Math.max(0,file.size-32768)).arrayBuffer(),meta=new TextEncoder().encode(JSON.stringify([uid,folder.title,file.webkitRelativePath||file.name,file.size,file.lastModified])),bytes=new Uint8Array(meta.length+first.byteLength+last.byteLength);bytes.set(meta);bytes.set(new Uint8Array(first),meta.length);bytes.set(new Uint8Array(last),meta.length+first.byteLength);
+ const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));return 'sandpex-gallery:'+Array.from(hash,x=>x.toString(16).padStart(2,'0')).join('')
+}
+function getTransfer(key){try{return JSON.parse(localStorage.getItem(key)||'null')}catch{return null}}
+function saveTransfer(key,value){try{if(value)localStorage.setItem(key,JSON.stringify(value));else localStorage.removeItem(key)}catch{}}
+export function clearGalleryTransfers(paths){for(const path of paths){const key=keyForPath.get(path);if(key){saveTransfer(key,null);keyForPath.delete(path)}}}
 export async function uploadFolderPlan(plan,progress,attempted){
  const payload={new:[],rename:plan.rename,remove:plan.remove},total=plan.new.reduce((n,f)=>n+f.files.length,0);let done=0;
  const bucket=state.db.storage.from(GALLERY_BUCKET),uid=state.user.id;
  for(const folder of plan.new){
   const files=folder.files,names=files.map(f=>(f.webkitRelativePath?.split('/').slice(1).join('/')||f.name).slice(0,250)),paths=new Array(files.length);let next=0,failed=null;
-  async function worker(){while(!failed&&next<files.length){const i=next++,file=files[i],path=uid+'/'+crypto.randomUUID()+'.'+photoMime[file.type];attempted.push(path);try{const {error}=await bucket.upload(path,file,{upsert:false,contentType:file.type,cacheControl:'3600'});if(error)throw error;paths[i]=path;progress.textContent='Фотоархив: '+(++done)+' / '+total+' фото'}catch(err){failed=err}}}
+  async function worker(){while(!failed&&next<files.length){const i=next++,file=files[i];try{
+   const key=await transferKey(uid,folder,file);let transfer=getTransfer(key);
+   if(!transfer||typeof transfer.path!=='string'||!transfer.path.startsWith(uid+'/')||transfer.created<Date.now()-86400000*5)transfer={path:uid+'/'+crypto.randomUUID()+'.'+photoMime[file.type],created:Date.now(),done:false};
+   let {path}=transfer;keyForPath.set(path,key);
+   if(transfer.done){const {error}=await bucket.createSignedUrl(path,60);if(error){transfer.done=false;transfer.path=uid+'/'+crypto.randomUUID()+'.'+photoMime[file.type];path=transfer.path;keyForPath.set(path,key)}}
+   saveTransfer(key,transfer);
+   if(!transfer.done){await uploadWithResume(GALLERY_BUCKET,path,file,{contentType:file.type,cacheControl:'3600',onProgress:(offset,totalBytes)=>{if(totalBytes>6291456)progress.textContent='Фотоархив: '+done+' / '+total+' · '+Math.floor(offset/totalBytes*100)+'%'}});transfer.done=true;saveTransfer(key,transfer)}
+   attempted.push(path);paths[i]=path;progress.textContent='Фотоархив: '+(++done)+' / '+total+' фото';
+  }catch(err){failed=err}}}
   await Promise.all(Array.from({length:Math.min(3,files.length)},worker));if(failed)throw failed;
   payload.new.push({title:folder.title,paths,names,...(folder.ref_key?{ref_key:folder.ref_key}:{})});
  }
@@ -77,7 +95,7 @@ export function renderGallery(folder,post,target,initialPath=null){
  const entries=galleryEntries(folder),pageSize=36,count=entries.length,maxPage=Math.max(1,Math.ceil(count/pageSize));let current=Math.max(0,Math.floor(entries.findIndex(x=>x.path===initialPath)/pageSize));
  const grid=el('div',{class:'gallery-grid'}),label=el('span',{class:'muted',role:'status'}),prev=btn('‹ Предыдущая',()=>show(current-1),'secondary'),next=btn('Следующая ›',()=>show(current+1),'secondary'),pager=el('div',{class:'gallery-pager'},prev,label,next);
  const onReply=post.status==='approved'?entry=>{if(!requireProfile())return;location.href=imageReplyUrl(post.id,entry.path,folder.id)}:null;
- const view=index=>imageViewer(entries,index,{onReply,onTag:post.status==='approved'&&state.profile&&(state.profile.verified||state.profile.legend)&&state.profile.id!==post.author_id?entry=>selfTag(post,entry.path):null});
+ const view=index=>imageViewer(entries,index,{onReply,onFavorite:state.profile&&post.status==='approved'?entry=>favoritePhoto(post,entry.path,GALLERY_BUCKET):null,onTag:post.status==='approved'&&state.profile&&(state.profile.verified||state.profile.legend)&&state.profile.id!==post.author_id?entry=>selfTag(post,entry.path):null});
  function show(page){current=Math.max(0,Math.min(maxPage-1,page));const start=current*pageSize,slice=entries.slice(start,start+pageSize);prev.disabled=current===0;next.disabled=current===maxPage-1;label.textContent='Страница '+(current+1)+' из '+maxPage+' · '+count+' фото';grid.replaceChildren();
   for(const [i,entry] of slice.entries()){
    const img=el('img',{class:'lazy-media-image',alt:entry.alt,loading:'lazy',decoding:'async'}),status=el('span',{class:'lazy-media-status',role:'status'},'Загрузка…'),tile=el('button',{class:'gallery-tile',type:'button',title:entry.alt},img,status,el('span',{class:'gallery-tile-number'},String(start+i+1)),el('span',{class:'gallery-tile-name'},entry.alt));

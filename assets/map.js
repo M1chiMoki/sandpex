@@ -1,4 +1,4 @@
-import {createModes,discoveryField,installAliases} from './map-modes.js?v=81';
+import {createModes,discoveryField,installAliases} from './map-modes.js?v=82';
 import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openNickRequest,query,rpc,profileLabel,dateText} from './common.js?v=78';
 import {fractureResult,primeSearchAudio} from './search-feedback.js?v=69';
 const view=$('map-view'),canvas=$('world'),search=$('map-search-input'),matches=$('matches'),selection=$('selection');
@@ -18,7 +18,7 @@ const count=()=>players.filter(p=>!guide(p)&&!p.hidden&&!remoteHidden.has(p.name
 function width(p){if(!widths.has(p.name)){meter.font=FONT;widths.set(p.name,meter.measureText(p.name).width)}return widths.get(p.name)}
 function calcHeart(){const l=players.filter(p=>legend(p)&&!p.hidden&&!remoteHidden.has(p.name.toLowerCase()));if(!l.length){heartBounds=null;return}const x1=Math.min(...l.map(p=>p.x)),x2=Math.max(...l.map(p=>p.x+width(p))),y1=Math.min(...l.map(p=>p.y)),y2=Math.max(...l.map(p=>p.y+FONT_SIZE));heartBounds={cx:(x1+x2)/2,cy:(y1+y2)/2,rx:(x2-x1)/2,ry:(y2-y1)/2}}
 function heartPoint(q){const a=local(q),h=heartBounds;if(!h)return null;const x=(a.x-h.cx)/h.rx,y=(a.y-h.cy)/h.ry;return {angle:Math.atan2(y,x),r:Math.hypot(x,y),x,y}}
-function triggerHeart(){heartStart=performance.now();schedule()}
+function triggerHeart(){heartStart=performance.now();schedule();if(state.profile&&state.terms)rpc('record_archive_discovery').catch(()=>{})}
 view.addEventListener('mousedown',e=>{if(e.button!==1)return;e.preventDefault();calcHeart();const p=heartPoint(point(e));if(!p||p.r<.15||p.r>3)return;heartGesture={start:p,last:p,turn:0,travel:0,n:0,invalid:0,quadrants:new Set(),triggered:false};view.style.cursor='crosshair'});
 window.addEventListener('mousemove',e=>{const g=heartGesture;if(!g||g.triggered)return;if(!(e.buttons&4)){heartGesture=null;view.style.cursor='';return}const p=heartPoint(point(e));if(!p)return;g.n++;if(p.r<.14||p.r>3.1){g.invalid++;return}let d=p.angle-g.last.angle;while(d>Math.PI)d-=2*Math.PI;while(d< -Math.PI)d+=2*Math.PI;if(Math.abs(d)<2.4){g.turn+=d;g.travel+=Math.abs(d)}g.last=p;g.quadrants.add(Math.floor((p.angle+Math.PI)/(Math.PI/2))%4);const near=Math.hypot(p.x-g.start.x,p.y-g.start.y)<1.15;if(g.n>=5&&g.quadrants.size>=3&&g.invalid<g.n*.55&&Math.abs(g.turn)>=4.75&&g.travel<Math.abs(g.turn)*1.8&&near){g.triggered=true;triggerHeart()}});
 window.addEventListener('mouseup',e=>{if(e.button!==1)return;const g=heartGesture;heartGesture=null;view.style.cursor='';if(g&&!g.triggered&&g.quadrants.size>=3&&Math.abs(g.turn)>=4.2&&g.invalid<g.n*.6&&Math.hypot(g.last.x-g.start.x,g.last.y-g.start.y)<1.5)triggerHeart()});

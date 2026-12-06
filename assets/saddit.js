@@ -1,5 +1,8 @@
+import {favoritePhoto} from './profile-next.js?v=82';
+import {uploadWithResume} from './resume-upload.js?v=82';
+import {collabDialog,coauthorBlock} from './collab-media.js?v=82';
 import {selfTag,selfTagButton,photoTagButton,bookmarkButton,savedPosts,pollPanel,reactionBar,attachDraft,outline} from './community-next.js?v=81';
-import {trustedPublisher,folderSummaries,folderLink,folderEditor,uploadFolderPlan,removeGalleryFiles,imageReplyUrl,folderUrl,photoPath} from './gallery.js?v=81';
+import {trustedPublisher,folderSummaries,folderLink,folderEditor,uploadFolderPlan,removeGalleryFiles,clearGalleryTransfers,imageReplyUrl,folderUrl,photoPath} from './gallery.js?v=82';
 import {attachMentionPreview,closeMentionPreview} from './mention-preview.js?v=78';
 import {renderProfile,topUsers,suggested,peopleDirectory} from './social.js?v=78';
 import {richEditor,formattedPost,postTokenRegex} from './rich-editor.js?v=78';
@@ -119,7 +122,7 @@ async function card(post,profiles,liked,reposted,folders=[],revision=null){
  const p=profiles[post.author_id],full=onlyPost===post.id;
  const header=el('div',{class:'post-head'},avatar(p),el('div',{class:'post-meta'},profileLabel(p),el('div',{class:'muted smalltext'},dateText(post.created_at)+(post.edited_at?' · ред.':''))),post.pinned?el('span',{class:'post-pin-indicator',title:'Закреплённый пост'},glyph('pin')):null,post.status!=='approved'?statusBadge(post.status):null,postMenu(post));
  const n=el('article',{class:'post-card '+(full?'post-full':'post-preview'),id:'post-'+post.id},onlyProfile&&post.author_id!==onlyProfile?el('div',{class:'repost-label'},glyph('share'),'Репост'):null,header,el('h2',{},full?post.title:el('a',{href:urlFor(post.id),class:'post-title-link'},post.title)));
- if(full){const toc=outline(post);if(toc)n.append(toc);const grid=await mediaGrid(post.media_paths,{sizes:post.media_sizes,onTag:state.profile&&(state.profile.verified||state.profile.legend)&&state.profile.id!==post.author_id&&post.status==='approved'?entry=>selfTag(post,entry.path):null,onReply:post.status==='approved'?entry=>{if(requireProfile())location.href=imageReplyUrl(post.id,entry.path)}:null});if(post.body)n.append(formattedPost(post,txt=>richText(txt,profiles),grid,folders));if(grid.children.length)n.append(grid);
+ if(full){const coauthors=await coauthorBlock(post);if(coauthors)n.append(coauthors);const toc=outline(post);if(toc)n.append(toc);const grid=await mediaGrid(post.media_paths,{sizes:post.media_sizes,onFavorite:state.profile&&post.status==='approved'?entry=>favoritePhoto(post,entry.path,'memories'):null,onTag:state.profile&&(state.profile.verified||state.profile.legend)&&state.profile.id!==post.author_id&&post.status==='approved'?entry=>selfTag(post,entry.path):null,onReply:post.status==='approved'?entry=>{if(requireProfile())location.href=imageReplyUrl(post.id,entry.path)}:null});if(post.body)n.append(formattedPost(post,txt=>richText(txt,profiles),grid,folders));if(grid.children.length)n.append(grid);
   const desired=params.get('photo'),i=post.media_paths?.indexOf(desired)??-1;if(i>=0)setTimeout(()=>n.querySelector('[data-media-index="'+(i+1)+'"] .media-zoom')?.click(),150);
  }
  else{const text=excerpt(post.body);n.append(el('a',{class:'post-excerpt',href:urlFor(post.id)},text||'Вложения к посту'));if(post.media_paths?.length)n.append(el('a',{class:'post-media-hint',href:urlFor(post.id)},glyph('image'),post.media_paths.length+' влож.'));n.append(el('a',{class:'post-open textlink',href:urlFor(post.id)},'Читать полностью'))}
@@ -197,7 +200,8 @@ async function setupLimit(album,label){try{const max=Number(await rpc('memory_li
 async function existingMedia(paths,sizes={}){
  return Promise.all((paths||[]).map(async(path,i)=>{const url=await resolveSignedMedia('memories',path),ext=path.split('.').at(-1).toLowerCase();return {path,name:'Вложение '+(i+1)+'.'+ext,type:extMime[ext]||'image/jpeg',url,imageWidth:sizes?.[path]?.[0],imageHeight:sizes?.[path]?.[1]}}))
 }
-async function uploadAlbum(items,progress,created){const paths=[];for(const [i,item] of items.entries()){if(item.path){paths.push(item.path);continue}progress.textContent='Загрузка '+(i+1)+' из '+items.length+'…';const file=item.file,path=state.user.id+'/'+crypto.randomUUID()+'.'+mimeExt[item.type];const {error}=await state.db.storage.from('memories').upload(path,file,{contentType:item.type,upsert:false,cacheControl:'60'});if(error)throw error;created.push(path);paths.push(path)}return paths}
+const albumUploadPaths=new WeakMap();
+async function uploadAlbum(items,progress,created){const paths=[];for(const [i,item] of items.entries()){if(item.path){paths.push(item.path);continue}progress.textContent='Загрузка '+(i+1)+' из '+items.length+'…';const file=item.file,path=albumUploadPaths.get(file)||state.user.id+'/'+crypto.randomUUID()+'.'+mimeExt[item.type];albumUploadPaths.set(file,path);await uploadWithResume('memories',path,file,{contentType:item.type,cacheControl:'60',onProgress:(offset,total)=>{progress.textContent='Загрузка '+(i+1)+' / '+items.length+' · '+Math.floor(offset/total*100)+'%'}});albumUploadPaths.delete(file);created.push(path);paths.push(path)}return paths}
 function matchPostEditorWidth(d){
  d.classList.add('post-editor-dialog');
  const measure=()=>{if(!feed.isConnected||!d.isConnected)return;let card=feed.querySelector('.post-card');const temporary=!card;if(!card){card=el('article',{class:'post-card',style:'position:absolute;visibility:hidden;pointer-events:none;inset:auto;'});feed.append(card)}const css=getComputedStyle(card),outer=temporary?feed.getBoundingClientRect().width:card.getBoundingClientRect().width,inner=outer-['paddingLeft','paddingRight','borderLeftWidth','borderRightWidth'].reduce((sum,k)=>sum+(parseFloat(css[k])||0),0);if(temporary)card.remove();if(inner>0)d.style.setProperty('--post-content-width',inner+'px')};
@@ -212,8 +216,8 @@ function postForm(post=null){
  attach.row.classList.add('photo-upload-drop');attach.row.append(el('small',{class:'upload-drop-hint'},'Можно перетащить файлы сюда'));
  const f=el('form',{class:'form-grid'},title.row,text.row,attach.row,limitText,album.element,folders?.element,progress,submit);
  const evidence=new URLSearchParams(location.search).get('nickname');if(!post&&evidence)title.input.value='Первое появление '+evidence;
- const draft=!post?attachDraft(title.input,text,f):null;
- d.addEventListener('close',()=>draft?.close(),{once:true});
+ const draft=!post?attachDraft(title.input,text,f):null;const stagedGalleryPaths=new Set();let publishedGallery=false;
+ d.addEventListener('close',()=>{draft?.close();if(!publishedGallery&&stagedGalleryPaths.size){const paths=[...stagedGalleryPaths];clearGalleryTransfers(paths);removeGalleryFiles(paths)}},{once:true});
  body.append(notice(legend?'Этот пост можно опубликовать сразу.':post?.status==='approved'?'Правки отправятся на проверку. Опубликованная версия останется в ленте.':'Новые публикации проходят модерацию. Не публикуй личные данные без разрешения.',legend?'':'error'),f);
  d.addEventListener('close',()=>{album.dispose();text.dispose()},{once:true});text.refreshMentions();setupLimit(album,limitText);
  let saving=false;const editorArea=text.row.querySelector('.rich-area');
@@ -241,13 +245,13 @@ function postForm(post=null){
    else saved=await rpc('submit_post_v6',{p_title:headline,p_body:bodyText,p_media:paths,p_format:format,p_sizes:sizes,p_folders:changes});
   }catch(err){
    if(created.length)try{await state.db.storage.from('memories').remove(created)}catch{}
-   if(newGalleryFiles.length)await removeGalleryFiles(newGalleryFiles);
+   for(const path of newGalleryFiles)stagedGalleryPaths.add(path);
    progress.textContent='Не удалось сохранить пост. Выбранные файлы остались в редакторе.';throw err
   }finally{saving=false;f.removeAttribute('aria-busy');for(const [n,wasDisabled] of controls)n.disabled=wasDisabled;editorArea.setAttribute('contenteditable','true');if(d.isConnected)d.querySelector('.dialog-head button').disabled=false}
   // Only after the transaction succeeds can unreferenced storage objects be removed.
   if(post&&changed){const unused=(post.media_paths||[]).filter(path=>!paths.includes(path));if(unused.length)try{await state.db.storage.from('memories').remove(unused)}catch{}}
   if(saved.removed_gallery_paths?.length)await removeGalleryFiles(saved.removed_gallery_paths);
-  const result=saved.status;draft?.finish();close();toast(result==='approved'?'Пост сохранён':result==='revision'?'Правки отправлены на проверку. Пост остался в ленте.':'Пост отправлен на модерацию');sort.value=result==='approved'||result==='revision'?'new':'mine';if(!post){onlyPost=null;onlyProfile=null;search.value=''}await loadFeed(true);updateStats(true)
+  const result=saved.status;publishedGallery=true;clearGalleryTransfers(newGalleryFiles);for(const path of newGalleryFiles)stagedGalleryPaths.delete(path);if(stagedGalleryPaths.size){const unused=[...stagedGalleryPaths];clearGalleryTransfers(unused);await removeGalleryFiles(unused)}draft?.finish();close();toast(result==='approved'?'Пост сохранён':result==='revision'?'Правки отправлены на проверку. Пост остался в ленте.':'Пост отправлен на модерацию');sort.value=result==='approved'||result==='revision'?'new':'mine';if(!post){onlyPost=null;onlyProfile=null;search.value=''}await loadFeed(true);updateStats(true)
  })});
 }
 async function editPost(post){const {data:latest}=await query(state.db.from('posts').select('*').eq('id',post.id).maybeSingle());if(!latest)throw Error('Пост недоступен');post=latest;let draft=null;if(post.status==='approved'){const {data}=await query(state.db.from('post_revisions').select('*').eq('post_id',post.id).maybeSingle());draft=data}postForm(draft?{...post,...draft,id:post.id,status:post.status,reason:post.reason}:post)}
@@ -257,6 +261,6 @@ search.oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>{commun
 more.onclick=()=>loadFeed(false);
 window.addEventListener('sandpex:moderated',()=>{loadFeed(true);updateStats(true)});
 setInterval(()=>{if(!document.hidden&&state.ready)updateStats(true)},30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden&&state.ready)updateStats(true)});
-installHeader();const saved=btn('Закладки',savedPosts,'secondary',true);$('compose').parentElement.append(saved);let composeRequested=new URLSearchParams(location.search).get('compose')==='1';
+installHeader();const saved=btn('Закладки',savedPosts,'secondary',true);$('compose').parentElement.append(saved,btn('Совместные черновики',collabDialog,'secondary',true),el('a',{class:'btn secondary small',href:'videos.html'},'Видеоархив'));let composeRequested=new URLSearchParams(location.search).get('compose')==='1';
  loadNews($('news-sidebar'));let lastFeedAuth=null;
 subscribe(()=>{if(!state.ready)return;if(composeRequested&&state.profile&&state.terms){composeRequested=false;setTimeout(compose,0)}const p=state.profile,key=JSON.stringify([state.user?.id||null,p?.id,p?.nickname,p?.avatar_path,p?.verified,p?.legend,p?.role,p?.restricted,p?.appearance,p?.bio,state.terms,state.confirmed,state.staff,state.error]);if(key===lastFeedAuth)return;lastFeedAuth=key;loadFeed(true);updateStats(true);suggested($('suggested-users'))});init();

@@ -374,7 +374,7 @@ export function videoAttachment(path,url,index,{local=false,editing=false}={}){
  else if(url)video.src=url;else whenMediaVisible(box,async()=>{try{video.src=await resolveSignedMedia('memories',path)}catch{fallback()}});
  return box
 }
-export function imageViewer(items,index,{onReply=null,onTag=null}={}){
+export function imageViewer(items,index,{onReply=null,onTag=null,onFavorite=null}={}){
  if(!items.length)return;
  const {body,dialog:d,close}=dialog('Просмотр фотографий');d.classList.add('image-viewer');const img=el('img',{alt:'',decoding:'async'}),stage=el('div',{class:'image-viewer-stage'},img),counter=el('span',{class:'viewer-counter'}),name=el('span',{class:'viewer-name'}),message=el('span',{class:'viewer-message',role:'status'});let zoom=false,seq=0,currentUrl=null;
  stage.append(message);
@@ -389,9 +389,9 @@ export function imageViewer(items,index,{onReply=null,onTag=null}={}){
  }
  img.onclick=()=>changeZoom(!zoom);img.onload=()=>{if(!currentUrl)return;message.hidden=true;zoomButton.disabled=false;if(zoom)changeZoom(true)};img.onerror=()=>{message.hidden=false;message.textContent='Не удалось загрузить фото';img.hidden=true;zoomButton.disabled=true};img.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();changeZoom(!zoom)}};img.tabIndex=0;
  d.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'){e.preventDefault();show(index-1)}else if(e.key==='ArrowRight'){e.preventDefault();show(index+1)}});
- body.append(name,stage,el('div',{class:'image-viewer-controls'},prev,counter,next,zoomButton,full,download,reply,onTag?btn('Отметить себя',()=>onTag(items[index]),'secondary'):null));show(index)
+ body.append(name,stage,el('div',{class:'image-viewer-controls'},prev,counter,next,zoomButton,full,download,reply,onTag?btn('Отметить себя',()=>onTag(items[index]),'secondary'):null,onFavorite?btn('♡ Любимые фото',()=>onFavorite(items[index]),'secondary'):null));show(index)
 }
-export function mediaGrid(paths,{onReply=null,onTag=null,sizes={}}={}){
+export function mediaGrid(paths,{onReply=null,onTag=null,onFavorite=null,sizes={}}={}){
  const grid=el('div',{class:'attachment-grid'}),images=[];
  for(const [i,path] of (paths||[]).entries()){
   const isVideo=videoExt.test(path),wrapper=el('div',{class:'media-item','data-media-index':i+1,'data-media-kind':isVideo?'video':'photo'});
@@ -400,7 +400,7 @@ export function mediaGrid(paths,{onReply=null,onTag=null,sizes={}}={}){
    const entry={path,alt:'Скриншот '+(i+1),filename:'Скриншот '+(i+1)+'.'+path.split('.').at(-1),resolve(force=false){return resolveSignedMedia('memories',path,{force})}},index=images.length;images.push(entry);
    const dim=sizes?.[path],known=Array.isArray(dim)&&dim.length===2&&dim.every(n=>Number.isInteger(n)&&n>0&&n<=99999),img=el('img',{class:'lazy-media-image',alt:entry.alt,loading:'lazy',decoding:'async',...(known?{width:dim[0],height:dim[1]}:{})});if(known)img.style.aspectRatio='auto '+dim[0]+' / '+dim[1];
    const status=el('span',{class:'lazy-media-status',role:'status'},'Загрузка…'),photo=el('button',{class:'media-zoom',type:'button',title:'Увеличить фотографию','aria-label':'Увеличить фотографию '+(i+1)},img,status);
-   const loader=lazyMediaImage(img,status,photo,entry.resolve);photo.onclick=()=>{if(!loader.retry())imageViewer(images,index,{onReply,onTag})};wrapper.append(photo)
+   const loader=lazyMediaImage(img,status,photo,entry.resolve);photo.onclick=()=>{if(!loader.retry())imageViewer(images,index,{onReply,onTag,onFavorite})};wrapper.append(photo)
   }grid.append(wrapper)
  }return grid
 }
@@ -489,9 +489,11 @@ export function installHeader(){
  watchNotifications();if(state.user){refreshBadges();if(state.profile&&state.terms)rpc('pulse').catch(()=>{})}else{if($('notifications'))infoBadge($('notifications'),0);if(requests)infoBadge(requests,0)}
  };
  subscribe(update);update();
- if(!document.querySelector('link[href*="next.css"]'))document.head.append(el('link',{rel:'stylesheet',href:'assets/next.css?v=81'}));
+ if(!document.querySelector('link[href*="next.css"]'))document.head.append(el('link',{rel:'stylesheet',href:'assets/next.css?v=82'}));
  import('./community-next.js?v=81').then(m=>{m.installCommunityHeader();subscribe(()=>document.dispatchEvent(new Event('sandpex:next-auth')))}).catch(e=>console.warn('Community tools unavailable',e));
  if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=81').catch(()=>{});
+ let visitUser=null;const recordVisit=()=>{if(state.profile&&state.terms&&state.profile.id!==visitUser){visitUser=state.profile.id;rpc('record_project_visit').catch(()=>{});rpc('refresh_my_achievements').catch(()=>{})}};subscribe(recordVisit);recordVisit();
+ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();const install=btn('Установить SandPex',async()=>{await event.prompt();install.remove()},'secondary',true);install.title='Установить приложение';nav.insertBefore(install,account||null)},{once:true});
  if(!preference('cookies')){const box=el('aside',{class:'cookie-banner',role:'region','aria-label':'Файлы cookie'},el('div',{},el('strong',{},'Файлы cookie'),el('p',{},'Мы сохраняем тему и настройки на этом устройстве. Рекламных и аналитических cookie нет.')),el('a',{class:'textlink',href:'terms.html'},'Подробнее'));const ok=btn('Понятно',()=>{preference('cookies','essential');box.remove()},'primary',true);box.append(ok);document.body.append(box)}
 
  window.addEventListener('sandpex:moderated',refreshBadges);
