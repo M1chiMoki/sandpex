@@ -1,27 +1,49 @@
-// The same original, spatial SandPex ambient, rendered as a gapless 92-second loop.
-// A media element, rather than a foreground JS timer, owns the playback timeline.
-const POSITION_KEY='sandpex-cosmos-position-v1',WIND_KEY='sandpex-cosmos-wind-v2',WIND_END=28,nearZero=.00001;
-function storedPosition(){try{const n=Number(localStorage.getItem(POSITION_KEY));return Number.isFinite(n)&&n>=0?n:0}catch{return 0}}
+// SandPex's seven original instrumental pieces: native audio playback keeps working in background tabs.
+export const COSMOS_TRACKS=Object.freeze([
+ {id:'first-light',title:'Первый свет',duration:86},
+ {id:'blue-world',title:'Голубая планета',duration:61},
+ {id:'solar-stream',title:'Солнечные потоки',duration:72.5},
+ {id:'star-pulse',title:'Пульс звёзд',duration:57},
+ {id:'nebula-giants',title:'Гиганты туманностей',duration:95},
+ {id:'far-horizon',title:'За горизонтом',duration:54},
+ {id:'weightless',title:'В невесомости',duration:105}
+]);
+const POSITION_KEY='sandpex-cosmos-score-v3',WIND_KEY='sandpex-cosmos-wind-v2',WIND_END=28,nearZero=.00001;
+const available=id=>COSMOS_TRACKS.some(t=>t.id===id);
+const byId=id=>COSMOS_TRACKS.find(t=>t.id===id);
+const shuffle=a=>{const b=a.slice();for(let i=b.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[b[i],b[j]]=[b[j],b[i]]}return b};
+function savedScore(){try{const p=JSON.parse(localStorage.getItem(POSITION_KEY));if(p&&available(p.id)&&Number.isFinite(p.time)&&p.time>=0)return p}catch{}return null}
 export class CosmosAudio{
- constructor(){
-  this.media=new Audio(new URL('./cosmos-ambient-quiet.mp3?v=88',import.meta.url).href);
-  this.wind=new Audio(new URL('./cosmos-wind-intro.mp3?v=88',import.meta.url).href);this.wind.preload='auto';this.wind.volume=.9;this.wind.hidden=true;this.wind.id='cosmos-wind-player';this.wind.setAttribute('aria-hidden','true');document.body.append(this.wind);
+ constructor(onUpdate=()=>{},onError=()=>{}){
+  this.onUpdate=onUpdate;this.onError=onError;this.disposed=false;this.ctx=null;this.lastSave=0;this.switching=false;this.wanted=false;this.generation=0;this.started=false;
+  this.media=new Audio();this.media.loop=false;this.media.preload='metadata';this.media.volume=.9;this.media.id='cosmos-ambient-player';this.media.hidden=true;this.media.setAttribute('aria-hidden','true');document.body.append(this.media);
+  this.wind=new Audio(new URL('./cosmos-wind-intro.mp3?v=88',import.meta.url).href);this.wind.preload='none';this.wind.volume=.9;this.wind.hidden=true;this.wind.id='cosmos-wind-player';this.wind.setAttribute('aria-hidden','true');document.body.append(this.wind);
   try{this.windPosition=Math.min(WIND_END,Math.max(0,Number(localStorage.getItem(WIND_KEY))||0))}catch{this.windPosition=0}
   this.windStarted=false;this.wind.addEventListener('ended',()=>{this.windPosition=WIND_END;this.saveWind()});this.wind.addEventListener('timeupdate',()=>this.saveWind());
-  this.media.loop=true;this.media.preload='auto';this.media.volume=.9;this.media.id='cosmos-ambient-player';this.media.hidden=true;this.media.setAttribute('aria-hidden','true');document.body.append(this.media);
-  this.restore=storedPosition();this.hasStarted=false;this.disposed=false;this.ctx=null;this.lastSave=0;
-  this.media.addEventListener('loadedmetadata',()=>{if(this.hasStarted)return;const d=this.media.duration;if(Number.isFinite(d)&&d>0)this.restore%=d;this.seekRestore()});
-  this.media.addEventListener('timeupdate',()=>{const t=Date.now();if(t-this.lastSave>=700)this.save()});
-  this.media.addEventListener('pause',()=>this.save());
+  this.media.addEventListener('loadedmetadata',()=>{if(this.disposed)return;this.switching=false;if(this.pendingSeek!==null){const t=this.pendingSeek;this.pendingSeek=null;try{this.media.currentTime=Math.max(0,Math.min(t,Math.max(0,this.media.duration-.05)))}catch{this.pendingSeek=t}}this.update()});
+  this.media.addEventListener('timeupdate',()=>{if(this.disposed||this.switching)return;const t=Date.now();if(t-this.lastSave>=650)this.save();this.update()});
+  this.media.addEventListener('pause',()=>{if(!this.switching&&!this.media.ended)this.save();this.update()});
+  this.media.addEventListener('playing',()=>{this.started=true;this.update()});
+  this.media.addEventListener('ended',()=>{if(this.disposed||!this.wanted)return;this.step(1,true).catch(e=>{this.wanted=false;this.onError(e)})});
+  this.media.addEventListener('error',()=>{if(this.wanted&&!this.disposed){this.wanted=false;this.onError(Error('Не удалось загрузить композицию'))}});
+  const stored=savedScore(),order=shuffle(COSMOS_TRACKS.map(t=>t.id)),id=stored?.id||order.shift();
+  this.queue=stored&&Array.isArray(stored.queue)?[...new Set(stored.queue.filter(x=>available(x)&&x!==id))]:order.filter(x=>x!==id);
+  this.history=stored&&Array.isArray(stored.history)?stored.history.filter(available).slice(-20):[];
+  this.trackId=id;this.load(id,stored?.time||0);this.started=!!stored;
  }
- seekRestore(){try{this.media.currentTime=this.restore}catch{}}
+ get active(){return byId(this.trackId)}
+ info(){const pending=this.pendingSeek;return {id:this.trackId,title:this.active.title,duration:Number.isFinite(this.media.duration)&&!this.switching?this.media.duration:this.active.duration,time:pending!==null?pending:(this.switching?0:this.media.currentTime||0),playing:this.wanted&&!this.media.paused}}
+ update(){if(!this.disposed)this.onUpdate(this.info())}
+ load(id,pos=0){this.switching=true;this.generation++;this.media.pause();this.trackId=id;this.pendingSeek=Math.max(0,Math.min(pos,byId(id).duration-.05));this.media.src=new URL('./cosmos-'+id+'.mp3?v=89',import.meta.url).href;this.media.load();this.update()}
  saveWind(){if(this.disposed||!this.windStarted)return;this.windPosition=this.wind.ended?WIND_END:Math.max(this.windPosition,Math.min(WIND_END,this.wind.currentTime||0));try{localStorage.setItem(WIND_KEY,String(this.windPosition))}catch{}}
- save(){this.saveWind();if(this.disposed||!this.hasStarted)return;const time=this.media.currentTime;if(!Number.isFinite(time)||time<0)return;try{localStorage.setItem(POSITION_KEY,String(time));this.lastSave=Date.now()}catch{}}
- async start(){if(this.disposed)throw Error('Звуковой проигрыватель закрыт');if(!this.hasStarted)this.seekRestore();
-  // Request both audio paths inside the user's click. The music never relies on the effect context.
-  const playing=this.media.play();if(this.windPosition<WIND_END){if(!this.windStarted){try{this.wind.currentTime=this.windPosition}catch{}}this.wind.play().then(()=>{this.windStarted=true;this.saveWind()}).catch(()=>{})}this.prepareEffect();await playing;if(this.disposed)return;this.hasStarted=true;this.save();
- }
- pause(){this.media.pause();this.wind.pause();this.save();const c=this.ctx;this.ctx=null;if(c&&c.state!=='closed')c.close().catch(()=>{})}
+ save(){this.saveWind();if(this.disposed||!this.started)return;const {time}=this.info();if(!Number.isFinite(time)||time<0)return;try{localStorage.setItem(POSITION_KEY,JSON.stringify({id:this.trackId,time,queue:this.queue,history:this.history.slice(-20)}));this.lastSave=Date.now()}catch{}}
+ startWind(){if(this.windPosition>=WIND_END)return;if(!this.windStarted){try{this.wind.currentTime=this.windPosition}catch{}}this.wind.play().then(()=>{this.windStarted=true;this.saveWind();if(!this.wanted)this.wind.pause()}).catch(()=>{})}
+ async start(){if(this.disposed)throw Error('Звуковой проигрыватель закрыт');this.wanted=true;const token=this.generation;const playing=this.media.play();this.startWind();this.prepareEffect();try{await playing;if(this.disposed||token!==this.generation||!this.wanted)return;this.started=true;this.save();this.update()}catch(e){if(token===this.generation){this.wanted=false;this.wind.pause();this.update()}throw e}}
+ pause(){this.wanted=false;this.media.pause();this.wind.pause();this.save();this.update();const c=this.ctx;this.ctx=null;if(c&&c.state!=='closed')c.close().catch(()=>{})}
+ async choose(id,play=this.wanted,{record=true}={}){if(!available(id)||this.disposed)return;if(id!==this.trackId&&record){this.history.push(this.trackId);this.history=this.history.slice(-20)}this.queue=this.queue.filter(x=>x!==id);this.wanted=play;this.load(id,0);this.started=true;this.save();if(play){await this.start()}else this.update()}
+ async step(direction=1,play=this.wanted){if(this.disposed)return;let id;if(direction<0){id=this.history.pop();if(!id||id===this.trackId){const i=COSMOS_TRACKS.findIndex(t=>t.id===this.trackId);id=COSMOS_TRACKS[(i+COSMOS_TRACKS.length-1)%COSMOS_TRACKS.length].id}this.queue.unshift(this.trackId);return this.choose(id,play,{record:false})}
+  if(!this.queue.length)this.queue=shuffle(COSMOS_TRACKS.map(t=>t.id).filter(x=>x!==this.trackId));id=this.queue.shift();if(!id||id===this.trackId){this.queue=shuffle(COSMOS_TRACKS.map(t=>t.id).filter(x=>x!==this.trackId));id=this.queue.shift()}return this.choose(id,play)}
+ seek(seconds){if(this.disposed||!Number.isFinite(seconds))return;const max=this.info().duration,t=Math.max(0,Math.min(seconds,Math.max(0,max-.05)));if(this.switching||this.media.readyState===0)this.pendingSeek=t;else try{this.media.currentTime=t;this.pendingSeek=null}catch{this.pendingSeek=t}this.started=true;this.save();this.update()}
  prepareEffect(){try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;if(this.ctx?.state==='closed')this.ctx=null;if(!this.ctx){const c=this.ctx=new AC(),master=this.master=c.createGain();master.gain.value=.67;master.connect(c.destination);const reverb=this.reverb=c.createConvolver(),ir=c.createBuffer(2,Math.floor(c.sampleRate*3),c.sampleRate);for(let k=0;k<2;k++){const a=ir.getChannelData(k);for(let i=0;i<a.length;i++)a[i]=(Math.random()*2-1)*Math.pow(1-i/a.length,2.7)*.18}reverb.buffer=ir;const wet=c.createGain();wet.gain.value=.48;reverb.connect(wet).connect(master)}if(this.ctx.state!=='running')this.ctx.resume().catch(()=>{})}catch{}}
  bind(){if(this.media.paused||this.disposed||this.ctx?.state!=='running')return;const c=this.ctx,t=c.currentTime,bus=c.createGain();bus.gain.setValueAtTime(nearZero,t);bus.gain.exponentialRampToValueAtTime(.75,t+.22);bus.gain.exponentialRampToValueAtTime(nearZero,t+2.7);bus.connect(this.master);const wet=c.createGain();wet.gain.value=.68;bus.connect(wet).connect(this.reverb);const tones=[[43.65,.085,1.25],[65.4,.035,1.12],[87.3,.018,1.1],[174.6,.005,1.05]];let first;for(const [f,v,slide] of tones){const o=c.createOscillator(),g=c.createGain();o.type='sine';o.frequency.setValueAtTime(f*slide,t);o.frequency.exponentialRampToValueAtTime(f,t+.9);g.gain.value=v;o.connect(g).connect(bus);o.start(t);o.stop(t+2.8);first??=o}first.addEventListener('ended',()=>{bus.disconnect();wet.disconnect()},{once:true})}
  dispose(){if(this.disposed)return;this.pause();this.disposed=true;this.ctx?.close().catch(()=>{});this.ctx=null;this.media.removeAttribute('src');this.media.load();this.media.remove();this.wind.removeAttribute('src');this.wind.load();this.wind.remove()}
