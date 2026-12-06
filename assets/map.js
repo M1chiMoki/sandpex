@@ -1,3 +1,4 @@
+import {createModes,discoveryField,installAliases} from './map-modes.js?v=81';
 import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openNickRequest,query,rpc,profileLabel,dateText} from './common.js?v=78';
 import {fractureResult,primeSearchAudio} from './search-feedback.js?v=69';
 const view=$('map-view'),canvas=$('world'),search=$('map-search-input'),matches=$('matches'),selection=$('selection');
@@ -11,7 +12,8 @@ const meter=document.createElement('canvas').getContext('2d');meter.font=FONT;
 let players=[],basePlayers=[],statsReady=false,statsFresh=false,remoteLoad=null,remoteQueued=false,selected=new Set(),focus=null,editing=false,zoom=1,pan={x:0,y:0},gesture=null,dirty=false,baseLoaded=false,frame=0,ordered=[],remoteHidden=new Set(),rainbowUntil=0,clicks=new Map();
 const colorOf=p=>/^#[0-9a-f]{3,8}$/i.test(p.color||'')||['red','blue','gray','black','white','pink','green','purple','orange'].includes(p.color)?p.color:'#000000';
 const guide=p=>p.name==='SANDPEX'&&p.color==='gray';
-const visible=p=>!guide(p)&&(!p.hidden&&!remoteHidden.has(p.name.toLowerCase())||editing);
+const modes=createModes({getPlayers:()=>players.filter(p=>!remoteHidden.has(p.name.toLowerCase())),redraw:schedule,fit:fitAll,editing:()=>editing,width});
+const visible=p=>!guide(p)&&(!p.hidden&&!remoteHidden.has(p.name.toLowerCase())||editing)&&(editing||modes.filter(p));
 const count=()=>players.filter(p=>!guide(p)&&!p.hidden&&!remoteHidden.has(p.name.toLowerCase())).length;
 function width(p){if(!widths.has(p.name)){meter.font=FONT;widths.set(p.name,meter.measureText(p.name).width)}return widths.get(p.name)}
 function calcHeart(){const l=players.filter(p=>legend(p)&&!p.hidden&&!remoteHidden.has(p.name.toLowerCase()));if(!l.length){heartBounds=null;return}const x1=Math.min(...l.map(p=>p.x)),x2=Math.max(...l.map(p=>p.x+width(p))),y1=Math.min(...l.map(p=>p.y)),y2=Math.max(...l.map(p=>p.y+FONT_SIZE));heartBounds={cx:(x1+x2)/2,cy:(y1+y2)/2,rx:(x2-x1)/2,ry:(y2-y1)/2}}
@@ -33,6 +35,7 @@ function draw(){
  if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H}
  ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle=document.documentElement.dataset.theme==='dark'?'#131a24':'#fff';ctx.fillRect(0,0,W,H);
  const z=zoom*dpr, size=FONT_SIZE*z;
+ modes.draw(ctx,{zoom,pan,dpr,W,H});
  ctx.font=size+'px '+FONT_FAMILY;ctx.textBaseline='top';ctx.textAlign='left';
  const q=search.value.trim().toLowerCase(),phase=heartPhase();let drawnScale=1;
  for(const p of ordered){
@@ -61,7 +64,7 @@ function counts(){
  if(statsFresh)$('map-stats-status').hidden=true
 }
 function applyHighlights(){schedule()}
-function render(){ordered=[...players].sort((a,b)=>(a.layer??1)-(b.layer??1));view.classList.toggle('editing',editing);calcHeart();counts();schedule()}
+function render(){ordered=[...players].sort((a,b)=>(a.layer??1)-(b.layer??1));view.classList.toggle('editing',editing);calcHeart();counts();modes.refresh();schedule()}
 function hitPlayer(q){const a=local(q);for(let i=ordered.length-1;i>=0;i--){const p=ordered[i];if(visible(p)&&a.x>=p.x&&a.x<=p.x+width(p)&&a.y>=p.y&&a.y<=p.y+FONT_SIZE)return p}return null}
 function adjustShell(){const nav=document.querySelector('.nav');document.querySelector('.map-shell').style.top=nav.offsetHeight+'px';schedule()}
 function centerD(){
@@ -86,6 +89,7 @@ function zoomAt(mult,x,y){
  const orig=zoom;zoom=Math.max(minZoom,Math.min(8,zoom*mult));pan.x=x-(x-pan.x)*zoom/orig;pan.y=y-(y-pan.y)*zoom/orig;transform()
 }
 function look(p){
+ if(modes.mode==='links'){focus=p.id;search.value='';matches.hidden=true;modes.select(p);schedule();return}
  focus=p.id;zoom=Math.min(3,Math.max(1.1,220/Math.max(80,width(p))));const r=view.getBoundingClientRect();
  pan={x:r.width/2-(p.x+width(p)/2)*zoom,y:r.height/2-(p.y+FONT_SIZE/2)*zoom};transform();applyHighlights();matches.hidden=true;
 }
@@ -156,6 +160,7 @@ function endPointer(e){
 view.addEventListener('pointerup',endPointer);view.addEventListener('pointercancel',endPointer);
 view.addEventListener('wheel',e=>{e.preventDefault();const p=point(e);zoomAt(Math.exp(-Math.max(-200,Math.min(200,e.deltaY))*.0018),p.x,p.y)},{passive:false});
 function specialClick(p){
+ if(modes.mode==='links'){modes.select(p);return}
  const now=Date.now(),key=p.name.toLowerCase(),prev=clicks.get(key),n=prev&&now-prev.at<3000?prev.n+1:1;
  clicks.set(key,{at:now,n});
  if(p.name==='jeb_'&&n===3){rainbowUntil=now+10000;clicks.delete(key);schedule()}
@@ -172,7 +177,7 @@ function updateEditor(){
  editor.hidden=!state.admin;
  if(!state.admin&&editing){editing=false;selected.clear();render()}
 }
-$('edit-mode').onclick=async()=>{try{if(!state.admin||!(await rpc('is_admin')))return;editing=!editing;$('edit-mode').textContent=editing?'Готово':'Редактировать';selected.clear();render();if(editing)toast('Перетаскивайте ники; Shift: выделение рамкой, Ctrl: без привязки')}catch(e){toast(e.message,'error')}};
+$('edit-mode').onclick=async()=>{try{if(!state.admin||!(await rpc('is_admin')))return;if(!editing)modes.set('normal');editing=!editing;$('edit-mode').textContent=editing?'Готово':'Редактировать';selected.clear();render();if(editing)toast('Перетаскивайте ники; Shift: выделение рамкой, Ctrl: без привязки')}catch(e){toast(e.message,'error')}};
 $('new-player').onclick=()=>{if(state.admin)addLocal(local({x:view.clientWidth/2,y:view.clientHeight/2}))};
 function addLocal(pos){
  if(!state.admin)return;const {body,close}=dialog('Новый ник');
@@ -181,9 +186,11 @@ function addLocal(pos){
  f.onsubmit=e=>{e.preventDefault();working(s,async()=>{const name=n.input.value.trim();if(!name||players.some(p=>p.name.toLowerCase()===name.toLowerCase()))throw Error('Такой ник уже есть или поле пустое');await rpc('admin_add_map',{p_name:name,p_x:pos.x,p_y:pos.y});close();await loadAdditions();toast('Ник добавлен на общую карту')})};body.append(f)
 }
 async function showPlayer(p){
- const {body,close}=dialog(p.name);
+ const {body,close,dialog:d}=dialog(p.name);
+ installAliases(p,d.querySelector('h2'),body);
  body.append(el('div',{class:'row'},el('span',{class:'tag '+(String(p.color).toUpperCase()==='#FF0059'?'rose':'')},String(p.color).toUpperCase()==='#FF0059'?'Легенда проекта':userTag(p)?'Администрация':'Игрок SandPex'),p.pinned?el('span',{class:'tag'},'Закреплён'):null),el('p',{class:'item-text'},p.description||'Игрок SandPex.'));
  if(['horvard','mokinas48888'].includes(p.name.toLowerCase())&&p.description==='Спасибо за такой замечательный сайт ♥\n     - Пожалуйста :)'){const t=body.querySelector('.item-text');t.replaceChildren(el('span',{class:'owner-thanks'},'Спасибо за такой замечательный сайт ♥'),el('span',{class:'item-text'},'\n     - Пожалуйста :)'))}
+ body.append(discoveryField(p));
  const date=p.created_at||((p.id>1e12&&p.id<Date.now())?new Date(p.id).toISOString():null);body.append(el('div',{class:'muted smalltext'},date?'Добавлен: '+dateText(date)+(p.created_at?'':' (по архивному ID)'):'Дата добавления неизвестна'));
  if(state.db){
    try{const {data}=await query(state.db.from('profiles').select('id,nickname,verified,role,avatar_path,last_seen_at,legend,appearance').eq('verified',true).ilike('nickname',p.name.replace(/[\%_]/g,'\\$&')).limit(3));const profile=data.find(q=>q.nickname.toLowerCase()===p.name.toLowerCase());if(profile)body.append(profileLabel(profile))}catch{}
@@ -217,7 +224,7 @@ function mergeMapSnapshot(hidden,additions,overrides){
  for(const row of additions){const p={...row,id:Number(row.id),scale:1};if(safeData(p)&&!names.has(p.name.toLowerCase())&&!ids.has(p.id)){next.push(p);names.add(p.name.toLowerCase());ids.add(p.id)}}
  const byId=new Map(overrides.map(o=>[Number(o.player_id),o])),current=new Map(players.map(p=>[p.id,p]));
  const moving=new Set(gesture?.kind==='move'?gesture.group.map(x=>x.p.id):[]);
- for(const p of next){const o=byId.get(p.id);if(o)for(const f of ['x','y','color','description','pinned','layer'])if(o[f]!=null)p[f]=o[f]}
+ for(const p of next){const o=byId.get(p.id);if(o)for(const f of ['x','y','color','description','pinned','layer'])if(o[f]!=null&&!(p.name.toLowerCase()==='magicogonb'&&['x','y','color','layer'].includes(f)))p[f]=o[f]}
  players=next.map(p=>{const old=current.get(p.id);if(!old)return p;if(changedPlayers.has(p.id)||moving.has(p.id))return old;Object.assign(old,p);return old});
  remoteHidden=new Set(hidden.map(p=>String(p.name).toLowerCase()));
  for(const id of selected)if(!ids.has(id))selected.delete(id);
@@ -281,5 +288,5 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedule()
 const fontReady=document.fonts?Promise.all([document.fonts.load(FONT),document.fonts.load(FONT_SIZE+'px '+fontOptions.minecraft)]).then(()=>{widths.clear();meter.font=FONT}).catch(()=>{}):Promise.resolve();
 adjustShell();new ResizeObserver(adjustShell).observe(document.querySelector('.nav'));centerD();
 window.addEventListener('resize',()=>{adjustShell();schedule()});new ResizeObserver(schedule).observe(view);
-(async()=>{try{const r=await fetch('players.json?v=80');if(!r.ok)throw Error('Не удалось загрузить карту');const d=await r.json();await fontReady;if(!Array.isArray(d))throw Error('Неверный формат карты');basePlayers=d.filter(safeData).map(p=>({...p,scale:1,description:p.description||(p.name.toLowerCase()==='mokinas48888'?'Спасибо за такой замечательный сайт ♥\n     - Пожалуйста :)':''),isLegend:String(p.color).toUpperCase()==='#FF0059'}));players=basePlayers.map(p=>({...p}));baseLoaded=true;render();centerD();resolveInitialNick();await loadAdditions()}catch(e){statsUnavailable();toast(e.message,'error')}})();
+(async()=>{try{const r=await fetch('players.json?v=81');if(!r.ok)throw Error('Не удалось загрузить карту');const d=await r.json();await fontReady;if(!Array.isArray(d))throw Error('Неверный формат карты');basePlayers=d.filter(safeData).map(p=>({...p,scale:1,description:p.description||(p.name.toLowerCase()==='mokinas48888'?'Спасибо за такой замечательный сайт ♥\n     - Пожалуйста :)':''),isLegend:String(p.color).toUpperCase()==='#FF0059'}));players=basePlayers.map(p=>({...p}));baseLoaded=true;render();centerD();resolveInitialNick();await loadAdditions()}catch(e){statsUnavailable();toast(e.message,'error')}})();
 init().then(()=>{if(baseLoaded&&!statsReady&&!remoteLoad)loadAdditions()});

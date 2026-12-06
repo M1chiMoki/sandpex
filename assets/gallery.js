@@ -1,3 +1,4 @@
+import {selfTagButton,selfTag} from './community-next.js?v=81';
 import {el,btn,dialog,field,notice,empty,toast,working,state,rpc,query,requireProfile,imageViewer,safeError,resolveSignedMedia,lazyMediaImage} from './common.js?v=78';
 export const GALLERY_BUCKET='post-galleries',GALLERY_LIMIT=500;
 export const photoMime={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif'};
@@ -76,7 +77,7 @@ export function renderGallery(folder,post,target,initialPath=null){
  const entries=galleryEntries(folder),pageSize=36,count=entries.length,maxPage=Math.max(1,Math.ceil(count/pageSize));let current=Math.max(0,Math.floor(entries.findIndex(x=>x.path===initialPath)/pageSize));
  const grid=el('div',{class:'gallery-grid'}),label=el('span',{class:'muted',role:'status'}),prev=btn('‹ Предыдущая',()=>show(current-1),'secondary'),next=btn('Следующая ›',()=>show(current+1),'secondary'),pager=el('div',{class:'gallery-pager'},prev,label,next);
  const onReply=post.status==='approved'?entry=>{if(!requireProfile())return;location.href=imageReplyUrl(post.id,entry.path,folder.id)}:null;
- const view=index=>imageViewer(entries,index,{onReply});
+ const view=index=>imageViewer(entries,index,{onReply,onTag:post.status==='approved'&&state.profile&&(state.profile.verified||state.profile.legend)&&state.profile.id!==post.author_id?entry=>selfTag(post,entry.path):null});
  function show(page){current=Math.max(0,Math.min(maxPage-1,page));const start=current*pageSize,slice=entries.slice(start,start+pageSize);prev.disabled=current===0;next.disabled=current===maxPage-1;label.textContent='Страница '+(current+1)+' из '+maxPage+' · '+count+' фото';grid.replaceChildren();
   for(const [i,entry] of slice.entries()){
    const img=el('img',{class:'lazy-media-image',alt:entry.alt,loading:'lazy',decoding:'async'}),status=el('span',{class:'lazy-media-status',role:'status'},'Загрузка…'),tile=el('button',{class:'gallery-tile',type:'button',title:entry.alt},img,status,el('span',{class:'gallery-tile-number'},String(start+i+1)),el('span',{class:'gallery-tile-name'},entry.alt));

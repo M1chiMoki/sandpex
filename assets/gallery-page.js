@@ -1,5 +1,5 @@
 import {$,el,btn,notice,empty,toast,working,state,init,subscribe,installHeader,query,rpc,copyLink,safeError} from './common.js?v=78';
-import {renderGallery,folderUrl,GALLERY_BUCKET} from './gallery.js?v=78';
+import {renderGallery,folderUrl,GALLERY_BUCKET} from './gallery.js?v=81';
 const params=new URLSearchParams(location.search),folderId=params.get('folder'),initialPath=params.get('photo'),main=$('gallery-main'),uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;let generation=0,lastAuth;
 async function load(){
  const version=++generation;main.replaceChildren(notice('Загрузка папки…'));
