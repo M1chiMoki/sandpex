@@ -11980,5 +11980,27 @@
     "scale": 1,
     "layer": 1,
     "hidden": false
+  },
+  {
+    "id": 1781513144239,
+    "name": "Dani999",
+    "x": -296,
+    "y": 0,
+    "color": "blue",
+    "description": "Модератор SandPex.",
+    "pinned": false,
+    "scale": 1,
+    "layer": 1
+  },
+  {
+    "id": 1781513144240,
+    "name": "Dr_ReFiX_yT",
+    "x": -297,
+    "y": -86,
+    "color": "blue",
+    "description": "Модератор SandPex.",
+    "pinned": false,
+    "scale": 1,
+    "layer": 1
   }
 ]
