@@ -66,8 +66,14 @@ function hitPlayer(q){const a=local(q);for(let i=ordered.length-1;i>=0;i--){cons
 function adjustShell(){const nav=document.querySelector('.nav');document.querySelector('.map-shell').style.top=nav.offsetHeight+'px';schedule()}
 function centerD(){
  const r=view.getBoundingClientRect();
- zoom=Math.min(1,Math.max(.09,Math.min((r.width-60)/1500,(r.height-100)/1500)));
- pan={x:r.width/2,y:r.height/2};transform()
+ // The founder is the center of the initial view, surrounded by the historical staff.
+ const founder=players.find(p=>p.name.toLowerCase()==='mrsnowpaw'&&userTag(p)&&visible(p));
+ const staff=players.filter(p=>userTag(p)&&visible(p));
+ const cx=founder?founder.x+width(founder)/2:0,cy=founder?founder.y+FONT_SIZE/2:0;
+ const rx=staff.length?Math.max(...staff.map(p=>Math.max(Math.abs(p.x-cx),Math.abs(p.x+width(p)-cx)))):220;
+ const ry=staff.length?Math.max(...staff.map(p=>Math.max(Math.abs(p.y-cy),Math.abs(p.y+FONT_SIZE-cy)))):100;
+ zoom=Math.min(1,Math.max(.08,Math.min((r.width-80)/Math.max(500,2*rx),(r.height-100)/Math.max(280,2*ry))));
+ pan={x:r.width/2-cx*zoom,y:r.height/2-cy*zoom};transform()
 }
 function fitAll(){
  const list=players.filter(p=>!p.hidden&&!guide(p)&&!remoteHidden.has(p.name.toLowerCase()));if(!list.length)return;
@@ -275,5 +281,5 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedule()
 const fontReady=document.fonts?Promise.all([document.fonts.load(FONT),document.fonts.load(FONT_SIZE+'px '+fontOptions.minecraft)]).then(()=>{widths.clear();meter.font=FONT}).catch(()=>{}):Promise.resolve();
 adjustShell();new ResizeObserver(adjustShell).observe(document.querySelector('.nav'));centerD();
 window.addEventListener('resize',()=>{adjustShell();schedule()});new ResizeObserver(schedule).observe(view);
-(async()=>{try{const r=await fetch('players.json?v=65');if(!r.ok)throw Error('Не удалось загрузить карту');const d=await r.json();await fontReady;if(!Array.isArray(d))throw Error('Неверный формат карты');basePlayers=d.filter(safeData).map(p=>({...p,scale:1,description:p.description||(p.name.toLowerCase()==='mokinas48888'?'Спасибо за такой замечательный сайт ♥\n     - Пожалуйста :)':''),isLegend:String(p.color).toUpperCase()==='#FF0059'}));players=basePlayers.map(p=>({...p}));baseLoaded=true;render();resolveInitialNick();await loadAdditions()}catch(e){statsUnavailable();toast(e.message,'error')}})();
+(async()=>{try{const r=await fetch('players.json?v=79');if(!r.ok)throw Error('Не удалось загрузить карту');const d=await r.json();await fontReady;if(!Array.isArray(d))throw Error('Неверный формат карты');basePlayers=d.filter(safeData).map(p=>({...p,scale:1,description:p.description||(p.name.toLowerCase()==='mokinas48888'?'Спасибо за такой замечательный сайт ♥\n     - Пожалуйста :)':''),isLegend:String(p.color).toUpperCase()==='#FF0059'}));players=basePlayers.map(p=>({...p}));baseLoaded=true;render();centerD();resolveInitialNick();await loadAdditions()}catch(e){statsUnavailable();toast(e.message,'error')}})();
 init().then(()=>{if(baseLoaded&&!statsReady&&!remoteLoad)loadAdditions()});
