@@ -41,3 +41,6 @@
 @media(max-width:850px){.cosmos-card.cosmos-card-compact{top:auto;bottom:120px;right:12px;width:min(203px,53vw);padding:10px;gap:5px}.cosmos-card-head h2{font-size:15px}.cosmos-card-compact #cosmos-kind{font-size:10px}.cosmos-card-actions{gap:5px;margin-top:1px}.cosmos-card-actions .cosmos-primary,.cosmos-card-actions .cosmos-link{min-height:30px;font-size:10px;padding:6px 4px}.cosmos-card-menu{top:auto;bottom:35px;right:0;max-height:min(58vh,380px)}}
 .cosmos-card-more:not([open]) .cosmos-card-menu{display:none}.cosmos-card-menu kbd{float:right;font:10px/1.3 system-ui;color:#8da5c4;background:#23334c;border:1px solid #536a893b;border-radius:4px;padding:1px 5px}
 .cosmos-stage.placing canvas,.cosmos-stage.placing canvas:active{cursor:crosshair}.cosmos-stage.shift-ready:not(.free-flight) canvas,.cosmos-stage.moving-star canvas,.cosmos-stage.moving-star canvas:active{cursor:move}.cosmos-stage.moving-star #cosmos-move-mode{border-color:#9ac8ef80;background:#142b40ee}
+
+/* Keep the selected nickname on one line even for long player names. */
+.cosmos-card-head h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal;word-break:normal;line-height:1.28}
