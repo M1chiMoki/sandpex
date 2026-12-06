@@ -10,7 +10,7 @@ const FONT_SIZE=26, FONT_FAMILY=fontOptions[preference('mapfont')]||fontOptions.
 const changedPlayers=new Set();let heartStart=0,heartGesture=null,heartBounds=null,heartTimer=0;
 const legend=p=>p.isLegend||String(p.color).toUpperCase()==='#FF0059';
 const meter=document.createElement('canvas').getContext('2d');meter.font=FONT;
-let players=[],basePlayers=[],statsReady=false,statsFresh=false,remoteLoad=null,remoteQueued=false,selected=new Set(),focus=null,editing=false,zoom=1,pan={x:0,y:0},gesture=null,dirty=false,baseLoaded=false,frame=0,ordered=[],remoteHidden=new Set(),rainbowUntil=0,clicks=new Map();
+let players=[],basePlayers=[],statsReady=false,statsFresh=false,remoteLoad=null,remoteQueued=false,selected=new Set(),focus=null,editing=false,zoom=1,pan={x:0,y:0},gesture=null,dirty=false,baseLoaded=false,frame=0,ordered=[],remoteHidden=new Set(),rainbowUntil=0,clicks=new Map(),cameraMotion=null,panMomentum={x:0,y:0},lastFrame=0;
 const colorOf=p=>/^#[0-9a-f]{3,8}$/i.test(p.color||'')||['red','blue','gray','black','white','pink','green','purple','orange'].includes(p.color)?p.color:'#000000';
 const guide=p=>p.name==='SANDPEX'&&p.color==='gray';
 const modes=createModes({getPlayers:()=>players.filter(p=>!remoteHidden.has(p.name.toLowerCase())),redraw:schedule,fit:fitAll,editing:()=>editing,width});
@@ -29,9 +29,18 @@ function heartColor(p,t){const hue=345+21*Math.sin(t*.36+p.x*.0012+p.y*.001);ret
 function mapColor(p){if(p.name==='jeb_'&&Date.now()<rainbowUntil)return 'hsl('+Math.floor(Date.now()/16)%360+' 90% 50%)';const c=colorOf(p);return document.documentElement.dataset.theme==='dark'&&['black','#000000','#000'].includes(c.toLowerCase())?'#e4edf9':c}
 const userTag=p=>p.color==='red'||p.color==='blue'||p.color==='#850000';
 const safeData=p=>p&&Number.isFinite(Number(p.id))&&typeof p.name==='string'&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.name.length<=100;
+const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),lerp=(a,b,t)=>a+(b-a)*t;
+const smoother=t=>t*t*t*(t*(t*6-15)+10);
+function stopCamera(){cameraMotion=null;panMomentum={x:0,y:0};lastFrame=0}
+function zoomLabel(){const n=$('zoom-value'),t=' · '+Math.round(zoom*100)+'%';if(n.textContent!==t)n.textContent=t}
+function moveCamera(nextZoom,nextPan,{instant=false,duration=950,kind='flight'}={}){if(!Number.isFinite(nextZoom)||nextZoom<=0||!Number.isFinite(nextPan.x)||!Number.isFinite(nextPan.y))return;panMomentum={x:0,y:0};if(instant||editing||reduceMotion){cameraMotion=null;zoom=nextZoom;pan={...nextPan};transform();return}const w=view.clientWidth/2,h=view.clientHeight/2;cameraMotion={kind,start:performance.now(),duration,fromZoom:zoom,toZoom:nextZoom,fromPan:{...pan},toPan:{...nextPan},fromCenter:{x:(w-pan.x)/zoom,y:(h-pan.y)/zoom},toCenter:{x:(w-nextPan.x)/nextZoom,y:(h-nextPan.y)/nextZoom}};schedule()}
+function cameraFrame(t){let moving=false;const dt=lastFrame&&t-lastFrame<100?Math.min(32,t-lastFrame):16;lastFrame=t;
+ if(cameraMotion){const c=cameraMotion,p=clamp((t-c.start)/c.duration,0,1),e=c.kind==='wheel'?1-Math.pow(1-p,3):smoother(p),z=Math.exp(lerp(Math.log(c.fromZoom),Math.log(c.toZoom),e));if(c.kind==='wheel'){const ratio=Math.abs(c.toZoom-c.fromZoom)>1e-8?(z-c.fromZoom)/(c.toZoom-c.fromZoom):e;pan={x:lerp(c.fromPan.x,c.toPan.x,ratio),y:lerp(c.fromPan.y,c.toPan.y,ratio)}}else{const cx=lerp(c.fromCenter.x,c.toCenter.x,e),cy=lerp(c.fromCenter.y,c.toCenter.y,e);pan={x:view.clientWidth/2-cx*z,y:view.clientHeight/2-cy*z}}zoom=z;if(p>=1){zoom=c.toZoom;pan={...c.toPan};cameraMotion=null}else moving=true;zoomLabel()}
+ if(!gesture&&!cameraMotion&&(Math.abs(panMomentum.x)+Math.abs(panMomentum.y))>.025){pan.x+=panMomentum.x*dt;pan.y+=panMomentum.y*dt;const decay=Math.exp(-dt/130);panMomentum.x*=decay;panMomentum.y*=decay;moving=true}else if(!gesture&&!cameraMotion)panMomentum={x:0,y:0};return moving}
 function schedule(){if(!frame)frame=requestAnimationFrame(draw)}
-function draw(){
- frame=0;const w=view.clientWidth,h=view.clientHeight;if(!w||!h)return;
+function draw(t){
+ frame=0;const animating=cameraFrame(t);const w=view.clientWidth,h=view.clientHeight;if(!w||!h)return;
  const dpr=window.devicePixelRatio||1,W=Math.round(w*dpr),H=Math.round(h*dpr);
  if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H}
  ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle=document.documentElement.dataset.theme==='dark'?'#131a24':'#fff';ctx.fillRect(0,0,W,H);
@@ -49,9 +58,9 @@ function draw(){
   ctx.fillStyle=active?heartColor(p,phase.t):mapColor(p);
   if(k!==drawnScale){ctx.font=(size*k)+'px '+FONT_FAMILY;drawnScale=k}ctx.fillText(p.name,x,y);
  }
- ctx.globalAlpha=1;if(Date.now()<rainbowUntil)schedule();if(heartStart&&!document.hidden&&!heartTimer){heartTimer=setTimeout(()=>{heartTimer=0;schedule()},45)}
+ ctx.globalAlpha=1;if(animating||Date.now()<rainbowUntil||(heartStart&&phase.t<4.2&&!document.hidden&&!reduceMotion))schedule();else if(heartStart&&!document.hidden&&!heartTimer){heartTimer=setTimeout(()=>{heartTimer=0;schedule()},34)}
 }
-function transform(){$('zoom-value').textContent=' · '+Math.round(zoom*100)+'%';schedule()}
+function transform(){zoomLabel();schedule()}
 function statsUnavailable(){
  statsFresh=false;
  const status=$('map-stats-status');status.textContent=statsReady?'Нет связи · последние полученные данные':'Статистика недоступна';status.hidden=false;
@@ -68,7 +77,7 @@ function applyHighlights(){schedule()}
 function render(){ordered=[...players].sort((a,b)=>(a.layer??1)-(b.layer??1));view.classList.toggle('editing',editing);calcHeart();counts();modes.refresh();schedule()}
 function hitPlayer(q){const a=local(q);for(let i=ordered.length-1;i>=0;i--){const p=ordered[i];if(visible(p)&&a.x>=p.x&&a.x<=p.x+width(p)&&a.y>=p.y&&a.y<=p.y+FONT_SIZE)return p}return null}
 function adjustShell(){const nav=document.querySelector('.nav');document.querySelector('.map-shell').style.top=nav.offsetHeight+'px';schedule()}
-function centerD(){
+function centerD(instant=false){
  const r=view.getBoundingClientRect();
  // The founder is the center of the initial view, surrounded by the historical staff.
  const founder=players.find(p=>p.name.toLowerCase()==='mrsnowpaw'&&userTag(p)&&visible(p));
@@ -76,23 +85,20 @@ function centerD(){
  const cx=founder?founder.x+width(founder)/2:0,cy=founder?founder.y+FONT_SIZE/2:0;
  const rx=staff.length?Math.max(...staff.map(p=>Math.max(Math.abs(p.x-cx),Math.abs(p.x+width(p)-cx)))):220;
  const ry=staff.length?Math.max(...staff.map(p=>Math.max(Math.abs(p.y-cy),Math.abs(p.y+FONT_SIZE-cy)))):100;
- zoom=Math.min(1,Math.max(.08,Math.min((r.width-80)/Math.max(500,2*rx),(r.height-100)/Math.max(280,2*ry))));
- pan={x:r.width/2-cx*zoom,y:r.height/2-cy*zoom};transform()
+ const z=Math.min(1,Math.max(.08,Math.min((r.width-80)/Math.max(500,2*rx),(r.height-100)/Math.max(280,2*ry))));
+ moveCamera(z,{x:r.width/2-cx*z,y:r.height/2-cy*z},{instant:instant===true,duration:950})
 }
 function fitAll(){
  const list=players.filter(p=>!p.hidden&&!guide(p)&&!remoteHidden.has(p.name.toLowerCase()));if(!list.length)return;
  const left=Math.min(...list.map(p=>p.x)),right=Math.max(...list.map(p=>p.x+width(p))),top=Math.min(...list.map(p=>p.y)),bottom=Math.max(...list.map(p=>p.y+FONT_SIZE));
- const r=view.getBoundingClientRect();zoom=Math.max(.006,Math.min((r.width-65)/(right-left),(r.height-90)/(bottom-top),1));
- pan={x:r.width/2-(left+right)/2*zoom,y:r.height/2-(top+bottom)/2*zoom};transform()
+ const r=view.getBoundingClientRect(),z=Math.max(.006,Math.min((r.width-65)/(right-left),(r.height-90)/(bottom-top),1));
+ moveCamera(z,{x:r.width/2-(left+right)/2*z,y:r.height/2-(top+bottom)/2*z},{duration:1100})
 }
-function zoomAt(mult,x,y){
- const minZoom=.01;
- const orig=zoom;zoom=Math.max(minZoom,Math.min(8,zoom*mult));pan.x=x-(x-pan.x)*zoom/orig;pan.y=y-(y-pan.y)*zoom/orig;transform()
-}
+function zoomAt(mult,x,y,instant=false){const minZoom=.006,base=!instant&&cameraMotion?.kind==='wheel'?cameraMotion.toZoom:zoom,basePan=!instant&&cameraMotion?.kind==='wheel'?cameraMotion.toPan:pan,z=clamp(base*mult,minZoom,8);moveCamera(z,{x:x-(x-basePan.x)*z/base,y:y-(y-basePan.y)*z/base},{instant,duration:250,kind:'wheel'})}
 function look(p){
  if(modes.mode==='links'){focus=p.id;search.value='';matches.hidden=true;modes.select(p);schedule();return}
- focus=p.id;zoom=Math.min(3,Math.max(1.1,220/Math.max(80,width(p))));const r=view.getBoundingClientRect();
- pan={x:r.width/2-(p.x+width(p)/2)*zoom,y:r.height/2-(p.y+FONT_SIZE/2)*zoom};transform();applyHighlights();matches.hidden=true;
+ focus=p.id;const z=Math.min(3,Math.max(1.1,220/Math.max(80,width(p)))),r=view.getBoundingClientRect();
+ moveCamera(z,{x:r.width/2-(p.x+width(p)/2)*z,y:r.height/2-(p.y+FONT_SIZE/2)*z},{duration:1250});applyHighlights();matches.hidden=true;
 }
 let cancelSearchFeedback=null;
 function findResults(){
@@ -113,7 +119,7 @@ function point(e){const r=view.getBoundingClientRect();return {x:e.clientX-r.lef
 const local=q=>({x:(q.x-pan.x)/zoom,y:(q.y-pan.y)/zoom});
 view.addEventListener('pointerdown',e=>{
  if(e.button!==0&&e.pointerType==='mouse')return;
- const q=point(e);pointers.set(e.pointerId,q);view.setPointerCapture(e.pointerId);
+ stopCamera();const q=point(e);pointers.set(e.pointerId,q);view.setPointerCapture(e.pointerId);
  if(pointers.size===2){
   const [a,b]=[...pointers.values()];gesture={kind:'pinch',distance:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y)),mid:{x:(a.x+b.x)/2,y:(a.y+b.y)/2}};return
  }
@@ -124,7 +130,7 @@ view.addEventListener('pointerdown',e=>{
   const group=players.filter(a=>selected.has(a.id)&&!a.pinned);
   gesture={kind:'move',start:q,origin:local(q),p,group:group.map(p=>({p,x:p.x,y:p.y})),moved:false};return
  }
- gesture={kind:'pan',start:q,pan:{...pan},p,moved:false};view.style.cursor='grabbing';view.classList.add('dragging')
+ gesture={kind:'pan',start:q,pan:{...pan},p,moved:false,last:q,at:performance.now(),vx:0,vy:0};view.style.cursor='grabbing';view.classList.add('dragging')
 });
 view.addEventListener('pointermove',e=>{
  if(!pointers.has(e.pointerId)||!gesture){view.style.cursor=hitPlayer(point(e))?(editing?'move':'pointer'):'grab';return;}
@@ -132,7 +138,7 @@ view.addEventListener('pointermove',e=>{
  if(pointers.size===2){
   const [a,b]=[...pointers.values()];const d=Math.max(1,Math.hypot(a.x-b.x,a.y-b.y)),mid={x:(a.x+b.x)/2,y:(a.y+b.y)/2};
   if(gesture.kind!=='pinch'){gesture={kind:'pinch',distance:d,mid};return}
-  pan.x+=mid.x-gesture.mid.x;pan.y+=mid.y-gesture.mid.y;zoomAt(d/gesture.distance,mid.x,mid.y);gesture.distance=d;gesture.mid=mid;return
+  pan.x+=mid.x-gesture.mid.x;pan.y+=mid.y-gesture.mid.y;zoomAt(d/gesture.distance,mid.x,mid.y,true);gesture.distance=d;gesture.mid=mid;return
  }
  if(gesture.kind==='select'){
   const a=gesture.start,l=Math.min(a.x,q.x),t=Math.min(a.y,q.y),w=Math.abs(a.x-q.x),h=Math.abs(a.y-q.y);
@@ -141,7 +147,7 @@ view.addEventListener('pointermove',e=>{
  }
  if(gesture.kind==='pan'){
   const d={x:q.x-gesture.start.x,y:q.y-gesture.start.y};if(Math.hypot(d.x,d.y)>4)gesture.moved=true;
-  if(gesture.moved){pan={x:gesture.pan.x+d.x,y:gesture.pan.y+d.y};transform()}return
+  if(gesture.moved){const t=performance.now(),dt=Math.max(8,t-gesture.at);gesture.vx=lerp(gesture.vx,clamp((q.x-gesture.last.x)/dt,-2.8,2.8),.6);gesture.vy=lerp(gesture.vy,clamp((q.y-gesture.last.y)/dt,-2.8,2.8),.6);gesture.last=q;gesture.at=t;pan={x:gesture.pan.x+d.x,y:gesture.pan.y+d.y};transform()}return
  }
  if(gesture.kind==='move'&&editing&&state.admin){
   const a=local(q),origin=gesture.origin;let dx=a.x-origin.x,dy=a.y-origin.y;
@@ -156,7 +162,7 @@ function endPointer(e){
  if(!pointers.has(e.pointerId))return;pointers.delete(e.pointerId);
  if(pointers.size){gesture=null;return}
  if(gesture&&!gesture.moved&&['pan','move'].includes(gesture.kind)&&gesture.p&&e.type!=='pointercancel')specialClick(gesture.p);
- gesture=null;selection.hidden=true;view.style.cursor='';view.classList.remove('dragging')
+ if(gesture?.kind==='pan'&&gesture.moved&&!editing&&!reduceMotion&&e.type!=='pointercancel'&&performance.now()-gesture.at<90){panMomentum={x:gesture.vx,y:gesture.vy};schedule()}gesture=null;selection.hidden=true;view.style.cursor='';view.classList.remove('dragging')
 }
 view.addEventListener('pointerup',endPointer);view.addEventListener('pointercancel',endPointer);
 view.addEventListener('wheel',e=>{e.preventDefault();const p=point(e);zoomAt(Math.exp(-Math.max(-200,Math.min(200,e.deltaY))*.0018),p.x,p.y)},{passive:false});
@@ -178,7 +184,7 @@ function updateEditor(){
  editor.hidden=!state.admin||!mapAdminView;
  if(!state.admin&&editing){editing=false;selected.clear();render()}
 }
-$('edit-mode').onclick=async()=>{try{if(!state.admin||!(await rpc('is_admin')))return;if(!editing)modes.set('normal');editing=!editing;$('edit-mode').textContent=editing?'Готово':'Редактировать';selected.clear();render();if(editing)toast('Перетаскивайте ники; Shift: выделение рамкой, Ctrl: без привязки')}catch(e){toast(e.message,'error')}};
+$('edit-mode').onclick=async()=>{try{stopCamera();if(!state.admin||!(await rpc('is_admin')))return;if(!editing)modes.set('normal');editing=!editing;$('edit-mode').textContent=editing?'Готово':'Редактировать';selected.clear();render();if(editing)toast('Перетаскивайте ники; Shift: выделение рамкой, Ctrl: без привязки')}catch(e){toast(e.message,'error')}};
 $('new-player').onclick=()=>{if(state.admin)addLocal(local({x:view.clientWidth/2,y:view.clientHeight/2}))};
 function addLocal(pos){
  if(!state.admin)return;const {body,close}=dialog('Новый ник');
@@ -287,7 +293,7 @@ function setHud(open){hud.hidden=!open;hudToggle.setAttribute('aria-expanded',St
 let hudOpen=true;try{hudOpen=localStorage.getItem('sandpex-hud')!=='closed'}catch{}setHud(hudOpen);hudToggle.onclick=()=>setHud(hud.hidden);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedule()});
 const fontReady=document.fonts?Promise.all([document.fonts.load(FONT),document.fonts.load(FONT_SIZE+'px '+fontOptions.minecraft)]).then(()=>{widths.clear();meter.font=FONT}).catch(()=>{}):Promise.resolve();
-adjustShell();new ResizeObserver(adjustShell).observe(document.querySelector('.nav'));centerD();
-window.addEventListener('resize',()=>{adjustShell();schedule()});new ResizeObserver(schedule).observe(view);
-(async()=>{try{const r=await fetch('players.json?v=81');if(!r.ok)throw Error('Не удалось загрузить карту');const d=await r.json();await fontReady;if(!Array.isArray(d))throw Error('Неверный формат карты');basePlayers=d.filter(safeData).map(p=>({...p,scale:1,description:p.description||(p.name.toLowerCase()==='mokinas48888'?'Спасибо за такой замечательный сайт ♥\n     - Пожалуйста :)':''),isLegend:String(p.color).toUpperCase()==='#FF0059'}));players=basePlayers.map(p=>({...p}));baseLoaded=true;render();centerD();resolveInitialNick();await loadAdditions()}catch(e){statsUnavailable();toast(e.message,'error')}})();
+adjustShell();new ResizeObserver(adjustShell).observe(document.querySelector('.nav'));centerD(true);
+window.addEventListener('resize',()=>{stopCamera();adjustShell();schedule()});document.addEventListener('visibilitychange',()=>{if(document.hidden){stopCamera();if(frame)cancelAnimationFrame(frame);frame=0}else schedule()});new ResizeObserver(schedule).observe(view);
+(async()=>{try{const r=await fetch('players.json?v=81');if(!r.ok)throw Error('Не удалось загрузить карту');const d=await r.json();await fontReady;if(!Array.isArray(d))throw Error('Неверный формат карты');basePlayers=d.filter(safeData).map(p=>({...p,scale:1,description:p.description||(p.name.toLowerCase()==='mokinas48888'?'Спасибо за такой замечательный сайт ♥\n     - Пожалуйста :)':''),isLegend:String(p.color).toUpperCase()==='#FF0059'}));players=basePlayers.map(p=>({...p}));baseLoaded=true;render();centerD(true);resolveInitialNick();await loadAdditions()}catch(e){statsUnavailable();toast(e.message,'error')}})();
 init().then(()=>{if(baseLoaded&&!statsReady&&!remoteLoad)loadAdditions()});
