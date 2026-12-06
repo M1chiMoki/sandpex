@@ -1,6 +1,6 @@
-import {favoritePhoto} from './profile-next.js?v=82';
+import {favoritePhoto} from './profile-next.js?v=83';
 import {uploadWithResume} from './resume-upload.js?v=82';
-import {selfTagButton,selfTag} from './community-next.js?v=81';
+import {selfTagButton,selfTag} from './community-next.js?v=83';
 import {el,btn,dialog,field,notice,empty,toast,working,state,rpc,query,requireProfile,imageViewer,safeError,resolveSignedMedia,lazyMediaImage} from './common.js?v=78';
 export const GALLERY_BUCKET='post-galleries',GALLERY_LIMIT=500;
 export const photoMime={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif'};

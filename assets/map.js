@@ -1,7 +1,8 @@
-import {createModes,discoveryField,installAliases} from './map-modes.js?v=82';
+import {createModes,discoveryField,installAliases} from './map-modes.js?v=83';
 import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openNickRequest,query,rpc,profileLabel,dateText} from './common.js?v=78';
 import {fractureResult,primeSearchAudio} from './search-feedback.js?v=69';
 const view=$('map-view'),canvas=$('world'),search=$('map-search-input'),matches=$('matches'),selection=$('selection');
+const mapAdminView=new URLSearchParams(location.search).get('moderation')==='1';
 const initialUrl=new URL(location.href),initialNick=initialUrl.searchParams.get('nick');let pendingInitialNick=initialNick;if(initialNick){initialUrl.searchParams.delete('nick');history.replaceState(null,'',initialUrl.href)}
 const editor=$('editor'),pointers=new Map(),ctx=canvas.getContext('2d',{alpha:false});
 import {fontOptions,preference} from './preferences.js?v=69';
@@ -174,7 +175,7 @@ view.addEventListener('dblclick',e=>{if(editing&&state.admin&&!hitPlayer(point(e
 for(const [id,m] of [['zoom-in',1.25],['zoom-out',.8]])$(id).onclick=()=>zoomAt(m,view.clientWidth/2,view.clientHeight/2);
 $('center-map').onclick=centerD;$('fit-map').onclick=fitAll;
 function updateEditor(){
- editor.hidden=!state.admin;
+ editor.hidden=!state.admin||!mapAdminView;
  if(!state.admin&&editing){editing=false;selected.clear();render()}
 }
 $('edit-mode').onclick=async()=>{try{if(!state.admin||!(await rpc('is_admin')))return;if(!editing)modes.set('normal');editing=!editing;$('edit-mode').textContent=editing?'Готово':'Редактировать';selected.clear();render();if(editing)toast('Перетаскивайте ники; Shift: выделение рамкой, Ctrl: без привязки')}catch(e){toast(e.message,'error')}};
@@ -195,8 +196,8 @@ async function showPlayer(p){
  if(state.db){
    try{const {data}=await query(state.db.from('profiles').select('id,nickname,verified,role,avatar_path,last_seen_at,legend,appearance').eq('verified',true).ilike('nickname',p.name.replace(/[\%_]/g,'\\$&')).limit(3));const profile=data.find(q=>q.nickname.toLowerCase()===p.name.toLowerCase());if(profile)body.append(profileLabel(profile))}catch{}
  }
- if(state.staff){const reason=field('Причина скрытия / восстановления','input',{maxlength:1000,required:true});const action=btn(remoteHidden.has(p.name.toLowerCase())?'Восстановить ник':'Скрыть ник на карте',()=>working(action,async()=>{if(reason.input.value.trim().length<3)throw Error('Укажите причину');await rpc('moderate_map',{p_name:p.name,p_hide:!remoteHidden.has(p.name.toLowerCase()),p_reason:reason.input.value});close();await loadAdditions()}),'danger');body.append(reason.row,action)}
- if(state.admin){
+ if(state.staff)body.append(el('a',{class:'btn secondary',href:'moderation.html?section=map&nick='+encodeURIComponent(p.name)},'Модерация ника'));
+ if(state.admin&&mapAdminView){
   const desc=field('Описание','textarea',{maxlength:10000});desc.input.value=p.description||'';
   const col=field('Цвет','input',{value:p.color||'#000000',required:true});
   const layer=field('Слой','input',{type:'number',min:-10,max:90,step:1,value:p.layer??1,required:true});

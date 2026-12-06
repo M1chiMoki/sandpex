@@ -1,8 +1,8 @@
-import {favoritePhoto} from './profile-next.js?v=82';
+import {favoritePhoto} from './profile-next.js?v=83';
 import {uploadWithResume} from './resume-upload.js?v=82';
 import {collabDialog,coauthorBlock} from './collab-media.js?v=82';
-import {selfTag,selfTagButton,photoTagButton,bookmarkButton,savedPosts,pollPanel,reactionBar,attachDraft,outline} from './community-next.js?v=81';
-import {trustedPublisher,folderSummaries,folderLink,folderEditor,uploadFolderPlan,removeGalleryFiles,clearGalleryTransfers,imageReplyUrl,folderUrl,photoPath} from './gallery.js?v=82';
+import {selfTag,selfTagButton,photoTagButton,openPostFavorite,savedPosts,pollPanel,reactionBar,attachDraft,outline} from './community-next.js?v=83';
+import {trustedPublisher,folderSummaries,folderLink,folderEditor,uploadFolderPlan,removeGalleryFiles,clearGalleryTransfers,imageReplyUrl,folderUrl,photoPath} from './gallery.js?v=83';
 import {attachMentionPreview,closeMentionPreview} from './mention-preview.js?v=78';
 import {renderProfile,topUsers,suggested,peopleDirectory} from './social.js?v=78';
 import {richEditor,formattedPost,postTokenRegex} from './rich-editor.js?v=78';
@@ -113,7 +113,8 @@ function excerpt(body){return String(body||'').replace(/\[\[(?:photo:[^\]]+|vide
 function repostButton(post,reposted){const b=iconAction('share','Поделиться или сделать репост',()=>{const {body,close}=dialog('Поделиться постом');body.append(el('strong',{},post.title),btn('Копировать ссылку',()=>copyLink(urlFor(post.id)),'secondary'));if(state.profile){const rep=btn(reposted?'Отменить репост':'Репост в мой профиль',()=>working(rep,async()=>{if(!requireProfile())return;const result=await rpc('toggle_repost',{p_post:post.id});reposted=result.active;b.classList.toggle('active',reposted);b.querySelector('.action-count').textContent=result.count;post.repost_count=result.count;close();toast(reposted?'Репост добавлен в твой профиль':'Репост отменён')}),'primary');body.append(rep)}else body.append(btn('Войти для репоста',openAccount,'primary'))},post.repost_count||0,reposted);return b}
 function postMenu(post){const choices=[];const item=(icon,label,fn,danger=false)=>{const b=el('button',{type:'button',class:'post-menu-item'+(danger?' danger-text':''),onclick:()=>{menu.open=false;working(b,fn)}},glyph(icon),label);choices.push(b)};
  for(const [label,icon,action] of postCopyActions(post))item(icon,label,action);
- if(post.status==='approved'&&state.staff){item('pin',post.pinned?'Открепить':'Закрепить',async()=>{await rpc('set_post_pin',{p_id:post.id,p_pinned:!post.pinned});await loadFeed(true)});item('trash','Удалить из ленты',async()=>{const reason=prompt('Причина удаления поста из общей ленты');if(reason&&reason.trim().length>=3){await rpc('moderate_post',{p_id:post.id,p_reason:reason});await loadFeed(true);updateStats(true)}},true)}
+ if(post.status==='approved'&&state.profile)item('heart','В избранное',()=>openPostFavorite(post));
+ if(state.staff)item('flag','Модерация',()=>{location.href='moderation.html?section=posts&post='+post.id});
  if(state.profile?.id===post.author_id){item('edit','Редактировать',()=>editPost(post));item('trash','Удалить пост',async()=>{if(confirm('Удалить пост из общей ленты?')){await rpc('delete_own_post',{p_id:post.id});if(onlyPost===post.id){onlyPost=null;history.replaceState(null,'','saddit.html');updateHomeLink()}await loadFeed(true);updateStats(true);toast('Пост удалён')}},true)}else if(state.profile)item('flag','Пожаловаться',()=>openReport('Жалоба на пост: '+post.title,post.id));
  if(!choices.length)return null;const menu=el('details',{class:'post-menu'},el('summary',{class:'action-icon',title:'Действия с постом','aria-label':'Действия с постом'},glyph('dots')),el('div',{class:'post-menu-popover'},choices));return menu
 }
@@ -131,7 +132,7 @@ async function card(post,profiles,liked,reposted,folders=[],revision=null){
  if(revision)n.append(notice(revision.status==='pending'?'Правки ожидают проверки. Опубликованная версия сохранена.':'Правки отклонены. Опубликованная версия не изменена.'+(revision.reason?' Причина: '+revision.reason:'')));
  if(post.status==='approved'){
   const discussion=el('section',{class:'post-discussion',hidden:true}),comment=iconAction('chat','Обсуждение',()=>{if(!discussion.hidden){discussion.hidden=true;comment.setAttribute('aria-expanded','false');return}discussion.hidden=false;comment.setAttribute('aria-expanded','true');commentsPanel(post,discussion,folders)},post.comment_count||0);comment.classList.add('comment-btn');comment.setAttribute('aria-expanded','false');
-  n.append(el('div',{class:'post-actions'},likeButton('post',post.id,post.like_count,liked),repostButton(post,reposted),comment,bookmarkButton(post),selfTagButton(post),full?photoTagButton(post):null),discussion);
+  n.append(el('div',{class:'post-actions'},likeButton('post',post.id,post.like_count,liked),repostButton(post,reposted),comment,selfTagButton(post),full?photoTagButton(post):null),discussion);
   if(full&&(location.hash.startsWith('#comment-')||location.hash==='#discussion'||params.has('replyPhoto'))){discussion.hidden=false;comment.setAttribute('aria-expanded','true');setTimeout(()=>commentsPanel(post,discussion,folders),0)}
  }else n.append(post.reason?notice('Решение модерации: '+post.reason,'error'):notice('В рассмотрении. Пост виден только автору и модерации.','error'));
  return attachContext(n,()=>postCopyActions(post))
@@ -218,6 +219,7 @@ function postForm(post=null){
  const evidence=new URLSearchParams(location.search).get('nickname');if(!post&&evidence)title.input.value='Первое появление '+evidence;
  const draft=!post?attachDraft(title.input,text,f):null;const stagedGalleryPaths=new Set();let publishedGallery=false;
  d.addEventListener('close',()=>{draft?.close();if(!publishedGallery&&stagedGalleryPaths.size){const paths=[...stagedGalleryPaths];clearGalleryTransfers(paths);removeGalleryFiles(paths)}},{once:true});
+ if(!post)body.append(el('div',{class:'composer-tools'},btn('Совместные черновики',collabDialog,'secondary',true),el('a',{class:'btn secondary small',href:'videos.html',target:'_blank',rel:'noopener'},'Видеоархив')));
  body.append(notice(legend?'Этот пост можно опубликовать сразу.':post?.status==='approved'?'Правки отправятся на проверку. Опубликованная версия останется в ленте.':'Новые публикации проходят модерацию. Не публикуй личные данные без разрешения.',legend?'':'error'),f);
  d.addEventListener('close',()=>{album.dispose();text.dispose()},{once:true});text.refreshMentions();setupLimit(album,limitText);
  let saving=false;const editorArea=text.row.querySelector('.rich-area');
@@ -261,6 +263,6 @@ search.oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>{commun
 more.onclick=()=>loadFeed(false);
 window.addEventListener('sandpex:moderated',()=>{loadFeed(true);updateStats(true)});
 setInterval(()=>{if(!document.hidden&&state.ready)updateStats(true)},30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden&&state.ready)updateStats(true)});
-installHeader();const saved=btn('Закладки',savedPosts,'secondary',true);$('compose').parentElement.append(saved,btn('Совместные черновики',collabDialog,'secondary',true),el('a',{class:'btn secondary small',href:'videos.html'},'Видеоархив'));let composeRequested=new URLSearchParams(location.search).get('compose')==='1';
+installHeader();let composeRequested=new URLSearchParams(location.search).get('compose')==='1';
  loadNews($('news-sidebar'));let lastFeedAuth=null;
 subscribe(()=>{if(!state.ready)return;if(composeRequested&&state.profile&&state.terms){composeRequested=false;setTimeout(compose,0)}const p=state.profile,key=JSON.stringify([state.user?.id||null,p?.id,p?.nickname,p?.avatar_path,p?.verified,p?.legend,p?.role,p?.restricted,p?.appearance,p?.bio,state.terms,state.confirmed,state.staff,state.error]);if(key===lastFeedAuth)return;lastFeedAuth=key;loadFeed(true);updateStats(true);suggested($('suggested-users'))});init();

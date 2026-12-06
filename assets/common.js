@@ -404,9 +404,9 @@ export function mediaGrid(paths,{onReply=null,onTag=null,onFavorite=null,sizes={
   }grid.append(wrapper)
  }return grid
 }
-export async function openModeration(){
+export async function openModeration(target=null){
  if(!state.staff||!state.db){toast('Доступ только модерации','error');return}
- const {body}=dialog('Запросы · модерация');let type='nick';
+ const body=target instanceof HTMLElement?target:dialog('Запросы · модерация').body;let type='nick';
  const content=el('div',{class:'stack'}),tabs=el('div',{class:'row'});let renderVersion=0;
  const render=async()=>{const requestVersion=++renderVersion,viewType=type;
   tabs.replaceChildren(...[['nick','Ники'],['post','Посты'],['verification','Галочки']].map(([k,label])=>btn(label,()=>{type=k;render()},k===type?'primary':'secondary',true)));
@@ -433,11 +433,11 @@ export async function openModeration(){
       if(r.revision){args.p_updated_at=r.updated_at;await rpc('review_post_revision',args)}else await rpc({nick:'review_nick',post:'review_post',verification:'review_verification_badge'}[viewType],args);toast(yes?'Запрос принят':'Запрос отклонён');window.dispatchEvent(new CustomEvent('sandpex:moderated'));await render()
     });
     const accept=btn(viewType==='verification'?'Выдать галочку':'Принять',()=>act(true,accept),'primary',true),reject=btn('Отказать',()=>act(false,reject),'danger',true);
-    const ticket=tickets.find(t=>t.reference===r.id);card.append(...(choice?[choice]:[]),reason.row,el('div',{class:'row'},accept,reject,ticket?el('a',{class:'btn secondary small',href:'messages.html?tab=support&scope=all&ticket='+ticket.id},'Обращение #'+ticket.id):null));if(requestVersion!==renderVersion)return;content.append(card)
+    const ticket=tickets.find(t=>t.reference===r.id);card.append(...(choice?[choice]:[]),reason.row,el('div',{class:'row'},accept,reject,ticket?el('a',{class:'btn secondary small',href:'moderation.html?section=support&scope=all&ticket='+ticket.id},'Обращение #'+ticket.id):null));if(requestVersion!==renderVersion)return;content.append(card)
    }
   }catch(e){content.replaceChildren(notice(safeError(e),'error'))}
  };
- body.append(el('div',{class:'row'},el('a',{class:'btn secondary',href:'messages.html?tab=support'},'Жалобы и поддержка'),state.admin?el('a',{class:'btn secondary',href:'messages.html?audit=1'},'Проверка переписок'):null),tabs,content);render()
+ body.append(tabs,content);render()
 }
 export function applyTheme(theme){document.documentElement.dataset.theme=theme==='dark'?'dark':'light';preference('theme',document.documentElement.dataset.theme);document.documentElement.style.colorScheme=document.documentElement.dataset.theme;window.dispatchEvent(new Event('sandpex:theme'))}
 document.documentElement.dataset.theme=preference('theme')==='dark'?'dark':'light';
@@ -478,7 +478,7 @@ export function installHeader(){
  const account=$('account'),requests=$('requests'),nav=document.querySelector('.nav'),spacer=nav?.querySelector('.navspacer');
  updateHomeLink();window.addEventListener('popstate',updateHomeLink);window.addEventListener('pageshow',updateHomeLink);
  if(account){account.disabled=true;account.textContent='...';account.onclick=()=>{if(state.user&&state.profile&&state.terms)location.href='saddit.html?me=1';else openAccount()}}
- if(requests)requests.onclick=()=>state.staff?openModeration():openMfa(openModeration);
+ if(requests){requests.textContent='Модерация';requests.onclick=()=>location.href='moderation.html';}
  const make=(id,title,icon,href,action)=>{let b=$(id);if(!b){b=href?el('a',{id,class:'btn ghost nav-icon',href,title,'aria-label':title},icon):el('button',{id,class:'btn ghost nav-icon',type:'button',title,'aria-label':title},icon);nav.insertBefore(b,account||null)}else{b.textContent=icon;b.title=title;b.setAttribute('aria-label',title);b.classList.add('nav-icon')}if(action)b.onclick=action;return b};
  const chats=make('chat','Сообщения','▱','messages.html',()=>location.href='messages.html');
  make('notifications','Уведомления','♧',null,openNotifications);
@@ -489,11 +489,14 @@ export function installHeader(){
  watchNotifications();if(state.user){refreshBadges();if(state.profile&&state.terms)rpc('pulse').catch(()=>{})}else{if($('notifications'))infoBadge($('notifications'),0);if(requests)infoBadge(requests,0)}
  };
  subscribe(update);update();
- if(!document.querySelector('link[href*="next.css"]'))document.head.append(el('link',{rel:'stylesheet',href:'assets/next.css?v=82'}));
- import('./community-next.js?v=81').then(m=>{m.installCommunityHeader();subscribe(()=>document.dispatchEvent(new Event('sandpex:next-auth')))}).catch(e=>console.warn('Community tools unavailable',e));
+ if(!document.querySelector('link[href*="next.css"]'))document.head.append(el('link',{rel:'stylesheet',href:'assets/next.css?v=83'}));
+ import('./community-next.js?v=83').then(m=>{m.installCommunityHeader();subscribe(()=>document.dispatchEvent(new Event('sandpex:next-auth')))}).catch(e=>console.warn('Community tools unavailable',e));
  if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=81').catch(()=>{});
  let visitUser=null;const recordVisit=()=>{if(state.profile&&state.terms&&state.profile.id!==visitUser){visitUser=state.profile.id;rpc('record_project_visit').catch(()=>{});rpc('refresh_my_achievements').catch(()=>{})}};subscribe(recordVisit);recordVisit();
- window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();const install=btn('Установить SandPex',async()=>{await event.prompt();install.remove()},'secondary',true);install.title='Установить приложение';nav.insertBefore(install,account||null)},{once:true});
+ const installed=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;function installDismissed(){try{return Number(localStorage.getItem('sandpex-install-dismissed')||0)>Date.now()-7*86400000}catch{return false}}
+ function installBubble(action,ios=false){if(installed()||installDismissed()||document.querySelector('.install-bubble')||document.body.classList.contains('cosmos-page')||document.body.classList.contains('moderation-page'))return;const close=()=>{try{localStorage.setItem('sandpex-install-dismissed',String(Date.now()))}catch{}box.remove()};const box=el('aside',{class:'install-bubble',role:'region','aria-label':'Установка SandPex'},el('img',{src:'assets/pwa-192.png',alt:''}),el('div',{class:'install-bubble-copy'},el('strong',{},'SandPex на твоём устройстве'),el('small',{},ios?'Открой меню «Поделиться» и выбери «На экран Домой».':'Открывай архив как приложение — в одно нажатие.')),action?btn('Установить',async()=>{try{await action()}finally{close()}},'primary',true):null,btn('✕',close,'ghost',true));document.body.append(box)}
+ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();installBubble(()=>event.prompt())},{once:true});if(/iPad|iPhone|iPod/.test(navigator.userAgent)&&!installed())setTimeout(()=>installBubble(null,true),1200);
+
  if(!preference('cookies')){const box=el('aside',{class:'cookie-banner',role:'region','aria-label':'Файлы cookie'},el('div',{},el('strong',{},'Файлы cookie'),el('p',{},'Мы сохраняем тему и настройки на этом устройстве. Рекламных и аналитических cookie нет.')),el('a',{class:'textlink',href:'terms.html'},'Подробнее'));const ok=btn('Понятно',()=>{preference('cookies','essential');box.remove()},'primary',true);box.append(ok);document.body.append(box)}
 
  window.addEventListener('sandpex:moderated',refreshBadges);
