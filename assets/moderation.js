@@ -1,7 +1,7 @@
 import {el,btn,field,notice,empty,toast,working,state,query,rpc,init,subscribe,installHeader,openAccount,openMfa,openModeration,getStats,profileLabel,avatar,getProfiles,dateText,refreshAuth} from './common.js?v=78';
 import {reviewTags,announcementManager} from './community-next.js?v=83';
 import {moderationDialog,findProfile,supportPage,auditPage,auditLog} from './social.js?v=83';
-import {editConnections} from './connection-editor.js?v=83';
+import {editConnections} from './connection-editor.js?v=88';
 import {getEventPreview,setEventPreview} from './events.js?v=69';
 const params=new URLSearchParams(location.search),section=params.get('section')||'overview',main=document.getElementById('moderation-main');
 const sections=[['overview','◈','Обзор','Сводка и разделы'],['requests','▤','Заявки','Ники, посты и галочки'],['tags','⌖','Отметки «Я»','Проверка отметок на фото'],['players','◎','Игроки','Роли, галочки, ограничения'],['posts','▧','Публикации','Управление лентой'],['map','✳','Карта игроков','Скрытие, восстановление, AKA'],['connections','✦','Связи игроков','Управление созвездиями'],['support','▱','Обращения','Жалобы и поддержка'],['announcements','◉','Объявления','Публичные сообщения'],['events','✧','Праздники','Оформление событий'],['audit','◉','Проверка переписок','Защищённый режим'],['log','☷','Журнал аудита','История действий']];
