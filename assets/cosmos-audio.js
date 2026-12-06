@@ -16,8 +16,8 @@ function savedScore(){try{const p=JSON.parse(localStorage.getItem(POSITION_KEY))
 export class CosmosAudio{
  constructor(onUpdate=()=>{},onError=()=>{}){
   this.onUpdate=onUpdate;this.onError=onError;this.disposed=false;this.ctx=null;this.lastSave=0;this.switching=false;this.wanted=false;this.generation=0;this.started=false;
-  this.media=new Audio();this.media.loop=false;this.media.preload='metadata';this.media.volume=.9;this.media.id='cosmos-ambient-player';this.media.hidden=true;this.media.setAttribute('aria-hidden','true');document.body.append(this.media);
-  this.wind=new Audio(new URL('./cosmos-wind-intro.mp3?v=88',import.meta.url).href);this.wind.preload='none';this.wind.volume=.9;this.wind.hidden=true;this.wind.id='cosmos-wind-player';this.wind.setAttribute('aria-hidden','true');document.body.append(this.wind);
+  this.media=new Audio();this.media.loop=false;this.media.preload='metadata';this.media.volume=.83;this.media.id='cosmos-ambient-player';this.media.hidden=true;this.media.setAttribute('aria-hidden','true');document.body.append(this.media);
+  this.wind=new Audio(new URL('./cosmos-wind-intro.mp3?v=88',import.meta.url).href);this.wind.preload='none';this.wind.volume=.35;this.wind.hidden=true;this.wind.id='cosmos-wind-player';this.wind.setAttribute('aria-hidden','true');document.body.append(this.wind);
   try{this.windPosition=Math.min(WIND_END,Math.max(0,Number(localStorage.getItem(WIND_KEY))||0))}catch{this.windPosition=0}
   this.windStarted=false;this.wind.addEventListener('ended',()=>{this.windPosition=WIND_END;this.saveWind()});this.wind.addEventListener('timeupdate',()=>this.saveWind());
   this.media.addEventListener('loadedmetadata',()=>{if(this.disposed)return;this.switching=false;if(this.pendingSeek!==null){const t=this.pendingSeek;this.pendingSeek=null;try{this.media.currentTime=Math.max(0,Math.min(t,Math.max(0,this.media.duration-.05)))}catch{this.pendingSeek=t}}this.update()});
@@ -34,7 +34,7 @@ export class CosmosAudio{
  get active(){return byId(this.trackId)}
  info(){const pending=this.pendingSeek;return {id:this.trackId,title:this.active.title,duration:Number.isFinite(this.media.duration)&&!this.switching?this.media.duration:this.active.duration,time:pending!==null?pending:(this.switching?0:this.media.currentTime||0),playing:this.wanted&&!this.media.paused}}
  update(){if(!this.disposed)this.onUpdate(this.info())}
- load(id,pos=0){this.switching=true;this.generation++;this.media.pause();this.trackId=id;this.pendingSeek=Math.max(0,Math.min(pos,byId(id).duration-.05));this.media.src=new URL('./cosmos-'+id+'.mp3?v=89',import.meta.url).href;this.media.load();this.update()}
+ load(id,pos=0){this.switching=true;this.generation++;this.media.pause();this.trackId=id;this.pendingSeek=Math.max(0,Math.min(pos,byId(id).duration-.05));this.media.src=new URL('./cosmos-'+id+'.mp3?v=90',import.meta.url).href;this.media.load();this.update()}
  saveWind(){if(this.disposed||!this.windStarted)return;this.windPosition=this.wind.ended?WIND_END:Math.max(this.windPosition,Math.min(WIND_END,this.wind.currentTime||0));try{localStorage.setItem(WIND_KEY,String(this.windPosition))}catch{}}
  save(){this.saveWind();if(this.disposed||!this.started)return;const {time}=this.info();if(!Number.isFinite(time)||time<0)return;try{localStorage.setItem(POSITION_KEY,JSON.stringify({id:this.trackId,time,queue:this.queue,history:this.history.slice(-20)}));this.lastSave=Date.now()}catch{}}
  startWind(){if(this.windPosition>=WIND_END)return;if(!this.windStarted){try{this.wind.currentTime=this.windPosition}catch{}}this.wind.play().then(()=>{this.windStarted=true;this.saveWind();if(!this.wanted)this.wind.pause()}).catch(()=>{})}

@@ -1,5 +1,5 @@
 import {el,btn,dialog,field,notice,empty,toast,working,state,query,rpc,requireProfile,init,subscribe,installHeader} from './common.js?v=78';
-import {CosmosAudio,COSMOS_TRACKS} from './cosmos-audio.js?v=89';
+import {CosmosAudio,COSMOS_TRACKS} from './cosmos-audio.js?v=90';
 const $=id=>document.getElementById(id),canvas=$('cosmos-canvas'),wrap=$('cosmos-stage'),ctx=canvas.getContext('2d',{alpha:false}),root='mrsnowpaw';
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n)),mix=(a,b,t)=>a+(b-a)*t,ease=t=>1-Math.pow(1-clamp(t,0,1),3),lower=s=>s.toLowerCase();
 const nodes=new Map([[root,{name:'MrSnowPaw',x:0,y:0,z:0,from:[0,0,0],born:0}]]),edges=new Map();
@@ -25,7 +25,6 @@ function changeZoom(factor){zoomTarget=clamp(zoomTarget*factor,.30,4);if(reduce)
 function at(n,t){const p=ease((t-n.born)/1150);return [mix(n.from[0],n.x,p),mix(n.from[1],n.y,p),mix(n.from[2],n.z,p)]}
 // A small set of cached, layered stellar sprites keeps each frame inexpensive.
 function starSprite(warm,focused=false){const c=document.createElement('canvas');c.width=c.height=160;const g=c.getContext('2d'),m=80;const rgb=warm?'255,133,190':'132,192,255',hot=warm?'255,221,233':'225,245,255';let glow=g.createRadialGradient(m,m,0,m,m,76);for(const [x,a] of [[0,.82],[.085,.76],[.19,.25],[.38,.10],[.67,.028],[1,0]])glow.addColorStop(x,'rgba('+rgb+','+a+')');g.fillStyle=glow;g.fillRect(0,0,160,160);
- for(const [angle,length,width,opacity] of [[0,72,2.4,.76],[Math.PI/2,58,2,.66],[Math.PI/4,31,1.3,.24],[-Math.PI/4,31,1.3,.24]]){g.save();g.translate(m,m);g.rotate(angle);const beam=g.createLinearGradient(-length,0,length,0);beam.addColorStop(0,'rgba('+rgb+',0)');beam.addColorStop(.43,'rgba('+rgb+','+opacity*.55+')');beam.addColorStop(.5,'rgba('+hot+','+opacity+')');beam.addColorStop(.57,'rgba('+rgb+','+opacity*.55+')');beam.addColorStop(1,'rgba('+rgb+',0)');g.fillStyle=beam;g.beginPath();g.moveTo(-length,0);g.lineTo(0,-width);g.lineTo(length,0);g.lineTo(0,width);g.closePath();g.fill();g.restore()}
  const core=g.createRadialGradient(m-1,m-1,0,m,m,13);core.addColorStop(0,'#ffffff');core.addColorStop(.25,'#ffffff');core.addColorStop(.5,'rgba('+hot+',.97)');core.addColorStop(.75,'rgba('+rgb+',.6)');core.addColorStop(1,'rgba('+rgb+',0)');g.fillStyle=core;g.fillRect(67,67,26,26);return c}
 const starSprites=[starSprite(false),starSprite(true)];
 function edgeId(a,b){return JSON.stringify([a,b].sort())}
@@ -54,7 +53,7 @@ function draw(t){frame=0;const W=wrap.clientWidth,H=wrap.clientHeight;if(!W||!H)
  if(linkFrom){const p=points.get(linkFrom),q=linkPointer;if(p&&p.s>0&&q){ctx.strokeStyle='#e4a5df';ctx.globalAlpha=.72;ctx.lineWidth=1.35;ctx.setLineDash([5,6]);ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y);ctx.stroke();ctx.setLineDash([]);ctx.globalAlpha=1}}
  screen=[];const sorted=[...nodes.entries()].sort((a,b)=>points.get(b[0]).z-points.get(a[0]).z),labelCells=new Set(),dense=nodes.size>110;
  for(const [key,n] of sorted){const p=points.get(key);if(p.s<=0||p.x<-80||p.y<-80||p.x>W+80||p.y>H+80)continue;const focus=key===selected,founder=key===root,linking=key===linkFrom,sz=clamp((founder?10:6.7)*p.s,3,14),opacity=clamp(1-p.z/1500,.48,1),birth=n.born?ease((t-n.born)/850):1;ctx.globalAlpha=opacity*birth;const r=sz*(focus||linking?6.7:5.7);ctx.drawImage(starSprites[founder?1:0],p.x-r,p.y-r,2*r,2*r);
- if(focus||linking){ctx.strokeStyle=linking?'#dca4ffba':'#b4d7ff7c';ctx.lineWidth=1;ctx.beginPath();ctx.arc(p.x,p.y,sz+7,0,Math.PI*2);ctx.stroke();ctx.strokeStyle='#f7d8ed66';for(let i=0;i<4;i++){const a=i*Math.PI/2;ctx.beginPath();ctx.moveTo(p.x+Math.cos(a)*(sz+7),p.y+Math.sin(a)*(sz+7));ctx.lineTo(p.x+Math.cos(a)*(sz+11),p.y+Math.sin(a)*(sz+11));ctx.stroke()}}
+ if(focus||linking){ctx.strokeStyle=linking?'#dca4ffba':'#b4d7ff7c';ctx.lineWidth=1;ctx.beginPath();ctx.arc(p.x,p.y,sz+7,0,Math.PI*2);ctx.stroke();}
  let tw=0;const cell=Math.floor(p.x/105)+':'+Math.floor(p.y/31);if(focus||founder||linking||!dense||p.s>1.3&&!labelCells.has(cell)){labelCells.add(cell);ctx.font=(focus?'650 ':'500 ')+Math.round(clamp(13*p.s,11,18))+'px system-ui';ctx.textAlign='center';ctx.textBaseline='top';tw=ctx.measureText(n.name).width;ctx.fillStyle='#06101dc9';ctx.fillRect(p.x-tw/2-5,p.y+sz+8,tw+10,20);ctx.fillStyle=founder?'#ffdce9':'#e5f1ff';ctx.fillText(n.name,p.x,p.y+sz+10)}
  screen.push({key,x:p.x,y:p.y,r:Math.max(14,sz+9),tw});ctx.globalAlpha=1}
  if(moving||auto||drag||cameraFlight||settling||viewSettling||panning||Math.hypot(...velocity)>.0005||mode2D&&Math.hypot(...panVelocity)>.1)schedule()
