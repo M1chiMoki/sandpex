@@ -475,6 +475,22 @@ export function updateHomeLink(){
  if(home||document.body.classList.contains('map-page')){existing?.remove();return}
  if(!existing)nav.prepend(el('a',{class:'nav-home',href:'saddit.html',title:'На главную: воспоминания'},glyph('arrow'),el('span',{},'На главную')));
 }
+// Keep the full set of site actions without letting the phone header wrap.
+function installPhoneNavigation(nav){
+ if(!nav||nav.classList.contains('phone-ready'))return;
+ const query=matchMedia('(max-width: 850px)'),menu=el('details',{class:'phone-nav'}),summary=el('summary',{'aria-label':'Меню сайта',title:'Меню сайта'}),svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
+ for(const y of [6,12,18]){const line=document.createElementNS(svg.namespaceURI,'path');line.setAttribute('d','M4 '+y+'h16');svg.append(line)}summary.append(svg);
+ const panel=el('div',{class:'phone-nav-panel'}),settingsLink=el('a',{class:'btn ghost phone-settings',href:'settings.html'},'⚙ Настройки');
+ const movable=[nav.querySelector('.navlinks'),$('add-nick'),$('chess-link'),$('requests')].filter(Boolean).map(node=>{const marker=document.createComment('phone-nav');node.before(marker);return {node,marker}});
+ menu.append(summary,panel);nav.append(menu);
+ function arrange(){menu.open=false;nav.classList.toggle('phone-ready',query.matches);if(query.matches){for(const {node} of movable)panel.append(node);panel.append(settingsLink)}else for(const {node,marker} of movable)marker.after(node)}
+ arrange();query.addEventListener('change',arrange);
+ panel.addEventListener('click',e=>{if(e.target.closest('a,button'))menu.open=false});
+ document.addEventListener('pointerdown',e=>{if(menu.open&&!menu.contains(e.target))menu.open=false},true);
+ menu.addEventListener('keydown',e=>{if(e.key==='Escape'){menu.open=false;summary.focus()}});
+ if(!document.querySelector('link[href*="mobile.css"]'))document.head.append(el('link',{rel:'stylesheet',href:'assets/mobile.css?v=99'}));
+}
 export function installHeader(){
  const account=$('account'),requests=$('requests'),nav=document.querySelector('.nav'),spacer=nav?.querySelector('.navspacer');
  updateHomeLink();window.addEventListener('popstate',updateHomeLink);window.addEventListener('pageshow',updateHomeLink);
@@ -483,9 +499,9 @@ export function installHeader(){
  const make=(id,title,icon,href,action)=>{let b=$(id);if(!b){b=href?el('a',{id,class:'btn ghost nav-icon',href,title,'aria-label':title},icon):el('button',{id,class:'btn ghost nav-icon',type:'button',title,'aria-label':title},icon);nav.insertBefore(b,account||null)}else{b.textContent=icon;b.title=title;b.setAttribute('aria-label',title);b.classList.add('nav-icon')}if(action)b.onclick=action;return b};
  const chats=make('chat','Сообщения','▱','messages.html',()=>location.href='messages.html');
  make('notifications','Уведомления','♧',null,openNotifications);
- const settings=make('settings','Настройки','⚙','settings.html',null);const mobile=matchMedia('(max-width: 850px)');const placeSettings=()=>{settings.classList.toggle('floating-settings',!mobile.matches);if(mobile.matches)nav.append(settings);else document.body.append(settings)};placeSettings();mobile.addEventListener('change',placeSettings);$('support-link')?.remove();
+ const settings=make('settings','Настройки','⚙','settings.html',null);const mobile=matchMedia('(max-width: 850px)');const placeSettings=()=>{settings.classList.toggle('floating-settings',!mobile.matches);if(mobile.matches)nav.append(settings);else document.body.append(settings)};placeSettings();mobile.addEventListener('change',placeSettings);$('support-link')?.remove();installPhoneNavigation(nav);
  const update=()=>{
- if(account){account.disabled=!state.ready;if(state.ready){account.replaceChildren((state.profile?.avatar_path?avatar(state.profile):el('span',{class:'account-icon','aria-hidden':'true'})),el('span',{class:'account-name'},state.profile?.nickname||(state.error?'Повторить':state.user?'Профиль':'Войти')));account.title=state.user?'Мой профиль':'Войти'}else account.textContent='...'}
+ if(account){account.disabled=!state.ready;if(state.ready){account.replaceChildren((state.profile?.avatar_path?avatar(state.profile):el('span',{class:'account-icon','aria-hidden':'true'})),el('span',{class:'account-name'},state.profile?.nickname||(state.error?'Повторить':state.user?'Профиль':'Войти')));account.title=state.user?'Мой профиль':'Войти';account.dataset.signedIn=String(!!(state.profile&&state.terms))}else account.textContent='...'}
  if(requests)requests.hidden=!(state.staff||state.owner||['admin','moder'].includes(state.profile?.role));setEventAdmin(state.admin);
  watchNotifications();if(state.user){refreshBadges();if(state.profile&&state.terms)rpc('pulse').catch(()=>{})}else{if($('notifications'))infoBadge($('notifications'),0);if(requests)infoBadge(requests,0)}
  };

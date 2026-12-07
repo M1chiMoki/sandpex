@@ -44,3 +44,5 @@
 
 /* Keep the selected nickname on one line even for long player names. */
 .cosmos-card-head h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal;word-break:normal;line-height:1.28}
+
+.cosmos-title h1 .cosmos-title-project{font:inherit;letter-spacing:inherit;color:inherit}

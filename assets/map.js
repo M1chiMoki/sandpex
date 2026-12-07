@@ -288,9 +288,11 @@ async function refreshChessAccess(){
 }
 installHeader();subscribe(()=>{updateEditor();loadAdditions();refreshChessAccess()});
 window.addEventListener('focus',refreshChessAccess);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshChessAccess()});
-const hud=$('hud-content'),hudToggle=$('hud-toggle');
-function setHud(open){hud.hidden=!open;hudToggle.setAttribute('aria-expanded',String(open));hudToggle.textContent=open?'Скрыть панель ▴':'Показать панель ▾';try{localStorage.setItem('sandpex-hud',open?'open':'closed')}catch{}}
-let hudOpen=true;try{hudOpen=localStorage.getItem('sandpex-hud')!=='closed'}catch{}setHud(hudOpen);hudToggle.onclick=()=>setHud(hud.hidden);
+const hud=$('hud-content'),hudToggle=$('hud-toggle'),phoneHud=matchMedia('(max-width:850px)');
+function hudKey(){return phoneHud.matches?'sandpex-hud-phone':'sandpex-hud'}
+function setHud(open){hud.hidden=!open&&!phoneHud.matches;hud.classList.toggle('phone-stats-collapsed',phoneHud.matches&&!open);hudToggle.setAttribute('aria-expanded',String(open));hudToggle.textContent=phoneHud.matches?(open?'Статистика ▴':'Статистика ▾'):(open?'Скрыть панель ▴':'Показать панель ▾');try{localStorage.setItem(hudKey(),open?'open':'closed')}catch{}}
+function restoreHud(){let open=!phoneHud.matches;try{const saved=localStorage.getItem(hudKey());if(saved)open=saved==='open'}catch{}setHud(open)}
+restoreHud();phoneHud.addEventListener('change',restoreHud);hudToggle.onclick=()=>setHud(hudToggle.getAttribute('aria-expanded')!=='true');
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedule()});
 const fontReady=document.fonts?Promise.all([document.fonts.load(FONT),document.fonts.load(FONT_SIZE+'px '+fontOptions.minecraft)]).then(()=>{widths.clear();meter.font=FONT}).catch(()=>{}):Promise.resolve();
 adjustShell();new ResizeObserver(adjustShell).observe(document.querySelector('.nav'));centerD(true);
