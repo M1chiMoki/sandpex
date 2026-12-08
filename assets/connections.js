@@ -1,7 +1,7 @@
 import {el,btn,dialog,field,notice,empty,toast,working,state,query,rpc,requireProfile,init,subscribe,installHeader} from './common.js?v=78';
 import {CosmosAudio,COSMOS_TRACKS,CosmosEffects} from './cosmos-audio.js?v=92';
 import {StellarRenderer} from './cosmos-stars.js?v=105';
-import {gravityField,gravityOffset,bendLight,drawBlackHole,HOLE_EXTENT} from './cosmos-void.js?v=109';
+import {gravityField,gravityOffset,bendLight,drawBlackHole,HOLE_EXTENT} from './cosmos-void.js?v=110';
 const $=id=>document.getElementById(id),canvas=$('cosmos-canvas'),wrap=$('cosmos-stage'),ctx=canvas.getContext('2d',{alpha:false}),root='mrsnowpaw';
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n)),mix=(a,b,t)=>a+(b-a)*t,ease=t=>1-Math.pow(1-clamp(t,0,1),3),lower=s=>s.toLowerCase();
 const nodes=new Map([[root,{name:'MrSnowPaw',x:0,y:0,z:0,from:[0,0,0],born:0}]]),edges=new Map();
@@ -108,8 +108,8 @@ function blendStellarColor(a,b,t){const ca=colorRgb(a),cb=colorRgb(b);return '#'
 function colorFor(key){const n=nodes.get(key);if(n?.blackHole)return '#f68d42';if(n?.color)return n.color;if(key===root)return '#ff365e';const degree=degrees.get(key)||0,i=scaleColors.findIndex(([count])=>count>=degree);if(i===0)return scaleColors[0][1];if(i<0)return scaleColors.at(-1)[1];const [lo,first]=scaleColors[i-1],[hi,second]=scaleColors[i],t=clamp((degree-lo)/(hi-lo),0,1),a=colorRgb(first),b=colorRgb(second);return '#'+a.map((c,k)=>Math.round(mix(c,b[k],t)).toString(16).padStart(2,'0')).join('')}
 function spriteFor(key){const item=styles.get(key)||(()=>{const bucket=colorRgb(colorFor(key)).map(v=>Math.min(255,Math.round(v/4)*4)),id=bucket.join(','),v={id,bucket};styles.set(key,v);return v})();const {id,bucket}=item;if(!starSprites.has(id)){if(starSprites.size>=96)starSprites.delete(starSprites.keys().next().value);starSprites.set(id,starSprite(bucket))}return starSprites.get(id)}
 const sphereSurfaces=new Map(),lastSphereSurface=new Map();let fallbackSurfaceBudget=1;
-function starWorldRadius(key){return nodes.get(key)?.blackHole?90:key===root?25:5.7+16*(1-Math.exp(-(degrees.get(key)||0)/23))}
-function apparentRadius(key,p,W,H){const world=starWorldRadius(key);if(nodes.get(key)?.blackHole){const scale=free?(p.z>world?1/Math.sqrt(Math.max(.04,1-(world/p.z)**2)):2):1;return clamp(world*p.s*scale,mobileGPU?5.5:5.2,free?Math.max(W,H)*1.8:mode2D?105:360)}if(!free)return clamp(world*p.s,key===root?1.8:W<=850?1.7:.8,mode2D?(key===root?33:clamp(world*1.35,12,29)):(key===root?120:clamp(world*5,35,105)));const correction=p.z>world?1/Math.sqrt(Math.max(.035,1-(world/p.z)**2)):2;return clamp(world*p.s*correction,key===root?1.8:.8,Math.max(W,H)*1.8)}
+function starWorldRadius(key){return nodes.get(key)?.blackHole?73:key===root?25:5.7+16*(1-Math.exp(-(degrees.get(key)||0)/23))}
+function apparentRadius(key,p,W,H){const world=starWorldRadius(key);if(nodes.get(key)?.blackHole){const scale=free?(p.z>world?1/Math.sqrt(Math.max(.04,1-(world/p.z)**2)):2):1;return clamp(world*p.s*scale,mobileGPU?4.5:4.3,free?Math.max(W,H)*1.5:mode2D?85:292)}if(!free)return clamp(world*p.s,key===root?1.8:W<=850?1.7:.8,mode2D?(key===root?33:clamp(world*1.35,12,29)):(key===root?120:clamp(world*5,35,105)));const correction=p.z>world?1/Math.sqrt(Math.max(.035,1-(world/p.z)**2)):2;return clamp(world*p.s*correction,key===root?1.8:.8,Math.max(W,H)*1.8)}
 function sphereSurface(key,point){
  const dx=free?eye[0]-point[0]:-projection.forward[0],dy=free?eye[1]-point[1]:-projection.forward[1],dz=free?eye[2]-point[2]:-projection.forward[2],dist=Math.max(.001,Math.hypot(dx,dy,dz)),longitude=Math.atan2(dx,dz),latitude=Math.asin(clamp(dy/dist,-1,1)),a=Math.round(longitude*(mobileGPU?5:12))/(mobileGPU?5:12),b=Math.round(latitude*(mobileGPU?5:12))/(mobileGPU?5:12),color=colorFor(key),cacheKey=key+'|'+color+'|'+a+'|'+b;
  if(sphereSurfaces.has(cacheKey))return sphereSurfaces.get(cacheKey);
@@ -318,7 +318,7 @@ function draw(t){frame=0;const W=wrap.clientWidth,H=wrap.clientHeight;if(!W||!H)
  for(const {key,n,p,focus,founder,linking,sz,opacity} of visible){
   if(!n.blackHole&&holes.some(h=>h!==p&&(!mode2D?h.z<p.z:true)&&Math.hypot(p.x-h.x,p.y-h.y)<h.radius*.95))continue;
   ctx.globalAlpha=opacity;
-  if(n.appearing&&n.born&&t-n.born<1150){const f=clamp((t-n.born)/1150,0,1);ctx.globalAlpha=(1-f)*.5;ctx.strokeStyle='#b9ccff';ctx.lineWidth=1;ctx.beginPath();ctx.arc(p.x,p.y,sz+4+38*f,0,Math.PI*2);ctx.stroke();ctx.globalAlpha=opacity}
+  if(!n.blackHole&&n.appearing&&n.born&&t-n.born<1150){const f=clamp((t-n.born)/1150,0,1);ctx.globalAlpha=(1-f)*.5;ctx.strokeStyle='#b9ccff';ctx.lineWidth=1;ctx.beginPath();ctx.arc(p.x,p.y,sz+4+38*f,0,Math.PI*2);ctx.stroke();ctx.globalAlpha=opacity}
  if((focus||linking)&&(!free||sz<100)&&!n.blackHole){ctx.strokeStyle=linking?'#dca4ff9c':'#b4d7ff58';ctx.lineWidth=.85;ctx.beginPath();ctx.arc(p.x,p.y,sz+7,0,Math.PI*2);ctx.stroke();}
  let tw=0;const cell=Math.floor(p.x/105)+':'+Math.floor(p.y/31);if(focus||linking||n.blackHole||(founder&&p.s>.12)||p.s>(W<=850?.20:.27)&&!labelCells.has(cell)&&(!dense||p.s>.65)){labelCells.add(cell);ctx.font=(focus?'650 ':'500 ')+Math.round(clamp(13*p.s,11,18))+'px system-ui';ctx.textAlign='center';ctx.textBaseline='top';tw=ctx.measureText(n.name).width;ctx.strokeStyle='#07111d99';ctx.lineWidth=2;ctx.lineJoin='round';if(!mobileGPU||focus||founder)ctx.strokeText(n.name,p.x,p.y+sz+10);ctx.fillStyle=founder?'#f0f6ff':'#e5f1ff';ctx.fillText(n.name,p.x,p.y+sz+10)}
  screen.push({key,x:p.x,y:p.y,r:Math.max(14,sz+9),tw,labelY:p.y+sz+10});ctx.globalAlpha=1}

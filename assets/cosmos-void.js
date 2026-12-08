@@ -90,14 +90,12 @@ function discLight(b,x,y,n,t){
   const radius=1/(u*CRIT),envelope=smooth(1.13,1.30,radius)*(1-smooth(2.62,3.8,radius));if(envelope<.001)continue;
   const az=Math.atan2(rad[1]*Math.sin(theta),rad[0]*Math.sin(theta)),side=rad[0]*n[1]-rad[1]*n[0],
    flow=t*.20/Math.pow(radius,.7),swirl=az+radius*.64-flow,
-   texture=.77+.13*Math.sin(radius*57+Math.sin(swirl*5)*1.6)+.08*Math.sin(radius*96-swirl*13)+.10*Math.sin(swirl*7+radius*8),
+   texture=.78+.12*Math.sin(radius*29+Math.sin(swirl*5)*3.1-swirl*7)+.07*Math.sin(radius*53-swirl*13)+.10*Math.sin(swirl*7+radius*8),
    doppler=.66+.58*(.5+.5*side*Math.sign(Math.sin(theta))),
    glow=envelope*Math.pow(1.16/radius,1.45)*texture*doppler*(k?.76:1);
   energy=energy*(1-envelope*.85)+glow;
   heat=Math.max(heat,glow*(1-smooth(1.3,2.4,radius)));
  }
- const ring=Math.exp(-Math.pow((b-1.008)/.015,2))*.62,halo=Math.exp(-Math.abs(b-1.01)*17)*.085;
- energy+=ring+halo;heat+=ring*.85;
  const cover=1-smooth(.993,1.007,b),aout=clamp(cover+(1-cover)*(1-Math.exp(-energy*2.7)),0,1),
   light=1-Math.exp(-energy*3.1),white=clamp(heat*1.6,0,1);
  return [(.99*light)*aout,(light*(.32+.61*white))*aout,(light*(.105+.71*white))*aout,aout]
@@ -143,7 +141,7 @@ void main(){
    if(envelope>.001){
     float az=atan(rad.y*sin(theta),rad.x*sin(theta)),side=rad.x*uNormal.y-rad.y*uNormal.x;
     float swirl=az+radius*.64-uTime*.20/pow(radius,.7);
-    float tex=.77+.13*sin(radius*57.+sin(swirl*5.)*1.6)+.08*sin(radius*96.-swirl*13.)+.10*sin(swirl*7.+radius*8.);
+    float tex=.78+.12*sin(radius*29.+sin(swirl*5.)*3.1-swirl*7.)+.07*sin(radius*53.-swirl*13.)+.10*sin(swirl*7.+radius*8.);
     float doppler=.66+.58*(.5+.5*side*sign(sin(theta)));
     float glow=envelope*pow(1.16/radius,1.45)*tex*doppler*(k==1?.76:1.);
     energy=energy*(1.-envelope*.85)+glow;
@@ -151,8 +149,6 @@ void main(){
    }
   }
  }
- float ring=exp(-pow(abs(b-1.008)/.015,2.))*.62,halo=exp(-abs(b-1.01)*17.)*.085;
- energy+=ring+halo;heat+=ring*.85;
  float cover=1.-smoothstep(.993,1.007,b);
  float alpha=clamp(cover+(1.-cover)*(1.-exp(-energy*2.7)),0.,1.);
  float light=1.-exp(-energy*3.1),white=clamp(heat*1.6,0.,1.);
