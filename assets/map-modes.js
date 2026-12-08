@@ -14,4 +14,63 @@ export function discoveryField(p){
  const value=p.first_seen||'',display=value.length===4?value+' г.':value?new Date(value+'T12:00:00Z').toLocaleDateString('ru-RU',{year:'numeric',month:'long',day:'numeric'}):'дата неизвестна';
  const b=el('button',{class:'archive-date',type:'button'},'Впервые был замечен: '+display);b.onclick=()=>{const {body}=dialog('Первое обнаружение');body.append(el('p',{},'Информация о первом появлении может быть неточной из-за малого количества доступных скриншотов и архивных публикаций. Мы указываем дату самого раннего известного упоминания, а не дату регистрации игрока.'),...(p.first_seen_source?[el('p',{class:'muted smalltext'},'Источник: '+p.first_seen_source)]:[]),el('p',{},'Есть скриншоты с этим игроком раньше? Напишите нам об этом!'),el('a',{class:'btn primary',href:'saddit.html?compose=1&nickname='+encodeURIComponent(p.name)},'Создать пост'))};return b
 }
-export async function installAliases(p,title,body){if(!state.db)return;const nick=lower(p.name),canEdit=!!state.staff||!!(state.profile?.verified&&lower(state.profile.nickname)===nick);let rows=[];const label=el('button',{type:'button',class:'aka-label'},'AKA');const edit=btn('Другие аккаунты',()=>open(),'ghost',true);async function refresh(){const {data}=await query(state.db.from('map_aliases').select('alias').eq('nickname',nick).order('alias'));rows=data;label.remove();if(rows.length)title.append(' ',label)}async function open(){const {body:b}=dialog('Другие аккаунты: '+p.name),list=el('div',{class:'stack'});b.append(list);function render(){list.replaceChildren();for(const r of rows){const remove=btn('Удалить',()=>working(remove,async()=>{await query(state.db.from('map_aliases').delete().eq('nickname',nick).eq('alias',r.alias));await refresh();render()}),'ghost',true);list.append(el('div',{class:'row spread'},el('strong',{},r.alias),canEdit?remove:null))}if(!rows.length)list.append(empty('Другие аккаунты не указаны.'))}render();if(canEdit){const f=field('Никнейм','input',{maxlength:100});const add=btn('Добавить',()=>working(add,async()=>{const alias=f.input.value.trim();if(!alias)throw Error('Введите ник');await query(state.db.from('map_aliases').insert({nickname:nick,alias}));f.input.value='';await refresh();render()}),'primary');b.append(f.row,add)}}label.onclick=open;try{await refresh();if(canEdit)body.append(edit)}catch(e){console.warn('AKA unavailable',e.message)}}
+// A single stored relationship is projected from both directions. The original
+// ownership/RLS rules remain intact; no second, potentially divergent row is needed.
+const aliasPattern=value=>value.replace(/[\\%_]/g,'\\$&');
+export function canEditAliasOwner(nickname){
+ return !!state.staff||!!(state.profile?.verified&&!state.profile.restricted&&lower(state.profile.nickname)===lower(nickname));
+}
+export function groupAliasRows(nickname,records,lookupName=()=>null){
+ const key=lower(nickname),groups=new Map();
+ for(const r of records){
+  const owner=lower(r.nickname),aliasKey=lower(r.alias);
+  if(owner!==key&&aliasKey!==key)continue;
+  const other=owner===key?aliasKey:owner;if(other===key)continue;
+  let item=groups.get(other);
+  if(!item){item={key:other,name:lookupName(other)||(owner===key?r.alias:r.nickname),records:[]};groups.set(other,item)}
+  if(owner===key&&!lookupName(other))item.name=r.alias;
+  if(!item.records.some(x=>x.nickname===r.nickname&&x.alias===r.alias))item.records.push(r);
+ }
+ return [...groups.values()].sort((a,b)=>a.name.localeCompare(b.name,'ru',{sensitivity:'base'}));
+}
+export async function readAliases(nickname,lookupName=()=>null){
+ const key=lower(nickname),[direct,reverse]=await Promise.all([
+  query(state.db.from('map_aliases').select('nickname,alias').eq('nickname',key).order('alias')),
+  query(state.db.from('map_aliases').select('nickname,alias').ilike('alias',aliasPattern(nickname)))
+ ]);
+ return groupAliasRows(nickname,[...(direct.data||[]),...(reverse.data||[])],lookupName);
+}
+export async function addMapAlias(nickname,value,lookupName=()=>null){
+ const key=lower(nickname),alias=value.trim();
+ if(!alias||alias.length>100)throw Error('Введите никнейм (до 100 символов)');
+ if(lower(alias)===key)throw Error('Это тот же никнейм');
+ if(!canEditAliasOwner(key))throw Error('Нет прав на редактирование этого ника');
+ const current=await readAliases(nickname,lookupName);
+ if(current.some(r=>r.key===lower(alias)))throw Error('Этот ник уже указан в других аккаунтах');
+ await query(state.db.from('map_aliases').insert({nickname:key,alias:lookupName(lower(alias))||alias}));
+}
+export async function removeMapAlias(item){
+ const editable=item.records.filter(r=>canEditAliasOwner(r.nickname));
+ if(!editable.length)throw Error('Удалить эту связь может её автор или модератор');
+ for(const r of editable)await query(state.db.from('map_aliases').delete().eq('nickname',r.nickname).eq('alias',r.alias));
+}
+export async function installAliases(p,title,body,lookupName=()=>null){
+ if(!state.db)return;
+ const nick=lower(p.name),canEdit=canEditAliasOwner(nick);let rows=[];
+ const label=el('button',{type:'button',class:'aka-label'},'AKA'),edit=btn('Другие аккаунты',()=>open(),'ghost',true);
+ async function refresh(){rows=await readAliases(p.name,lookupName);label.remove();if(rows.length&&title.isConnected)title.append(label)}
+ async function open(){
+  const {body:b}=dialog('Другие аккаунты: '+p.name),list=el('div',{class:'stack'},notice('Загрузка…'));b.append(list);
+  function render(){
+   list.replaceChildren();
+   for(const r of rows){
+    const remove=r.records.some(x=>canEditAliasOwner(x.nickname))?btn('Удалить',()=>working(remove,async()=>{await removeMapAlias(r);await refresh();render()}),'ghost',true):null;
+    list.append(el('div',{class:'row spread'},el('strong',{},r.name),remove));
+   }
+   if(!rows.length)list.append(empty('Другие аккаунты не указаны.'));
+  }
+  try{await refresh();render()}catch(e){list.replaceChildren(notice(e.message,'error'))}
+  if(canEdit){const f=field('Никнейм','input',{maxlength:100});const add=btn('Добавить',()=>working(add,async()=>{await addMapAlias(p.name,f.input.value,lookupName);f.input.value='';await refresh();render()}),'primary');b.append(f.row,add)}
+ }
+ label.onclick=open;try{await refresh();if(canEdit&&body.isConnected)body.append(edit)}catch(e){console.warn('AKA unavailable',e.message)}
+}

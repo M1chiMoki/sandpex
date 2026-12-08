@@ -1,4 +1,4 @@
-import {createModes,discoveryField,installAliases} from './map-modes.js?v=100';
+import {createModes,discoveryField,installAliases} from './map-modes.js?v=102';
 import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openNickRequest,query,rpc,profileLabel,dateText} from './common.js?v=78';
 import {fractureResult,primeSearchAudio} from './search-feedback.js?v=69';
 const view=$('map-view'),canvas=$('world'),search=$('map-search-input'),matches=$('matches'),selection=$('selection');
@@ -193,7 +193,7 @@ function addLocal(pos){
 }
 async function showPlayer(p){
  const {body,close,dialog:d}=dialog(p.name);
- installAliases(p,d.querySelector('h2'),body);
+ installAliases(p,d.querySelector('h2'),body,key=>players.find(x=>x.name.toLowerCase()===key)?.name);
  body.append(el('div',{class:'row'},el('span',{class:'tag '+(String(p.color).toUpperCase()==='#FF0059'?'rose':'')},String(p.color).toUpperCase()==='#FF0059'?'Легенда проекта':userTag(p)?'Администрация':'Игрок SandPex'),p.pinned?el('span',{class:'tag'},'Закреплён'):null),el('p',{class:'item-text'},p.description||'Игрок SandPex.'));
  if(['horvard','mokinas48888'].includes(p.name.toLowerCase())&&p.description==='Спасибо за такой замечательный сайт ♥\n     - Пожалуйста :)'){const t=body.querySelector('.item-text');t.replaceChildren(el('span',{class:'owner-thanks'},'Спасибо за такой замечательный сайт ♥'),el('span',{class:'item-text'},'\n     - Пожалуйста :)'))}
  body.append(discoveryField(p));
