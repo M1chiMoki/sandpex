@@ -127,10 +127,11 @@ function advanceLinkFocus(edge,target,dt){
 function connectionStyle(strength,focus){
  // Long unselected links remain almost invisible; a selected link is readable,
  // but its thin core and restrained halo never compete with the stars themselves.
+ // Other links have half their usual opacity and halo; focus interpolates both.
  return {
-  alpha:mix((mobileGPU?.32:.46)*strength,mobileGPU?.56:.62,focus),
+  alpha:mix((mobileGPU?.32:.46)*strength*.5,mobileGPU?.56:.62,focus),
   width:mix(mix(.60,1,strength),1.18,focus),
-  glow:mix(.045*strength*strength,.048,focus),
+  glow:mix(.045*strength*strength*.5,.048,focus),
   glowWidth:mix(mix(1.5,3.2,strength),3.3,focus)
  };
 }
