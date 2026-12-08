@@ -34,7 +34,7 @@ export async function renderProfile(p,own,refresh){
  
  }
  if(own&&!state.mfa&&(state.owner||['admin','moder'].includes(p.role)))actions.append(btn('Подтвердить 2FA',()=>openMfa(),'primary'));
- if(state.staff)actions.append(el('a',{class:'btn secondary small',href:'moderation.html?section=players&profile='+p.id},'Модерация'));
+ if(state.staff)actions.append(el('a',{class:'btn secondary',href:'moderation.html?section=players&profile='+p.id},'Модерация'));
  else if(state.profile&&!state.mfa&&(state.owner||state.profile.role==='admin')&&new URLSearchParams(location.search).get('moderate')==='1')actions.append(el('a',{class:'btn secondary',href:'moderation.html?section=players&profile='+p.id},'Модерация'));
 
  const achievements=await renderAchievements(p,own);if(achievements)identity.querySelector('h2').append(achievements);await profileShowcase(p,own,header,body,refresh);const favorites=await favoritePhotosSection(p,own);if(favorites)body.append(favorites);
