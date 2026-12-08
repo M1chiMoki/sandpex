@@ -374,10 +374,36 @@ export function videoAttachment(path,url,index,{local=false,editing=false}={}){
  else if(url)video.src=url;else whenMediaVisible(box,async()=>{try{video.src=await resolveSignedMedia('memories',path)}catch{fallback()}});
  return box
 }
-export function imageViewer(items,index,{onReply=null,onTag=null,onManageTags=null,onFavorite=null,isFavorite=null}={}){
+export function imageViewer(items,index,{onReply=null,onTag=null,onManageTags=null,onFavorite=null,isFavorite=null,loadTags=null}={}){
  if(!items.length)return;
  const {body,dialog:d,close}=dialog('Просмотр фотографий');d.classList.add('image-viewer');const img=el('img',{alt:'',decoding:'async'}),stage=el('div',{class:'image-viewer-stage'},img),counter=el('span',{class:'viewer-counter'}),name=el('span',{class:'viewer-name'}),message=el('span',{class:'viewer-message',role:'status'});let zoom=false,seq=0,currentUrl=null;
  stage.append(message);
+ const tagLayer=el('div',{class:'viewer-tag-layer','aria-label':'Игроки на фотографии',hidden:true});stage.append(tagLayer);
+ let tagSequence=0;
+ function placeTags(){
+  if(img.hidden||!img.complete||!img.naturalWidth||!tagLayer.children.length){tagLayer.hidden=true;return}
+  const a=img.getBoundingClientRect(),b=stage.getBoundingClientRect();
+  tagLayer.style.left=(a.left-b.left+stage.scrollLeft-stage.clientLeft)+'px';tagLayer.style.top=(a.top-b.top+stage.scrollTop-stage.clientTop)+'px';
+  tagLayer.style.width=a.width+'px';tagLayer.style.height=a.height+'px';tagLayer.hidden=false;
+ }
+ async function refreshTags(){
+  const item=items[index],version=++tagSequence;tagLayer.replaceChildren();tagLayer.hidden=true;if(!loadTags)return;
+  try{
+   const tags=await loadTags(item);if(version!==tagSequence||!d.isConnected)return;
+   for(const t of tags){
+    const p=t.profile,wrap=el('div',{class:'viewer-tag-pin'+(t.x>.58?' pin-left':'')+(t.y>.55?' pin-above':'')});
+    wrap.style.left=t.x*100+'%';wrap.style.top=t.y*100+'%';
+    const dot=el('button',{class:'viewer-tag-dot',type:'button','aria-label':'Профиль '+p.nickname,'aria-expanded':'false'});
+    const tip=el('div',{class:'viewer-tag-pop'},avatar(p),el('div',{class:'viewer-tag-copy'},profileLabel(p),el('small',{class:'muted'},p.legend?'Легенда SandPex':p.verified?'Подтверждённый игрок':'Игрок SandPex')));
+    dot.onclick=e=>{e.stopPropagation();const active=!wrap.classList.contains('pin-open');for(const old of tagLayer.querySelectorAll('.pin-open')){old.classList.remove('pin-open');old.querySelector('button').setAttribute('aria-expanded','false')}wrap.classList.toggle('pin-open',active);dot.setAttribute('aria-expanded',String(active))};
+    wrap.append(dot,tip);tagLayer.append(wrap)
+   }placeTags()
+  }catch{}
+ }
+ const tagObserver=typeof ResizeObserver==='function'?new ResizeObserver(placeTags):null;if(loadTags){tagObserver?.observe(img);tagObserver?.observe(stage)}
+ const tagChanged=e=>{if(e.detail?.path===items[index]?.path)refreshTags()};
+ if(loadTags)document.addEventListener('sandpex:photo-tags-change',tagChanged);
+ d.addEventListener('close',()=>{tagSequence++;tagObserver?.disconnect();document.removeEventListener('sandpex:photo-tags-change',tagChanged)},{once:true});
  const setViewerIcon=(button,icon,label,pressed)=>{button.replaceChildren(glyph(icon));button.title=label;button.setAttribute('aria-label',label);button.setAttribute('aria-pressed',String(pressed))};
  const prev=btn('‹',()=>show(index-1),'ghost'),next=btn('›',()=>show(index+1),'ghost'),zoomButton=btn(glyph('zoom-in'),()=>changeZoom(!zoom),'ghost'),full=btn(glyph('maximize'),()=>{const active=d.classList.toggle('viewer-fullscreen');setViewerIcon(full,active?'minimize':'maximize',active?'Выйти из полноэкранного режима':'На весь экран',active);if(zoom)changeZoom(true)},'ghost');
  zoomButton.classList.add('viewer-icon-button');full.classList.add('viewer-icon-button');
@@ -391,16 +417,16 @@ export function imageViewer(items,index,{onReply=null,onTag=null,onManageTags=nu
  function setHeart(saved){if(!heart)return;heart.textContent=saved?'♥ В любимых':'♡ В любимые';heart.classList.toggle('photo-favorite-active',saved);heart.setAttribute('aria-pressed',String(saved))}
  const reply=onReply?btn('Ответить на фото',()=>{const entry=items[index];close();onReply(entry)},'primary'):null;
  prev.title='Предыдущее фото';prev.setAttribute('aria-label','Предыдущее фото');next.title='Следующее фото';next.setAttribute('aria-label','Следующее фото');
- function changeZoom(value){zoom=value;stage.classList.toggle('zoomed',zoom);setViewerIcon(zoomButton,zoom?'zoom-out':'zoom-in',zoom?'Уменьшить':'Увеличить',zoom);img.style.width=zoom?Math.max(img.naturalWidth||0,stage.clientWidth*1.6)+'px':'';if(!zoom){stage.scrollLeft=0;stage.scrollTop=0}}
- async function show(i){index=(i+items.length)%items.length;const item=items[index],version=++seq;changeZoom(false);currentUrl=null;img.hidden=true;img.removeAttribute('src');img.alt=item.alt;counter.textContent=(index+1)+' / '+items.length;name.textContent=item.alt||'';prev.hidden=next.hidden=items.length<2;zoomButton.disabled=download.disabled=true;message.hidden=false;message.textContent='Загрузка…';if(heart){setHeart(false);heart.disabled=!!isFavorite;if(isFavorite)Promise.resolve(isFavorite(item)).then(saved=>{if(seq===version&&d.isConnected)setHeart(saved)}).catch(()=>{}).finally(()=>{if(seq===version)heart.disabled=false})}
+ function changeZoom(value){zoom=value;stage.classList.toggle('zoomed',zoom);setViewerIcon(zoomButton,zoom?'zoom-out':'zoom-in',zoom?'Уменьшить':'Увеличить',zoom);img.style.width=zoom?Math.max(img.naturalWidth||0,stage.clientWidth*1.6)+'px':'';if(!zoom){stage.scrollLeft=0;stage.scrollTop=0}requestAnimationFrame(placeTags)}
+ async function show(i){index=(i+items.length)%items.length;const item=items[index],version=++seq;refreshTags();changeZoom(false);currentUrl=null;img.hidden=true;img.removeAttribute('src');img.alt=item.alt;counter.textContent=(index+1)+' / '+items.length;name.textContent=item.alt||'';prev.hidden=next.hidden=items.length<2;zoomButton.disabled=download.disabled=true;message.hidden=false;message.textContent='Загрузка…';if(heart){setHeart(false);heart.disabled=!!isFavorite;if(isFavorite)Promise.resolve(isFavorite(item)).then(saved=>{if(seq===version&&d.isConnected)setHeart(saved)}).catch(()=>{}).finally(()=>{if(seq===version)heart.disabled=false})}
   try{const url=item.resolve?await item.resolve():item.src;if(version!==seq||!d.isConnected)return;if(!url||new URL(url,location.href).origin!==new URL(CONFIG.supabaseUrl).origin)throw Error('Фото недоступно');currentUrl=url;img.src=url;img.hidden=false;download.disabled=false}
   catch(e){if(version===seq){message.textContent=safeError(e);img.hidden=true}}
  }
- img.onclick=()=>changeZoom(!zoom);img.onload=()=>{if(!currentUrl)return;message.hidden=true;zoomButton.disabled=false;if(zoom)changeZoom(true)};img.onerror=()=>{message.hidden=false;message.textContent='Не удалось загрузить фото';img.hidden=true;zoomButton.disabled=true};img.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();changeZoom(!zoom)}};img.tabIndex=0;
+ img.onclick=()=>changeZoom(!zoom);img.onload=()=>{if(!currentUrl)return;message.hidden=true;zoomButton.disabled=false;if(zoom)changeZoom(true);placeTags()};img.onerror=()=>{message.hidden=false;message.textContent='Не удалось загрузить фото';img.hidden=true;zoomButton.disabled=true};img.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();changeZoom(!zoom)}};img.tabIndex=0;
  d.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'){e.preventDefault();show(index-1)}else if(e.key==='ArrowRight'){e.preventDefault();show(index+1)}});
  body.append(el('div',{class:'viewer-meta'},name,tag||manageTags?el('div',{class:'viewer-tag-actions'},tag,manageTags):null),stage,el('div',{class:'image-viewer-controls'},el('div',{class:'viewer-control-group'},prev,counter,next),el('div',{class:'viewer-control-group'},zoomButton,full,download),reply,heart));show(index)
 }
-export function mediaGrid(paths,{onReply=null,onTag=null,onManageTags=null,onFavorite=null,isFavorite=null,sizes={}}={}){
+export function mediaGrid(paths,{onReply=null,onTag=null,onManageTags=null,onFavorite=null,isFavorite=null,loadTags=null,sizes={}}={}){
  const grid=el('div',{class:'attachment-grid'}),images=[];
  for(const [i,path] of (paths||[]).entries()){
   const isVideo=videoExt.test(path),wrapper=el('div',{class:'media-item','data-media-index':i+1,'data-media-kind':isVideo?'video':'photo'});
@@ -409,7 +435,7 @@ export function mediaGrid(paths,{onReply=null,onTag=null,onManageTags=null,onFav
    const entry={path,alt:'Скриншот '+(i+1),filename:'Скриншот '+(i+1)+'.'+path.split('.').at(-1),resolve(force=false){return resolveSignedMedia('memories',path,{force})}},index=images.length;images.push(entry);
    const dim=sizes?.[path],known=Array.isArray(dim)&&dim.length===2&&dim.every(n=>Number.isInteger(n)&&n>0&&n<=99999),img=el('img',{class:'lazy-media-image',alt:entry.alt,loading:'lazy',decoding:'async',...(known?{width:dim[0],height:dim[1]}:{})});if(known)img.style.aspectRatio='auto '+dim[0]+' / '+dim[1];
    const status=el('span',{class:'lazy-media-status',role:'status'},'Загрузка…'),photo=el('button',{class:'media-zoom',type:'button',title:'Увеличить фотографию','aria-label':'Увеличить фотографию '+(i+1)},img,status);
-   const loader=lazyMediaImage(img,status,photo,entry.resolve);photo.onclick=()=>{if(!loader.retry())imageViewer(images,index,{onReply,onTag,onManageTags,onFavorite,isFavorite})};wrapper.append(photo);if(onTag||onManageTags){const actions=el('div',{class:'photo-tag-actions'});if(onTag){const tag=btn(el('span',{class:'viewer-action-label'},glyph('user-tag'),'Отметить себя'),()=>onTag(entry),'secondary',true);tag.classList.add('photo-tag-action');actions.append(tag)}if(onManageTags){const edit=btn(el('span',{class:'viewer-action-label'},glyph('edit'),'Отметки'),()=>onManageTags(entry),'ghost',true);edit.classList.add('photo-tag-admin-action');actions.append(edit)}wrapper.append(actions)}
+   const loader=lazyMediaImage(img,status,photo,entry.resolve);photo.onclick=()=>{if(!loader.retry())imageViewer(images,index,{onReply,onTag,onManageTags,onFavorite,isFavorite,loadTags})};wrapper.append(photo);if(onTag||onManageTags){const actions=el('div',{class:'photo-tag-actions'});if(onTag){const tag=btn(el('span',{class:'viewer-action-label'},glyph('user-tag'),'Отметить себя'),()=>onTag(entry),'secondary',true);tag.classList.add('photo-tag-action');actions.append(tag)}if(onManageTags){const edit=btn(el('span',{class:'viewer-action-label'},glyph('edit'),'Отметки'),()=>onManageTags(entry),'ghost',true);edit.classList.add('photo-tag-admin-action');actions.append(edit)}wrapper.append(actions)}
   }grid.append(wrapper)
  }return grid
 }
