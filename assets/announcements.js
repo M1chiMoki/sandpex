@@ -213,7 +213,7 @@ export async function announcementManager(target=null){
  const editor=el('div',{class:'announcement-editor'},heading,status,fieldset);
  const preview=el('section',{class:'announcement-preview'},el('div',{class:'announcement-preview-heading'},el('h3',{},'Живой предпросмотр'),el('span',{class:'announcement-preview-tag'},'ВИД ПОСЕТИТЕЛЯ')),grid(viewport.row,theme.row),previewFrame,el('small',{class:'muted'},'Та же плашка, что появится на сайте. Кнопки в предпросмотре не открывают страницы.'));
  const dashboard=el('div',{class:'announcement-dashboard'},editor,preview);
- body.append(dashboard,el('div',{class:'announcement-history-heading'},el('h3',{},'Все объявления'),btn('+ Новое',()=>{reset();editor.scrollIntoView({behavior:'smooth',block:'start'})},'secondary',true)),list,more);
+ body.append(dashboard,el('div',{class:'announcement-history-heading'},el('h3',{},'Все объявления'),btn('+ Новое',()=>{reset();editor.scrollIntoView({behavior:document.documentElement.dataset.performance==='low'?'instant':'smooth',block:'start'})},'secondary',true)),list,more);
  fieldset.addEventListener('input',draw);fieldset.addEventListener('change',draw);viewport.input.onchange=theme.input.onchange=draw;
  reset();more.hidden=true;
  if(modal)modal.dialog.addEventListener('close',()=>{destroyed=true;clearImage()},{once:true});
@@ -222,7 +222,7 @@ export async function announcementManager(target=null){
   const expired=record.ends_at&&+new Date(record.ends_at)<=Date.now(),future=+new Date(record.starts_at)>Date.now();
   const live=record.active&&!expired&&!future;
   const badge=el('span',{class:'announcement-status'+(live?' live':'')},expired?'Завершено':future&&record.active?'Запланировано':live?'Показывается':'Скрыто');
-  const change=btn('Редактировать',()=>{if(locked)return;reset(record);editor.scrollIntoView({behavior:'smooth',block:'start'})},'secondary',true);
+  const change=btn('Редактировать',()=>{if(locked)return;reset(record);editor.scrollIntoView({behavior:document.documentElement.dataset.performance==='low'?'instant':'smooth',block:'start'})},'secondary',true);
   const toggle=btn(record.active?'Скрыть':'Показать',()=>working(toggle,async()=>{
    if(!state.admin||!requireProfile())return;
    if(!record.active&&expired)throw Error('Сначала продлите срок объявления в редакторе');

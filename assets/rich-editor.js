@@ -240,7 +240,7 @@ export function richEditor(initial='',format=[],{lookupMentions=null,renderPrevi
 // must never wrap an entire group of photos (which changes float/line layout).
 export function formattedPost(post,renderText,grid,folders=[]){
  const p=el('div',{class:'formatted-post'}),media=new Map(),placed=new Set();for(const item of grid?.children||[]){const i=Number(item.dataset.mediaIndex);if(i){item.id='shot-'+post.id+'-'+i;media.set(i,item)}}
- const reference=(i)=>{const item=media.get(i);if(!item)return el('span',{class:'muted'},'Вложение недоступно');return el('a',{class:'textlink shot-ref',href:'#'+item.id,title:'Перейти к вложению '+i,onclick:e=>{e.preventDefault();item.scrollIntoView({block:'center',behavior:'smooth'});item.classList.add('pin-flash');setTimeout(()=>item.classList.remove('pin-flash'),1600)}},'тык ↗')};
+ const reference=(i)=>{const item=media.get(i);if(!item)return el('span',{class:'muted'},'Вложение недоступно');return el('a',{class:'textlink shot-ref',href:'#'+item.id,title:'Перейти к вложению '+i,onclick:e=>{e.preventDefault();item.scrollIntoView({block:'center',behavior:document.documentElement.dataset.performance==='low'?'instant':'smooth'});item.classList.add('pin-flash');setTimeout(()=>item.classList.remove('pin-flash'),1600)}},'тык ↗')};
  const textPart=(text,style)=>{if(text)p.append(styleText(el('span',{class:'post-text-part'},renderText(text)),style))};
  for(const segment of postSegments(post.body,post.formatting)){
   if(!segment.marker){textPart(segment.text,segment.style);continue}const m=segment.marker;

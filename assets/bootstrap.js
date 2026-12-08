@@ -6,14 +6,11 @@ try{if(sessionStorage.getItem('sandpex-chess-access-v175'))document.documentElem
 
 // Apply before first paint; local preference also works without a signed-in account.
 (()=>{
- const root=document.documentElement,script=document.currentScript;
+ const root=document.documentElement;
  function apply(){
   let low=false;try{low=(localStorage.getItem('sandpex-performance')||document.cookie.split('; ').find(x=>x.startsWith('sandpex_performance='))?.split('=')[1])==='low'}catch{}
   const next=low?'low':'full',changed=root.dataset.performance!==next;
   root.dataset.performance=next;
-  if(low&&!document.querySelector('link[data-sandpex-performance]')){
-   const link=document.createElement('link');link.rel='stylesheet';link.href=new URL('performance.css?v=111',script?.src||new URL('assets/bootstrap.js',location.href)).href;link.dataset.sandpexPerformance='';document.head.append(link)
-  }
   if(changed)window.dispatchEvent(new Event('sandpex:performance'))
  }
  apply();window.addEventListener('storage',e=>{if(e.key==='sandpex-performance'||e.key===null)apply()});

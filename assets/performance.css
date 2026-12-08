@@ -3,6 +3,7 @@
 :root[data-performance="low"] *, :root[data-performance="low"] *::before, :root[data-performance="low"] *::after, :root[data-performance="low"] *::backdrop{
  animation:none!important;transition:none!important;scroll-behavior:auto!important;
  filter:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+ box-shadow:none!important;text-shadow:none!important;will-change:auto!important;
 }
 :root[data-performance="low"] .achievement-fx::before,:root[data-performance="low"] .achievement-fx::after,
 :root[data-performance="low"] .event-decoration{display:none!important}
@@ -20,3 +21,17 @@
 :root[data-performance="low"] .achievement-card.mythic-secret{background:linear-gradient(120deg,#9680d015,var(--card))}
 :root[data-performance="low"] .achievement-card:hover{transform:none}
 :root[data-performance="low"] .achievement-skeleton{background:var(--card)}
+
+/* Keep recognizable, colored profile borders, but never render their glow. */
+:root[data-performance="low"] .avatar[class*="design-frame-"]:not(.design-frame-none),
+:root[data-performance="low"] .profile-page .profile-identity .avatar[class*="design-frame-"]:not(.design-frame-none){
+ animation:none!important;box-shadow:none!important;border-color:var(--frame-ring,#d48fd8)!important;
+}
+:root[data-performance="low"] .next-frame{animation:none!important;box-shadow:none!important}
+:root[data-performance="low"] .btn:hover,:root[data-performance="low"] .btn:active:not(:disabled),
+:root[data-performance="low"] .cosmos-secondary:active:not(:disabled),:root[data-performance="low"] .cosmos-primary:active:not(:disabled),
+:root[data-performance="low"] .cosmos-zoom button:active:not(:disabled),
+:root[data-performance="low"] a.brand:hover .brand-mark,:root[data-performance="low"] .gallery-tile:hover>img,
+:root[data-performance="low"] .achievement-emblem:hover,:root[data-performance="low"] .achievement-all:hover,
+:root[data-performance="low"] .achievement-more:hover{transform:none!important}
+:root[data-performance="low"] :focus-visible{outline:2px solid #8eacdb;outline-offset:2px}

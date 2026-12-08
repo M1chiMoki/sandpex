@@ -65,6 +65,8 @@ function orbits(){
 }
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 const norm=v=>{const d=Math.hypot(...v)||1;return v.map(x=>x/d)};
+// Near edge-on disk, seen straight from the side in 2D with a slight roll.
+const FLAT_NORMAL=norm([.055,-.996,.065]);
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 export function discOrientation(basis,view,key=''){
  const b=basis||{right:[1,0,0],down:[0,1,0],forward:[0,0,1]},f=norm(view||b.forward),
@@ -99,9 +101,9 @@ function discLight(b,x,y,n,t){
  }
  // Thin photon emission just outside the shadow with asymmetric brightness.
  // No foreground accretion light cuts across the silhouette.
- const outside=smooth(1.005,1.025,b),azimuth=Math.atan2(y,x),brightness=.60+.27*Math.cos(azimuth-.8)+.09*Math.sin(azimuth*3+t*.08),
-  ring=Math.exp(-Math.pow((b-1.045)/.021,2))*.26*brightness,
-  halo=Math.exp(-Math.abs(b-1.055)*24)*.09*brightness;
+ const outside=smooth(1.005,1.025,b),azimuth=Math.atan2(y,x),brightness=.78+.17*Math.cos(azimuth-.8)+.05*Math.sin(azimuth*3+t*.08),
+  ring=Math.exp(-Math.pow((b-1.036)/.023,2))*.46*brightness,
+  halo=Math.exp(-Math.abs(b-1.043)*24)*.12*brightness;
  energy=(energy+ring+halo)*outside;heat=(heat+ring*.7)*outside;
  const cover=1-smooth(.993,1.007,b),aout=clamp(cover+(1-cover)*(1-Math.exp(-energy*2.7)),0,1),
   light=1-Math.exp(-energy*3.1),white=clamp(heat*1.6,0,1);
@@ -158,9 +160,9 @@ void main(){
   }
  }
  float outside=smoothstep(1.005,1.025,b),azimuth=atan(vPoint.y,vPoint.x);
- float brightness=.60+.27*cos(azimuth-.8)+.09*sin(azimuth*3.+uTime*.08);
- float ring=exp(-pow(abs(b-1.045)/.021,2.))*.26*brightness;
- float halo=exp(-abs(b-1.055)*24.)*.09*brightness;
+ float brightness=.78+.17*cos(azimuth-.8)+.05*sin(azimuth*3.+uTime*.08);
+ float ring=exp(-pow(abs(b-1.036)/.023,2.))*.46*brightness;
+ float halo=exp(-abs(b-1.043)*24.)*.12*brightness;
  energy=(energy+ring+halo)*outside;heat=(heat+ring*.7)*outside;
  float cover=1.-smoothstep(.993,1.007,b);
  float alpha=clamp(cover+(1.-cover)*(1.-exp(-energy*2.7)),0.,1.);
@@ -198,7 +200,7 @@ function fallback(n,t,res){
  }g.putImageData(img,0,0);if(fallbackCache.size>=24)fallbackCache.delete(fallbackCache.keys().next().value);fallbackCache.set(key,c);return c
 }
 export function drawBlackHole(ctx,p,time,{reduce=false,alpha=1,basis,view,key='',flat=false,lowPower=false,W=ctx.canvas.width,H=ctx.canvas.height}={}){
- const r=p.radius;if(r<.5)return;if(r<6){ctx.save();ctx.globalAlpha=clamp(alpha,0,1);ctx.fillStyle='#080308';ctx.strokeStyle='#c98550';ctx.lineWidth=.65;ctx.beginPath();ctx.arc(p.x,p.y,r,0,TAU);ctx.fill();ctx.stroke();ctx.restore();return}const n=flat?norm([.13,-.31,.94]):discOrientation(basis,view,key),t=reduce?0:(time%300000)/1000,extent=EXTENT*r,
+ const r=p.radius;if(r<.5)return;if(r<6){ctx.save();ctx.globalAlpha=clamp(alpha,0,1);ctx.fillStyle='#080308';ctx.strokeStyle='#c98550';ctx.lineWidth=.65;ctx.beginPath();ctx.arc(p.x,p.y,r,0,TAU);ctx.fill();ctx.stroke();ctx.restore();return}const n=flat?FLAT_NORMAL:discOrientation(basis,view,key),t=reduce?0:(time%300000)/1000,extent=EXTENT*r,
   left=Math.max(0,p.x-extent),right=Math.min(W,p.x+extent),top=Math.max(0,p.y-extent),bottom=Math.min(H,p.y+extent);
  if(right<=left||bottom<=top)return;
  ctx.save();ctx.globalAlpha=clamp(alpha,0,1);
