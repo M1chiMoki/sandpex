@@ -685,7 +685,7 @@
 
         function triggerSpiralCurtain(){
             curtain.style.display='block';curtain.style.opacity='0';curtain.style.transition='opacity .8s';requestAnimationFrame(()=>curtain.style.opacity='1');
-            const epoch=runEpoch;setTimeout(()=>{if(epoch!==runEpoch)return;curtain.style.display='none';overlay.style.display='flex';document.getElementById('overlay-title').textContent='Победа!';if(!document.getElementById('next-challenge')){const a=document.createElement('a');a.id='next-challenge';a.href='gd.html';a.className='btn';a.textContent='Следующее испытание';overlay.append(a)}},900)
+            const epoch=runEpoch;setTimeout(()=>{if(epoch!==runEpoch)return;curtain.style.display='none';overlay.style.display='flex';document.getElementById('overlay-title').textContent='Победа!'},900)
         }
         function handleGoal(isPlayerGoal){
             if(isFinalSequence||roundPending)return;
@@ -926,7 +926,7 @@
         function triggerFullReset(){
             runEpoch++;cancelRoundTimers();closeConsole();clearTimeout(codeNoticeTimer);codeNotice.style.display="none";
             if(animationFrameId!==null)cancelAnimationFrame(animationFrameId);animationFrameId=null;
-            document.getElementById("next-challenge")?.remove();stage.querySelectorAll(".final-projectile,.boss-impact,.boss-fragment").forEach(e=>e.remove());
+            stage.querySelectorAll(".final-projectile,.boss-impact,.boss-fragment").forEach(e=>e.remove());
             shatterParticles=[];clearHardcoreElements();removeAsh();
             playerScore=botScore=attackHits=damageRendered=0;bossName="";godModeActive=isBotFrozen=isFinalSequence=crackGlow=false;
             plasmaGlobalTimer=0;plasmaNextSpawnTime=3000;nextAttackSpawnTime=0;lastGameTick=0;

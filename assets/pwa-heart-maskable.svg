@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+ <defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#324b6a"/><stop offset=".52" stop-color="#18293e"/><stop offset="1" stop-color="#101a2b"/></linearGradient>
+  <radialGradient id="halo"><stop stop-color="#f775a2" stop-opacity=".35"/><stop offset="1" stop-color="#f775a2" stop-opacity="0"/></radialGradient>
+  <linearGradient id="heart" x1="0" y1="0" x2=".82" y2="1"><stop stop-color="#ffa1bd"/><stop offset=".32" stop-color="#ff6696"/><stop offset=".68" stop-color="#f52e66"/><stop offset="1" stop-color="#b71958"/></linearGradient>
+  <linearGradient id="shine" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff" stop-opacity=".42"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+ </defs>
+ <rect width="512" height="512" fill="url(#bg)"/>
+ 
+ <g transform="translate(43.52 43.52) scale(.83)"><circle cx="256" cy="251" r="205" fill="url(#halo)"/>
+ <circle cx="256" cy="256" r="180" fill="none" stroke="#a9c5e1" stroke-opacity=".19" stroke-width="2"/>
+ <circle cx="256" cy="256" r="165" fill="none" stroke="#fca5c5" stroke-opacity=".13" stroke-width="2" stroke-dasharray="3 13"/>
+ <g fill="#e1eeff">
+  <path d="M142 109l4 14 14 4-14 4-4 14-4-14-14-4 14-4Z" opacity=".8"/>
+  <path d="M378 160l3 10 10 3-10 3-3 10-3-10-10-3 10-3Z" opacity=".9"/>
+  <path d="M122 337l3 9 9 3-9 3-3 9-3-9-9-3 9-3Z" opacity=".6"/>
+  <circle cx="368" cy="343" r="4" opacity=".8"/><circle cx="327" cy="95" r="3" opacity=".65"/><circle cx="202" cy="399" r="3" opacity=".65"/><circle cx="400" cy="261" r="2" opacity=".75"/>
+ </g>
+ <path d="M256 391C221 366 108 286 108 211c0-83 99-99 148-34 49-65 148-49 148 34 0 75-113 155-148 180Z" fill="#060a13" opacity=".35" transform="translate(0 11)"/>
+ <path d="M256 386C221 361 108 281 108 206c0-83 99-99 148-34 49-65 148-49 148 34 0 75-113 155-148 180Z" fill="url(#heart)" stroke="#ffb5cc" stroke-opacity=".65" stroke-width="3"/>
+ <path d="M119 210c-1-67 77-86 133-30-34-23-76-20-103 6-10 10-20 21-30 24Z" fill="url(#shine)"/>
+ <path d="M300 226c-17-20-74-20-74 10 0 31 69 14 69 47 0 29-56 37-77 12" fill="none" stroke="#8b2454" stroke-opacity=".35" stroke-width="22" stroke-linecap="round" transform="translate(0 3)"/>
+ <path d="M300 221c-17-20-74-20-74 10 0 31 69 14 69 47 0 29-56 37-77 12" fill="none" stroke="#fff8fc" stroke-width="18" stroke-linecap="round"/>
+</g></svg>

@@ -174,7 +174,7 @@ function specialClick(p){
  const now=Date.now(),key=p.name.toLowerCase(),prev=clicks.get(key),n=prev&&now-prev.at<3000?prev.n+1:1;
  clicks.set(key,{at:now,n});
  if(p.name==='jeb_'&&n===3){recordSecret('egg_rainbow');if(!reduceMotion){rainbowUntil=now+10000;schedule()}clicks.delete(key)}
- if(key==='horvard'&&n===10){clicks.delete(key);secretPage('egg_horvard','file1.html?v=71')}
+ if(key==='horvard'&&n===10){clicks.delete(key);secretPage('egg_horvard','file1.html?v=114')}
  if(key==='mokinas48888'&&n===10){clicks.delete(key);location.href='chess.html?training=1'}
  if(key==='topcaper'&&n===10){clicks.delete(key);secretPage('egg_topcaper','file2.html')}
  if(p.name==='AC/DC'){recordSecret('egg_acdc');window.open('https://www.youtube.com/@acdc','_blank','noopener,noreferrer')}
@@ -193,7 +193,7 @@ function addLocal(pos){
  if(!state.admin)return;const {body,close}=dialog('Новый ник');
  const n=field('Ник','input',{required:true,maxlength:32}),s=el('button',{class:'btn primary',type:'submit'},'Добавить для всех');
  const f=el('form',{class:'form-grid'},n.row,s);
- f.onsubmit=e=>{e.preventDefault();working(s,async()=>{const name=n.input.value.trim();if(!name||players.some(p=>p.name.toLowerCase()===name.toLowerCase()))throw Error('Такой ник уже есть или поле пустое');await rpc('admin_add_map',{p_name:name,p_x:pos.x,p_y:pos.y});close();await loadAdditions();toast('Ник добавлен на общую карту')})};body.append(f)
+ f.onsubmit=e=>{e.preventDefault();working(s,async()=>{const name=n.input.value.trim();if(!name||players.some(p=>p.name.toLowerCase()===name.toLowerCase()))throw Error('Такой ник уже есть или поле пустое');await rpc('admin_add_map',{p_name:name,p_x:pos.x,p_y:pos.y});close();await loadAdditions(true);toast('Ник добавлен на общую карту')})};body.append(f)
 }
 async function showPlayer(p){
  const {body,close,dialog:d}=dialog(p.name);
@@ -219,7 +219,7 @@ async function showPlayer(p){
    tools.append(f);
   }
   const hidden=remoteHidden.has(p.name.toLowerCase()),reason=field('Причина действия','textarea',{maxlength:1000,placeholder:'Не менее 3 символов'});
-  const visibility=btn(hidden?'Восстановить ник':'Скрыть ник',()=>working(visibility,async()=>{if(!state.staff)return;const why=reason.input.value.trim();if(why.length<3)throw Error('Укажите причину');if(!hidden&&!window.confirm('Скрыть '+p.name+' с общей карты?'))return;await rpc('moderate_map',{p_name:p.name,p_hide:!hidden,p_reason:why});close();await loadAdditions();toast(hidden?'Ник восстановлен':'Ник скрыт')}),hidden?'secondary':'danger');
+  const visibility=btn(hidden?'Восстановить ник':'Скрыть ник',()=>working(visibility,async()=>{if(!state.staff)return;const why=reason.input.value.trim();if(why.length<3)throw Error('Укажите причину');if(!hidden&&!window.confirm('Скрыть '+p.name+' с общей карты?'))return;await rpc('moderate_map',{p_name:p.name,p_hide:!hidden,p_reason:why});close();await loadAdditions(true);toast(hidden?'Ник восстановлен':'Ник скрыт')}),hidden?'secondary':'danger');
   const visibilityPanel=el('details',{class:'stack'},el('summary',{class:'smalltext muted'},hidden?'Восстановление с карты':'Видимость на карте'),reason.row,visibility);
   tools.append(visibilityPanel,el('a',{class:'textlink smalltext',href:'moderation.html?section=map&nick='+encodeURIComponent(p.name)},'Все инструменты модерации ↗'));
   body.append(tools);
@@ -253,10 +253,12 @@ function resolveInitialNick(final=false){
  const nick=pendingInitialNick.toLowerCase(),p=players.find(p=>visible(p)&&p.name.toLowerCase()===nick);
  if(p){pendingInitialNick=null;search.value=p.name;look(p)}else if(final)pendingInitialNick=null
 }
-async function loadAdditions(){
+let lastMapLoadAt=0;
+async function loadAdditions(force=false){
  if(!baseLoaded)return;
  if(!state.db){if(state.ready)statsUnavailable();return}
- if(remoteLoad){remoteQueued=true;return remoteLoad}
+ if(remoteLoad){if(force===true)remoteQueued=true;return remoteLoad}
+ if(force!==true&&Date.now()-lastMapLoadAt<12000)return;
  remoteLoad=(async()=>{
   try{
    const [hidden,additions,overrides]=await Promise.all([
@@ -265,13 +267,14 @@ async function loadAdditions(){
     mapRows('map_overrides','*','player_id')
    ]);
    mergeMapSnapshot(hidden,additions,overrides);
-   statsReady=statsFresh=true;render();resolveInitialNick(true);
+   lastMapLoadAt=Date.now();statsReady=statsFresh=true;render();resolveInitialNick(true);
   }catch(e){statsUnavailable();console.warn('Дополнительные ники недоступны',e.message)}
  })();
- try{await remoteLoad}finally{remoteLoad=null;if(remoteQueued){remoteQueued=false;queueMicrotask(()=>loadAdditions())}}
+ try{await remoteLoad}finally{remoteLoad=null;if(remoteQueued){remoteQueued=false;queueMicrotask(()=>loadAdditions(true))}}
 }
 function refreshMapWhenVisible(){if(!document.hidden&&!editing&&!gesture&&!remoteLoad)loadAdditions()}
-window.addEventListener('sandpex:moderated',loadAdditions);
+window.addEventListener('sandpex:moderated',()=>loadAdditions(true));
+window.addEventListener('sandpex:db-ready',()=>loadAdditions());
 window.addEventListener('online',refreshMapWhenVisible);window.addEventListener('focus',refreshMapWhenVisible);
 document.addEventListener('visibilitychange',refreshMapWhenVisible);setInterval(refreshMapWhenVisible,30000);
 window.addEventListener('pagehide',()=>{cancelSearchFeedback?.();cancelSearchFeedback=null});
@@ -286,16 +289,19 @@ let chessAccessGeneration=0,chessAccessUser=null;
 const accessHint='sandpex-chess-access-v175';
 try{if(sessionStorage.getItem(accessHint))$('chess-link').hidden=false}catch{}
 delete document.documentElement.dataset.chessAccessHint;
+let chessReadAt=0,chessReadUser=null;
 async function refreshChessAccess(){
- const generation=++chessAccessGeneration,link=$('chess-link'),id=state.profile?.id;
+ const link=$('chess-link'),id=state.profile?.id;
  if(!link)return;
- if(!state.ready)return;
+ if(!state.ready||state.error&&!state.profile)return;
+ if(id&&!state.profile?.restricted&&chessReadUser===id&&Date.now()-chessReadAt<10000)return;
+ chessReadUser=id;chessReadAt=Date.now();const generation=++chessAccessGeneration;
  if(id!==chessAccessUser){chessAccessUser=id;try{link.hidden=sessionStorage.getItem(accessHint)!==id}catch{link.hidden=true}}
  if(!id||!state.db||state.profile?.restricted){link.hidden=true;try{sessionStorage.removeItem(accessHint)}catch{}return}
  try{
   const {data}=await query(state.db.from('chess_progress').select('cleared').eq('user_id',id).maybeSingle());
   if(generation===chessAccessGeneration&&id===state.profile?.id){link.hidden=data?.cleared!==3;try{if(link.hidden)sessionStorage.removeItem(accessHint);else sessionStorage.setItem(accessHint,id)}catch{}}
- }catch{if(generation===chessAccessGeneration)link.hidden=true}
+ }catch{if(generation===chessAccessGeneration)chessReadAt=0}
 }
 installHeader();subscribe(()=>{updateEditor();loadAdditions();refreshChessAccess()});
 window.addEventListener('focus',refreshChessAccess);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshChessAccess()});
@@ -308,7 +314,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedule()
 const fontReady=document.fonts?Promise.all([document.fonts.load(FONT),document.fonts.load(FONT_SIZE+'px '+fontOptions.minecraft)]).then(()=>{widths.clear();meter.font=FONT}).catch(()=>{}):Promise.resolve();
 adjustShell();new ResizeObserver(adjustShell).observe(document.querySelector('.nav'));centerD(true);
 window.addEventListener('resize',()=>{stopCamera();adjustShell();schedule()});document.addEventListener('visibilitychange',()=>{if(document.hidden){stopCamera();if(frame)cancelAnimationFrame(frame);frame=0}else schedule()});new ResizeObserver(schedule).observe(view);
-(async()=>{try{const r=await fetch('players.json?v=101');if(!r.ok)throw Error('Не удалось загрузить карту');const d=await r.json();await fontReady;if(!Array.isArray(d))throw Error('Неверный формат карты');basePlayers=d.filter(safeData).map(p=>({...p,scale:1,description:p.description||(p.name.toLowerCase()==='mokinas48888'?'Спасибо за такой замечательный сайт ♥\n     - Пожалуйста :)':''),isLegend:String(p.color).toUpperCase()==='#FF0059'}));players=basePlayers.map(p=>({...p}));baseLoaded=true;render();centerD(true);resolveInitialNick();await loadAdditions()}catch(e){statsUnavailable();toast(e.message,'error')}})();
+(async()=>{try{const r=await fetch('players.json?v=101');if(!r.ok)throw Error('Не удалось загрузить карту');const d=await r.json();if(!Array.isArray(d))throw Error('Неверный формат карты');basePlayers=d.filter(safeData).map(p=>({...p,scale:1,description:p.description||(p.name.toLowerCase()==='mokinas48888'?'Спасибо за такой замечательный сайт ♥\n     - Пожалуйста :)':''),isLegend:String(p.color).toUpperCase()==='#FF0059'}));players=basePlayers.map(p=>({...p}));baseLoaded=true;render();centerD(true);fontReady.then(()=>{baseWidths.clear();render()});resolveInitialNick();await loadAdditions()}catch(e){statsUnavailable();toast(e.message,'error')}})();
 init().then(()=>{if(baseLoaded&&!statsReady&&!remoteLoad)loadAdditions()});
 
 window.addEventListener('sandpex:performance',()=>{if(lite!==(document.documentElement.dataset.performance==='low'))location.reload()});
