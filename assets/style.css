@@ -571,3 +571,29 @@ html[data-chess-access-hint] #chess-link[hidden]{display:inline-flex!important}
 .editor-video-placeholder{pointer-events:none}
 .rich-area .inline-media .video-attachment,.post-inline .video-attachment{max-width:100%;min-width:0}
 .rich-area .inline-media .video-download-row,.post-inline .video-download-row{line-height:1.4}
+
+/* Compact photo viewer controls; the self-tag action stays above the photo. */
+.viewer-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;min-width:0}
+.viewer-meta .viewer-name{flex:1;min-width:90px}
+.viewer-tag-actions,.viewer-control-group,.viewer-action-label,.photo-tag-actions{display:flex;align-items:center;gap:6px;min-width:0}
+.viewer-tag-actions{flex-wrap:wrap;justify-content:flex-end}
+.viewer-action-label{justify-content:center;white-space:nowrap;gap:6px}
+.viewer-action-label .glyph{width:17px;height:17px}
+.viewer-tag-actions .btn{min-height:34px;padding:7px 10px;font-size:12px}
+.image-viewer .viewer-self-tag{color:#fff;background:#d51b59;border:1px solid #ee5486}
+.image-viewer .viewer-manage-tags{background:#243043;color:#eef2fa;border:1px solid #44536a}
+.image-viewer-controls .viewer-icon-button{display:inline-flex!important;align-items:center;justify-content:center;width:37px;min-width:37px;height:37px;padding:0!important;border-radius:9px}
+.image-viewer-controls .viewer-icon-button .glyph{width:20px;height:20px}
+.viewer-control-group{flex:none}
+.photo-tag-actions{flex-wrap:wrap;justify-content:flex-start;padding:5px 0}
+.photo-tag-actions .photo-tag-action,.photo-tag-actions .photo-tag-admin-action{margin:0!important;min-height:31px;padding:6px 9px!important;font-size:11px!important;white-space:nowrap}
+.photo-tag-actions .photo-tag-action{color:var(--pink)!important;border-color:color-mix(in srgb,var(--pink) 42%,var(--line));background:var(--surface-soft)}
+.photo-tag-admin-action{color:var(--muted)}
+.photo-tag-edit-controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.photo-tag-edit-controls select{flex:1;min-width:130px}
+.image-viewer.viewer-fullscreen[open]{display:flex;flex-direction:column;overflow:hidden}
+.image-viewer.viewer-fullscreen .dialog-head{flex:none}
+.image-viewer.viewer-fullscreen .dialog-body{display:flex;flex:1 1 auto;min-height:0;flex-direction:column;overflow:hidden}
+.image-viewer.viewer-fullscreen .viewer-meta,.image-viewer.viewer-fullscreen .image-viewer-controls{flex:none}
+.image-viewer.viewer-fullscreen .image-viewer-stage{flex:1 1 auto;height:auto;min-height:80px;max-height:none}
+@media(max-width:600px){.image-viewer .dialog-body{padding:8px}.viewer-meta .viewer-name{flex-basis:100%}.viewer-tag-actions{justify-content:flex-start}.viewer-tag-actions .btn{min-height:34px}.image-viewer-controls{gap:6px}.image-viewer-controls .viewer-icon-button{width:36px;min-width:36px;height:36px}.photo-tag-actions{gap:4px}.photo-tag-actions .photo-tag-action,.photo-tag-actions .photo-tag-admin-action{padding:5px 7px!important}}
