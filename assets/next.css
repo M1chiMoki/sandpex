@@ -215,3 +215,65 @@
 .next-announcement.announcement-card:not(.announcement-preview-card){max-height:min(65dvh,calc(100dvh - var(--ann-top,76px) - 12px))}
 .yearly-share{justify-self:center;align-self:center;display:flex;margin:14px auto 0;width:max-content;max-width:100%}
 .image-viewer-stage .viewer-tag-pop .avatar img{width:100%;height:100%;max-width:100%;max-height:100%;object-fit:cover}
+
+/* Six tiers, with restrained effects for rare rewards. Effects use at most two
+   compositor-friendly layers and are paused whenever the badge leaves the screen. */
+.achievement-group-name{display:flex;align-items:center;gap:12px;min-width:0}
+.achievement-tier-symbol{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:12px;font:700 17px/1 system-ui;background:color-mix(in srgb,var(--ink) 6%,var(--card));border:1px solid var(--line);color:var(--muted)}
+.achievement-group.epic .achievement-tier-symbol{color:#d57837;background:#e98a3718;border-color:#e98a374d}
+.achievement-group.legendary .achievement-tier-symbol{color:#e5ae51;background:#e9b64d1d;border-color:#e9b64d72;box-shadow:0 0 15px #e9b64d25}
+.achievement-group.mythic .achievement-tier-symbol{color:#c6a9ff;background:#8063bf26;border-color:#a28bda80;box-shadow:0 0 17px #9a72ff28}
+.achievement-group.legendary,.achievement-group.mythic{padding:16px;border:1px solid;border-radius:20px;position:relative}
+.achievement-group.legendary{border-color:#d6a64c55;background:linear-gradient(130deg,#d9a74213,transparent 58%)}
+.achievement-group.mythic{border-color:#9473e060;background:radial-gradient(ellipse at 86% 0%,#9870eb20,transparent 52%),linear-gradient(145deg,#7361c112,transparent)}
+.achievement-emblem.legendary,.achievement-detail-hero.legendary{border-color:#e7bc6cbd;background:linear-gradient(145deg,#eacb773c,#ad732323);box-shadow:inset 0 0 12px #fff3,0 0 13px #dca24721}
+.achievement-emblem.mythic,.achievement-detail-hero.mythic{border-color:#a98ceeae;background:linear-gradient(145deg,#b38cf23b,#5145873a);box-shadow:inset 0 0 12px #c5b6ff22,0 0 13px #9f75ec27}
+.achievement-fx{position:relative;isolation:isolate;--fx-glow:#b591ff;--fx-spark:#ede3ff}
+.achievement-fx.fx-legendary{--fx-glow:#e8bc5c;--fx-spark:#fff2b0}
+.achievement-fx.fx-theme-heart{--fx-glow:#ed79b2;--fx-spark:#ffc6e5}
+.achievement-fx.fx-theme-archive{--fx-glow:#e5af60;--fx-spark:#ffebb4}
+.achievement-fx.fx-theme-nebula{--fx-glow:#79a6f7;--fx-spark:#d1c5ff}
+.achievement-fx.fx-theme-void{--fx-glow:#e3a873;--fx-spark:#ffe8b6}
+.achievement-card.legendary{border-color:#d9aa5d83;background:linear-gradient(120deg,#d9b35915,var(--card) 50%)}
+.achievement-card.legendary.obtained{border-left-color:#e4b85d}
+.achievement-card.mythic{border-color:#a48ae89c;background:linear-gradient(125deg,#8771c71c,var(--card) 60%)}
+.achievement-card.mythic.obtained{border-left-color:#b89cf3}
+.achievement-card.achievement-fx,.achievement-detail-hero.achievement-fx{overflow:hidden}
+.achievement-fx::before,.achievement-fx.fx-mythic::after{content:'';position:absolute;pointer-events:none;z-index:-1;opacity:0;animation-play-state:paused!important}
+.achievement-card.fx-legendary::before,.achievement-detail-hero.fx-legendary::before{inset:-40% -55%;background:linear-gradient(114deg,transparent 42%,#eac56c11 48%,#ffe4a030 50%,transparent 57%);animation:achievement-gold-sweep 9s linear infinite}
+.achievement-emblem.fx-legendary::before{inset:-2px;border-radius:inherit;border:1px solid #f1d084a0;box-shadow:0 0 9px #edba5566;animation:achievement-badge-breathe 3.8s ease-in-out infinite}
+.achievement-card.fx-mythic::before,.achievement-detail-hero.fx-mythic::before{inset:-25%;background:radial-gradient(ellipse at 20% 30%,color-mix(in srgb,var(--fx-glow) 23%,transparent),transparent 44%);animation:achievement-mythic-drift 7s ease-in-out infinite alternate}
+.achievement-emblem.fx-mythic::before{inset:-3px;border-radius:inherit;border:1px solid var(--fx-glow);box-shadow:0 0 9px color-mix(in srgb,var(--fx-glow) 65%,transparent);animation:achievement-badge-breathe 3.6s ease-in-out infinite}
+.achievement-fx.fx-mythic::after{inset:2px;border-radius:inherit;background:radial-gradient(circle at 12% 22%,var(--fx-spark) 0 1px,transparent 1.7px),radial-gradient(circle at 86% 16%,var(--fx-glow) 0 1.2px,transparent 1.9px),radial-gradient(circle at 82% 84%,var(--fx-spark) 0 1px,transparent 1.7px),radial-gradient(circle at 17% 82%,var(--fx-glow) 0 1px,transparent 1.7px);animation:achievement-particles 4.5s ease-in-out infinite}
+.achievement-fx.fx-visible::before,.achievement-fx.fx-visible::after{animation-play-state:running!important}
+.achievement-fx.fx-theme-void .achievement-symbol{filter:drop-shadow(0 0 3px #f3bb6a77)}
+.achievement-emblem.fx-theme-void::before{inset:1px;border-radius:50%;border:1px solid #f8c487bd;box-shadow:0 0 7px #c5834b8c,inset 0 0 5px #090a15;animation:achievement-void-ring 4.8s ease-in-out infinite}
+.achievement-emblem.fx-theme-void::after{inset:3px;border-radius:50%;background:conic-gradient(from 25deg,transparent 10%,#f9d59c88 17%,transparent 23%,transparent 61%,#e7986b70 68%,transparent 80%);animation:achievement-void-orbit 8s linear infinite}
+.achievement-card.mythic-secret{background:linear-gradient(135deg,#9680d015,var(--card));border-color:#987fd76e}
+.achievement-card.mythic-secret .achievement-emblem{filter:none;opacity:1;background:linear-gradient(140deg,#d0c3e6,#9690ae);border-color:#c9b9e8a0}
+.mythic-question{font-weight:950!important;font-family:system-ui!important;font-size:30px!important;color:#080710!important;text-shadow:0 1px 0 #ffffff60}
+.mythic-lock-symbol{display:grid;place-items:center;width:37px;height:37px;border:1px solid #9a8ac54f;border-radius:50%;font-size:21px;color:#aca1c9;background:#937bc917}
+.mythic-locked-detail{display:grid;gap:10px;text-align:center;justify-items:center;padding:20px}
+.mythic-locked-detail .mythic-question{display:grid;place-items:center;width:65px;height:65px;border-radius:21px;background:#a49bb8}
+.mythic-revealed{animation:achievement-reveal .6s cubic-bezier(.15,.7,.25,1) both}
+.achievement-skeleton{height:110px;border-radius:18px;background:linear-gradient(90deg,var(--card),color-mix(in srgb,var(--ink) 5%,var(--card)),var(--card));background-size:220% 100%;animation:skeleton-slide 1.8s ease-in-out infinite}
+.achievement-page-loading{display:grid;gap:10px}
+@keyframes achievement-gold-sweep{0%,24%{transform:translateX(-65%);opacity:0}33%{opacity:1}63%,100%{transform:translateX(65%);opacity:0}}
+@keyframes achievement-badge-breathe{0%,100%{opacity:.15;transform:scale(.94)}50%{opacity:.8;transform:scale(1.02)}}
+@keyframes achievement-mythic-drift{from{transform:translate(-5%,-3%);opacity:.35}to{transform:translate(12%,8%);opacity:.85}}
+@keyframes achievement-particles{0%,100%{opacity:.15;transform:translateY(1px)}50%{opacity:.85;transform:translateY(-2px)}}
+@keyframes achievement-void-ring{0%,100%{transform:scale(.92);opacity:.27}50%{transform:scale(1.1);opacity:.8}}
+@keyframes achievement-void-orbit{from{transform:rotate(0);opacity:.5}to{transform:rotate(360deg);opacity:.5}}
+@keyframes achievement-reveal{from{transform:scale(.985);opacity:.48}to{transform:scale(1);opacity:1}}
+@keyframes skeleton-slide{from{background-position:0 0}to{background-position:220% 0}}
+@media(max-width:600px){.achievement-group.legendary,.achievement-group.mythic{padding:10px;border-radius:15px}.achievement-tier-symbol{width:29px;height:29px}.achievement-group-name{gap:8px}.achievement-card-end{max-width:90px}}
+@media(prefers-reduced-motion:reduce){.achievement-fx::before,.achievement-fx::after{animation:none!important;opacity:.35}.mythic-revealed,.achievement-skeleton{animation:none!important}}
+.achievement-emblem.achievement-fx::before,.achievement-emblem.achievement-fx::after{z-index:0}
+.achievement-emblem.achievement-fx .achievement-symbol{z-index:1}
+.achievement-emblem.achievement-fx .achievement-tip{z-index:60}
+.feed-loading-shell{display:flex;gap:14px;min-height:110px;padding:20px;border:1px solid var(--line);border-radius:16px;background:var(--card);align-items:flex-start}
+.skeleton-avatar{width:42px;height:42px;flex:none;border-radius:50%;background:var(--line)}
+.skeleton-copy{display:grid;gap:10px;flex:1}
+.skeleton-copy span{height:12px;border-radius:8px;background:var(--line)}
+.skeleton-copy span:first-child{width:45%;height:18px}.skeleton-copy span:last-child{width:75%}
+.post-loading-preview{min-height:95px}.post-loading-preview p{margin:8px 0}

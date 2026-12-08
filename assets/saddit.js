@@ -2,7 +2,7 @@ import {annualPost} from './yearly-content.js?v=107';
 import {favoritePhoto,favoritePhotoStatus} from './profile-next.js?v=83';
 import {uploadWithResume} from './resume-upload.js?v=82';
 import {collabDialog,coauthorBlock} from './collab-media.js?v=91';
-import {photoTagActions,selfTagButton,photoTagButton,openPostFavorite,savedPosts,pollPanel,pollEditor,reactionBar,attachDraft,outline} from './community-next.js?v=83';
+import {photoTagActions,selfTagButton,openPostFavorite,savedPosts,pollPanel,pollEditor,reactionBar,attachDraft,outline} from './community-next.js?v=83';
 import {trustedPublisher,folderSummaries,folderLink,folderEditor,uploadFolderPlan,removeGalleryFiles,clearGalleryTransfers,imageReplyUrl,folderUrl,photoPath} from './gallery.js?v=83';
 import {attachMentionPreview,closeMentionPreview} from './mention-preview.js?v=78';
 import {renderProfile,topUsers,suggested,peopleDirectory} from './social.js?v=100';
@@ -133,7 +133,7 @@ async function card(post,profiles,liked,reposted,folders=[],revision=null){
  if(revision)n.append(notice(revision.status==='pending'?'Правки ожидают проверки. Опубликованная версия сохранена.':'Правки отклонены. Опубликованная версия не изменена.'+(revision.reason?' Причина: '+revision.reason:'')));
  if(post.status==='approved'){
   const discussion=el('section',{class:'post-discussion',hidden:true}),comment=iconAction('chat','Обсуждение',()=>{if(!discussion.hidden){discussion.hidden=true;comment.setAttribute('aria-expanded','false');return}discussion.hidden=false;comment.setAttribute('aria-expanded','true');commentsPanel(post,discussion,folders)},post.comment_count||0);comment.classList.add('comment-btn');comment.setAttribute('aria-expanded','false');
-  n.append(el('div',{class:'post-actions'},likeButton('post',post.id,post.like_count,liked),repostButton(post,reposted),comment,selfTagButton(post),full?photoTagButton(post):null),discussion);
+  n.append(el('div',{class:'post-actions'},likeButton('post',post.id,post.like_count,liked),repostButton(post,reposted),comment,selfTagButton(post)),discussion);
   if(full&&(location.hash.startsWith('#comment-')||location.hash==='#discussion'||params.has('replyPhoto'))){discussion.hidden=false;comment.setAttribute('aria-expanded','true');setTimeout(()=>commentsPanel(post,discussion,folders),0)}
  }else n.append(post.reason?notice('Решение модерации: '+post.reason,'error'):notice('В рассмотрении. Пост виден только автору и модерации.','error'));
  return attachContext(n,()=>postCopyActions(post))
@@ -170,7 +170,7 @@ async function loadFeed(reset=false){
    if(onlyProfile)q=repostIds.length?q.or('author_id.eq.'+onlyProfile+',id.in.('+repostIds.join(',')+')'):q.eq('author_id',onlyProfile);
    return q.order('pinned',{ascending:false}).order(sort.value==='popular'?'like_count':'created_at',{ascending:false}).order('id',{ascending:false})
   };
-  if(reset)feed.append(notice('Загрузка…'));
+  if(reset)feed.append(el('div',{class:'feed-loading-shell','aria-label':'Загрузка публикаций'},el('div',{class:'skeleton-avatar'}),el('div',{class:'skeleton-copy'},el('span'),el('span'),el('span'))));
   let rows;
   if(text&&!onlyPost){
    const pat='%'+escapeLike(text)+'%';
@@ -179,7 +179,7 @@ async function loadFeed(reset=false){
    rows.sort((a,b)=>Number(b.pinned)-Number(a.pinned)||(sort.value==='popular'?b.like_count-a.like_count:new Date(b.created_at)-new Date(a.created_at)));
   }else rows=(await query(onlyPost?base().limit(1):base().range(cursor,cursor+limit-1))).data;
   if(m!==generation)return;
-  if(reset)feed.replaceChildren();
+  if(reset)feed.replaceChildren(...rows.map(p=>el('article',{class:'post-card post-loading-preview'},el('h2',{},el('a',{href:urlFor(p.id),class:'post-title-link'},p.title)),el('p',{class:'muted'},excerpt(p.body)||'Вложения к посту'))));
   if(!rows.length&&cursor===0){feed.append(empty(onlyPost?'Пост не найден или ещё не опубликован.':mine?'У вас пока нет публикаций и заявок.':text?'По запросу ничего не найдено.':'Пока нет опубликованных постов.'));return}
   const ids=rows.map(p=>p.id),own=state.profile?rows.filter(p=>p.author_id===state.profile.id).map(p=>p.id):[];
   // Independent queries share a round trip instead of waiting one after another.
@@ -190,7 +190,7 @@ async function loadFeed(reset=false){
   ]);
   if(m!==generation)return;
   const profiles={...mentions,...authors},revisionById=new Map((revisionResult.data||[]).map(r=>[r.post_id,r]));
-  const cards=await Promise.all(rows.map(post=>card(post,profiles,likes.has(post.id),reposted.has(post.id),folders[post.id],revisionById.get(post.id))));if(m!==generation)return;for(const item of cards)if(!document.getElementById(item.id))feed.append(item)
+  const cards=await Promise.all(rows.map(post=>card(post,profiles,likes.has(post.id),reposted.has(post.id),folders[post.id],revisionById.get(post.id))));if(m!==generation)return;if(reset)feed.replaceChildren();for(const item of cards)if(!document.getElementById(item.id))feed.append(item)
   cursor+=limit;more.hidden=!!onlyPost||rows.length<limit;
 
  }catch(e){if(m===generation)feed.replaceChildren(notice(safeError(e),'error'))}
@@ -264,7 +264,7 @@ $('compose').onclick=compose;sort.onchange=()=>{community=people=null;onlyPost=n
 search.oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>{community=people=null;onlyPost=null;loadFeed(true)},250)};
 more.onclick=()=>loadFeed(false);
 window.addEventListener('sandpex:moderated',()=>{loadFeed(true);updateStats(true)});
-setInterval(()=>{if(!document.hidden&&state.ready)updateStats(true)},30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden&&state.ready)updateStats(true)});
+setInterval(()=>{if(!document.hidden&&state.ready)updateStats(false)},60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden&&state.ready)updateStats(false)});
 installHeader();let bookmarksRequested=params.get('bookmarks')==='1',composeRequested=new URLSearchParams(location.search).get('compose')==='1',draftRequested=new URLSearchParams(location.search).get('draft'),yearlyRequested=params.get('yearly');
  loadNews($('news-sidebar'));let lastFeedAuth=null;
 subscribe(()=>{if(!state.ready)return;if(yearlyRequested&&state.profile&&state.terms&&state.confirmed){const year=Number(yearlyRequested);yearlyRequested=null;const url=new URL(location.href);url.searchParams.delete('yearly');history.replaceState(null,'',url);if(Number.isInteger(year)&&year>=2026)rpc('yearly_summary',{y:year}).then(data=>postForm(null,annualPost(data))).catch(e=>toast(e.message,'error'))}if(bookmarksRequested&&state.profile&&state.terms){bookmarksRequested=false;setTimeout(savedPosts,0)}if(draftRequested&&state.profile&&state.terms){const id=draftRequested;draftRequested=null;setTimeout(()=>collabDialog(id),0)}if(composeRequested&&state.profile&&state.terms){composeRequested=false;setTimeout(compose,0)}const p=state.profile,key=JSON.stringify([state.user?.id||null,p?.id,p?.nickname,p?.avatar_path,p?.verified,p?.legend,p?.role,p?.restricted,p?.appearance,p?.bio,state.terms,state.confirmed,state.staff,state.error]);if(key===lastFeedAuth)return;lastFeedAuth=key;loadFeed(true);updateStats(true);suggested($('suggested-users'))});init();
