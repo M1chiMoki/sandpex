@@ -57,10 +57,10 @@
 [data-banner-design="aurora"]{background:radial-gradient(ellipse at 20% 5%,#59f2a88f,transparent 50%),radial-gradient(ellipse at 85% 95%,#a56ffc99,transparent 60%),#123344!important}
 .avatar[class*="design-frame-"]:not(.design-frame-none){border:3px solid var(--frame-edge,#e9c5ed);box-shadow:0 0 0 2px var(--frame-ring,#d48fd8),0 0 11px var(--frame-glow,#cd7abe44)}
 .design-frame-rose{--frame-edge:#fbe2e2;--frame-ring:#cd8d9f;--frame-glow:#d1779b55}.design-frame-silver{--frame-edge:#f3f7fd;--frame-ring:#7f95ad;--frame-glow:#6b93c455}.design-frame-gold{--frame-edge:#fff0aa;--frame-ring:#cda043;--frame-glow:#ffd36c66}.design-frame-ocean{--frame-edge:#bcecff;--frame-ring:#3998d1;--frame-glow:#3fb8ee66}.design-frame-forest{--frame-edge:#aeffca;--frame-ring:#399768;--frame-glow:#40a97266}
-.design-frame-aurora{--frame-edge:#81ffe4;--frame-ring:#986aff;--frame-glow:#3effbf99;animation:frame-aurora 5s ease-in-out infinite alternate}
-.design-frame-orbit{--frame-edge:#b3dcff;--frame-ring:#6e8df0;--frame-glow:#6c8cff77;animation:frame-orbit 3s ease-in-out infinite}
-.design-frame-ember{--frame-edge:#ffe7a4;--frame-ring:#ff7558;--frame-glow:#ec5d3377;animation:frame-ember 2s ease-in-out infinite alternate}
-.design-frame-pulse{--frame-edge:#ffb4db;--frame-ring:#e55292;--frame-glow:#f0379388;animation:frame-pulse 2.8s ease-in-out infinite}
+.design-frame-aurora{--frame-edge:#81ffe4;--frame-ring:#986aff;--frame-glow:#3effbf99}
+.design-frame-orbit{--frame-edge:#b3dcff;--frame-ring:#6e8df0;--frame-glow:#6c8cff77}
+.design-frame-ember{--frame-edge:#ffe7a4;--frame-ring:#ff7558;--frame-glow:#ec5d3377}
+.design-frame-pulse{--frame-edge:#ffb4db;--frame-ring:#e55292;--frame-glow:#f0379388}
 @keyframes frame-aurora{to{border-color:#ddb8ff;box-shadow:0 0 0 2px #52eec3,0 0 17px #9d68ff88}}
 @keyframes frame-orbit{50%{border-color:#f1e4ff;box-shadow:0 0 0 2px #93b3fd,0 0 14px #b1dbffbb}}
 @keyframes frame-ember{to{border-color:#ffac6e;box-shadow:0 0 0 2px #ffae46,0 0 17px #ff6e3688}}
@@ -216,8 +216,7 @@
 .yearly-share{justify-self:center;align-self:center;display:flex;margin:14px auto 0;width:max-content;max-width:100%}
 .image-viewer-stage .viewer-tag-pop .avatar img{width:100%;height:100%;max-width:100%;max-height:100%;object-fit:cover}
 
-/* Six tiers, with restrained effects for rare rewards. Effects use at most two
-   compositor-friendly layers and are paused whenever the badge leaves the screen. */
+/* Static rare cards; only a short bounded icon animation on interaction. */
 .achievement-group-name{display:flex;align-items:center;gap:12px;min-width:0}
 .achievement-tier-symbol{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:12px;font:700 17px/1 system-ui;background:color-mix(in srgb,var(--ink) 6%,var(--card));border:1px solid var(--line);color:var(--muted)}
 .achievement-group.epic .achievement-tier-symbol{color:#d57837;background:#e98a3718;border-color:#e98a374d}
@@ -239,37 +238,14 @@
 .achievement-card.mythic{border-color:#a48ae89c;background:linear-gradient(125deg,#8771c71c,var(--card) 60%)}
 .achievement-card.mythic.obtained{border-left-color:#b89cf3}
 .achievement-card.achievement-fx,.achievement-detail-hero.achievement-fx{overflow:hidden}
-.achievement-fx::before,.achievement-fx.fx-mythic::after{content:'';position:absolute;pointer-events:none;z-index:-1;opacity:0;animation-play-state:paused!important}
-.achievement-card.fx-legendary::before,.achievement-detail-hero.fx-legendary::before{inset:-40% -55%;background:linear-gradient(114deg,transparent 42%,#eac56c11 48%,#ffe4a030 50%,transparent 57%);animation:achievement-gold-sweep 9s linear infinite}
-.achievement-emblem.fx-legendary::before{inset:-2px;border-radius:inherit;border:1px solid #f1d084a0;box-shadow:0 0 9px #edba5566;animation:achievement-badge-breathe 3.8s ease-in-out infinite}
-.achievement-card.fx-mythic::before,.achievement-detail-hero.fx-mythic::before{inset:-25%;background:radial-gradient(ellipse at 20% 30%,color-mix(in srgb,var(--fx-glow) 23%,transparent),transparent 44%);animation:achievement-mythic-drift 7s ease-in-out infinite alternate}
-.achievement-emblem.fx-mythic::before{inset:-3px;border-radius:inherit;border:1px solid var(--fx-glow);box-shadow:0 0 9px color-mix(in srgb,var(--fx-glow) 65%,transparent);animation:achievement-badge-breathe 3.6s ease-in-out infinite}
-.achievement-fx.fx-mythic::after{inset:2px;border-radius:inherit;background:radial-gradient(circle at 12% 22%,var(--fx-spark) 0 1px,transparent 1.7px),radial-gradient(circle at 86% 16%,var(--fx-glow) 0 1.2px,transparent 1.9px),radial-gradient(circle at 82% 84%,var(--fx-spark) 0 1px,transparent 1.7px),radial-gradient(circle at 17% 82%,var(--fx-glow) 0 1px,transparent 1.7px);animation:achievement-particles 4.5s ease-in-out infinite}
-.achievement-fx.fx-visible::before,.achievement-fx.fx-visible::after{animation-play-state:running!important}
-.achievement-fx.fx-theme-void .achievement-symbol{filter:drop-shadow(0 0 3px #f3bb6a77)}
-.achievement-emblem.fx-theme-void::before{inset:1px;border-radius:50%;border:1px solid #f8c487bd;box-shadow:0 0 7px #c5834b8c,inset 0 0 5px #090a15;animation:achievement-void-ring 4.8s ease-in-out infinite}
-.achievement-emblem.fx-theme-void::after{inset:3px;border-radius:50%;background:conic-gradient(from 25deg,transparent 10%,#f9d59c88 17%,transparent 23%,transparent 61%,#e7986b70 68%,transparent 80%);animation:achievement-void-orbit 8s linear infinite}
 .achievement-card.mythic-secret{background:linear-gradient(135deg,#9680d015,var(--card));border-color:#987fd76e}
 .achievement-card.mythic-secret .achievement-emblem{filter:none;opacity:1;background:linear-gradient(140deg,#d0c3e6,#9690ae);border-color:#c9b9e8a0}
 .mythic-question{font-weight:950!important;font-family:system-ui!important;font-size:30px!important;color:#080710!important;text-shadow:0 1px 0 #ffffff60}
 .mythic-lock-symbol{display:grid;place-items:center;width:37px;height:37px;border:1px solid #9a8ac54f;border-radius:50%;font-size:21px;color:#aca1c9;background:#937bc917}
 .mythic-locked-detail{display:grid;gap:10px;text-align:center;justify-items:center;padding:20px}
 .mythic-locked-detail .mythic-question{display:grid;place-items:center;width:65px;height:65px;border-radius:21px;background:#a49bb8}
-.mythic-revealed{animation:achievement-reveal .6s cubic-bezier(.15,.7,.25,1) both}
-.achievement-skeleton{height:110px;border-radius:18px;background:linear-gradient(90deg,var(--card),color-mix(in srgb,var(--ink) 5%,var(--card)),var(--card));background-size:220% 100%;animation:skeleton-slide 1.8s ease-in-out infinite}
 .achievement-page-loading{display:grid;gap:10px}
-@keyframes achievement-gold-sweep{0%,24%{transform:translateX(-65%);opacity:0}33%{opacity:1}63%,100%{transform:translateX(65%);opacity:0}}
-@keyframes achievement-badge-breathe{0%,100%{opacity:.15;transform:scale(.94)}50%{opacity:.8;transform:scale(1.02)}}
-@keyframes achievement-mythic-drift{from{transform:translate(-5%,-3%);opacity:.35}to{transform:translate(12%,8%);opacity:.85}}
-@keyframes achievement-particles{0%,100%{opacity:.15;transform:translateY(1px)}50%{opacity:.85;transform:translateY(-2px)}}
-@keyframes achievement-void-ring{0%,100%{transform:scale(.92);opacity:.27}50%{transform:scale(1.1);opacity:.8}}
-@keyframes achievement-void-orbit{from{transform:rotate(0);opacity:.5}to{transform:rotate(360deg);opacity:.5}}
-@keyframes achievement-reveal{from{transform:scale(.985);opacity:.48}to{transform:scale(1);opacity:1}}
-@keyframes skeleton-slide{from{background-position:0 0}to{background-position:220% 0}}
 @media(max-width:600px){.achievement-group.legendary,.achievement-group.mythic{padding:10px;border-radius:15px}.achievement-tier-symbol{width:29px;height:29px}.achievement-group-name{gap:8px}.achievement-card-end{max-width:90px}}
-@media(prefers-reduced-motion:reduce){.achievement-fx::before,.achievement-fx::after{animation:none!important;opacity:.35}.mythic-revealed,.achievement-skeleton{animation:none!important}}
-.achievement-emblem.achievement-fx::before,.achievement-emblem.achievement-fx::after{z-index:0}
-.achievement-emblem.achievement-fx .achievement-symbol{z-index:1}
 .achievement-emblem.achievement-fx .achievement-tip{z-index:60}
 .feed-loading-shell{display:flex;gap:14px;min-height:110px;padding:20px;border:1px solid var(--line);border-radius:16px;background:var(--card);align-items:flex-start}
 .skeleton-avatar{width:42px;height:42px;flex:none;border-radius:50%;background:var(--line)}
@@ -277,32 +253,33 @@
 .skeleton-copy span{height:12px;border-radius:8px;background:var(--line)}
 .skeleton-copy span:first-child{width:45%;height:18px}.skeleton-copy span:last-child{width:75%}
 .post-loading-preview{min-height:95px}.post-loading-preview p{margin:8px 0}
-
-/* Rare collection: richer cinematic effects, bounded to each reward.
-   Two compositor layers per tile; off-screen and reduced-motion remain paused. */
 .achievement-fx.fx-legendary{--gold-hot:#fff3b7;--gold-mid:#e3a34f}
-.achievement-card.fx-legendary,.achievement-detail-hero.fx-legendary{background:linear-gradient(112deg,#bd863e25,var(--card) 58%,#b77b4214);border-color:#e4b35996}
-.achievement-card.fx-legendary::before,.achievement-detail-hero.fx-legendary::before{inset:-90% -45%;background:linear-gradient(115deg,transparent 35%,#d89d3920 41%,#ffe8a84a 47%,#fff8d8a0 49.8%,#eac56c4d 51%,transparent 58%);animation:achievement-auric-ray 5.8s ease-in-out infinite;z-index:-1}
-.achievement-fx.fx-legendary::after{content:'';position:absolute;inset:2px;pointer-events:none;border-radius:inherit;z-index:0;background:radial-gradient(circle at 8% 18%,#fff5b9 0 .7px,transparent 2.4px),radial-gradient(circle at 88% 21%,#ffe2a0 0 1px,transparent 2.7px),radial-gradient(circle at 74% 77%,#ffcf70 0 .8px,transparent 2.6px),radial-gradient(circle at 26% 82%,#fff2bb 0 1px,transparent 2.2px),radial-gradient(circle at 49% 13%,#edbb6c 0 .6px,transparent 1.8px);animation:achievement-auric-sparks 3.8s ease-in-out infinite;animation-play-state:paused!important}
-.achievement-emblem.fx-legendary::before{inset:-2px;border-color:#ffe6a4;box-shadow:0 0 6px #f4bc64,0 0 13px #dca24777;animation:achievement-auric-pulse 3.4s ease-in-out infinite}
-.achievement-card.fx-mythic,.achievement-detail-hero.fx-mythic{background:radial-gradient(ellipse at 2% 55%,color-mix(in srgb,var(--fx-glow) 19%,transparent),transparent 64%),linear-gradient(132deg,#7662b92b,var(--card) 63%,#9272eb12);border-color:color-mix(in srgb,var(--fx-glow) 65%,var(--line))}
-.achievement-card.fx-mythic::before,.achievement-detail-hero.fx-mythic::before{inset:-115% -55%;background:conic-gradient(from 25deg at 35% 50%,transparent 0deg,color-mix(in srgb,var(--fx-glow) 8%,transparent) 25deg,color-mix(in srgb,var(--fx-glow) 36%,transparent) 62deg,transparent 125deg,transparent 190deg,color-mix(in srgb,var(--fx-glow) 22%,transparent) 240deg,transparent 315deg);animation:achievement-mythic-vortex 13s linear infinite}
-.achievement-card.fx-mythic::after,.achievement-detail-hero.fx-mythic::after{inset:2px;background:radial-gradient(circle at 7% 21%,var(--fx-spark) 0 1px,transparent 2.5px),radial-gradient(circle at 15% 76%,var(--fx-glow) 0 1px,transparent 2.2px),radial-gradient(circle at 31% 12%,var(--fx-spark) 0 .7px,transparent 2px),radial-gradient(circle at 41% 86%,var(--fx-glow) 0 1.4px,transparent 3px),radial-gradient(circle at 65% 24%,var(--fx-spark) 0 .8px,transparent 2px),radial-gradient(circle at 80% 79%,var(--fx-spark) 0 1px,transparent 2.5px),radial-gradient(circle at 92% 18%,var(--fx-glow) 0 1.5px,transparent 3.5px),radial-gradient(circle at 92% 65%,var(--fx-spark) 0 .6px,transparent 2px);animation:achievement-mythic-sparks 4.8s ease-in-out infinite}
-.achievement-emblem.fx-mythic::before{inset:-3px;border-color:var(--fx-glow);box-shadow:0 0 8px var(--fx-glow),0 0 15px color-mix(in srgb,var(--fx-glow) 45%,transparent);animation:achievement-mythic-pulse 3.4s ease-in-out infinite}
-.achievement-emblem.fx-mythic::after{inset:1px;background:conic-gradient(from 60deg,transparent 0%,var(--fx-spark) 10%,transparent 18%,transparent 50%,var(--fx-glow) 62%,transparent 72%);mask:radial-gradient(transparent 62%,#000 69%,transparent 81%);border-radius:50%;animation:achievement-void-orbit 4.8s linear infinite}
 .achievement-fx.fx-theme-heart{--fx-glow:#fd579f;--fx-spark:#ffd9e7}
 .achievement-fx.fx-theme-archive{--fx-glow:#ffc365;--fx-spark:#fff4af}
 .achievement-fx.fx-theme-nebula{--fx-glow:#7ca6ff;--fx-spark:#cce2ff}
 .achievement-fx.fx-theme-void{--fx-glow:#ff7734;--fx-spark:#ffdd91}
-.achievement-fx.fx-theme-void .void-glyph{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 0 4px #ff8e3880);animation:achievement-hole-sticker 9s ease-in-out infinite;animation-play-state:paused}
-.achievement-fx.fx-visible .void-glyph{animation-play-state:running}
-.achievement-card.mythic-secret{background:linear-gradient(135deg,#9680d015,var(--card));border-color:#987fd76e}
 .achievement-icon-credit a{text-decoration:underline;color:inherit}
-@keyframes achievement-auric-ray{0%,12%{transform:translateX(-66%) rotate(-7deg);opacity:0}25%{opacity:1}72%,100%{transform:translateX(66%) rotate(-7deg);opacity:0}}
-@keyframes achievement-auric-sparks{0%,100%{opacity:.23;transform:translateY(2px)}35%{opacity:.92;transform:translateY(-2px)}68%{opacity:.48;transform:translateY(0)}}
-@keyframes achievement-auric-pulse{0%,100%{transform:scale(.97);opacity:.28}55%{transform:scale(1.055);opacity:.95}}
-@keyframes achievement-mythic-vortex{from{transform:rotate(0deg);opacity:.9}50%{opacity:.56}to{transform:rotate(360deg);opacity:.9}}
-@keyframes achievement-mythic-sparks{0%,100%{opacity:.24;transform:translate(1px,2px) scale(.99)}45%{opacity:1;transform:translate(-1px,-2px) scale(1.015)}70%{opacity:.55;transform:translate(1px,-1px)}}
-@keyframes achievement-mythic-pulse{0%,100%{transform:scale(.96);opacity:.35}50%{transform:scale(1.07);opacity:.93}}
-@keyframes achievement-hole-sticker{0%,100%{transform:rotate(-9deg) scale(.92)}25%{transform:rotate(10deg) scale(1.06)}50%{transform:rotate(45deg) scale(.95)}75%{transform:rotate(10deg) scale(1.06)}}
-@media(prefers-reduced-motion:reduce){.achievement-fx::before,.achievement-fx::after,.achievement-fx .void-glyph{animation:none!important;opacity:.38}.achievement-fx .void-glyph{opacity:1}}
+.achievement-card.fx-legendary,.achievement-detail-hero.fx-legendary{background:linear-gradient(112deg,#bd863e25,var(--card) 58%,#b77b4214);border-color:#e4b35996}
+.achievement-card.fx-mythic,.achievement-detail-hero.fx-mythic{background:linear-gradient(132deg,color-mix(in srgb,var(--fx-glow) 15%,var(--card)),var(--card) 65%);border-color:color-mix(in srgb,var(--fx-glow) 65%,var(--line))}
+.achievement-card.mythic-secret{background:linear-gradient(135deg,#9680d015,var(--card));border-color:#987fd76e}
+.achievement-fx .achievement-symbol{position:relative;z-index:1}
+.achievement-card,.achievement-detail-hero{contain:layout style}
+.achievement-card .achievement-emblem,.achievement-detail-hero .achievement-large-icon,.achievement-emblem.achievement-fx{position:relative;isolation:isolate}
+.achievement-fx.fx-mythic .achievement-emblem,.achievement-emblem.fx-mythic{border-color:color-mix(in srgb,var(--fx-glow) 70%,var(--line))}
+.achievement-skeleton{height:110px;border-radius:18px;background:var(--card)}
+/* No blur, mask, full-card textures or infinite animation. One finite effect on
+   the small emblem (even when hundreds of cards are visible). */
+@media(prefers-reduced-motion:no-preference){
+ .achievement-fx:is(:hover,:focus-visible):not(.mythic-secret) .achievement-symbol,.achievement-detail-hero.achievement-fx .achievement-large-icon .achievement-symbol{animation:achievement-rare-glint .72s cubic-bezier(.15,.7,.25,1) 1}
+ .achievement-fx.fx-theme-void:is(:hover,:focus-visible) .void-glyph,.achievement-detail-hero.fx-theme-void .void-glyph{animation:achievement-void-sticker 1.15s ease-in-out 1}
+ .mythic-revealed{animation:achievement-reveal .28s ease-out 1}
+}
+@keyframes achievement-rare-glint{0%,100%{transform:scale(1)}36%{transform:scale(1.12) rotate(-5deg)}68%{transform:scale(1.02) rotate(3deg)}}
+@keyframes achievement-void-sticker{0%,100%{transform:rotate(0)}40%{transform:rotate(38deg) scale(1.08)}75%{transform:rotate(-7deg)}}
+@keyframes achievement-reveal{from{opacity:.55}to{opacity:1}}
+.performance-choice{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:17px;border-radius:15px;border:1px solid var(--line);background:var(--card);cursor:pointer}
+.performance-choice>div{display:grid;gap:4px;min-width:0}.performance-choice strong{font-size:1.04rem}.performance-choice input{width:42px;height:24px;accent-color:#e62969;flex:none;cursor:pointer}
+.performance-status{font-size:12px;color:var(--muted);font-weight:600}.performance-status.enabled{color:#2c9b72}
+.performance-benefits{margin:0;padding-left:22px;display:grid;gap:7px;color:var(--muted)}
+
+@media(prefers-reduced-motion:no-preference){.design-frame-aurora:hover{animation:frame-aurora 1.3s ease-in-out 2 alternate}.design-frame-orbit:hover{animation:frame-orbit 1.4s ease-in-out 1}.design-frame-ember:hover{animation:frame-ember 1s ease-in-out 2 alternate}.design-frame-pulse:hover{animation:frame-pulse 1.2s ease-in-out 1}}

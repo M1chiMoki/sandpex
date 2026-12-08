@@ -1,0 +1,22 @@
+/* Only active on devices explicitly set to the lightweight visual mode. */
+:root[data-performance="low"]{scroll-behavior:auto!important}
+:root[data-performance="low"] *, :root[data-performance="low"] *::before, :root[data-performance="low"] *::after, :root[data-performance="low"] *::backdrop{
+ animation:none!important;transition:none!important;scroll-behavior:auto!important;
+ filter:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+}
+:root[data-performance="low"] .achievement-fx::before,:root[data-performance="low"] .achievement-fx::after,
+:root[data-performance="low"] .event-decoration{display:none!important}
+:root[data-performance="low"] .avatar[class*="design-frame-"]{box-shadow:none!important}
+:root[data-performance="low"] .cosmos-card,:root[data-performance="low"] .cosmos-context,:root[data-performance="low"] .cosmos-music-panel,
+:root[data-performance="low"] .nav,:root[data-performance="low"] .announcement-card,:root[data-performance="low"] .achievement-emblem,
+:root[data-performance="low"] .achievement-hero,:root[data-performance="low"] .achievement-card,:root[data-performance="low"] .achievement-detail-hero{
+ box-shadow:none!important;
+}
+:root[data-performance="low"] .cosmos-card,:root[data-performance="low"] .cosmos-context,:root[data-performance="low"] .cosmos-music-panel{background:#101c2c}
+:root[data-performance="low"] .cosmos-view-toggle button:disabled{opacity:.42;cursor:not-allowed}
+:root[data-performance="low"] .cosmos-view-toggle::after{content:"ЭКО";display:grid;place-items:center;padding:0 6px;font-size:10px;font-weight:750;color:#a6c8c0}
+:root[data-performance="low"] .achievement-card.legendary{border-color:#b68d50;background:linear-gradient(120deg,#c59a5020,var(--card) 55%)}
+:root[data-performance="low"] .achievement-card.mythic{border-color:#9479ca;background:linear-gradient(120deg,#8a72c727,var(--card) 55%)}
+:root[data-performance="low"] .achievement-card.mythic-secret{background:linear-gradient(120deg,#9680d015,var(--card))}
+:root[data-performance="low"] .achievement-card:hover{transform:none}
+:root[data-performance="low"] .achievement-skeleton{background:var(--card)}

@@ -2,7 +2,7 @@ import {yearlyFields} from './yearly-content.js?v=107';
 import {el,btn,dialog,field,notice,empty,toast,working,state,query,rpc,requireProfile,dateText,resolveSignedMedia,attachContext,whenMediaVisible} from './common.js?v=78';
 const nf=new Intl.NumberFormat('ru-RU'),postLink=(id,label)=>el('a',{class:'textlink',href:'saddit.html?post='+id},label);
 const format=n=>nf.format(Number(n)||0);
-export {renderAchievements,achievementsPage} from './achievement-display.js?v=109';
+export {renderAchievements,achievementsPage} from './achievement-display.js?v=111';
 const FRAME_DESIGNS=[['none','Без рамки',''],['rose','Розовое золото','Классическая'],['silver','Серебро','Классическая'],['gold','Солнечный свет','Классическая'],['ocean','Океан','Классическая'],['forest','Изумруд','Классическая'],['aurora','Северное сияние','Анимированная'],['orbit','Орбита','Анимированная'],['ember','Живой огонь','Анимированная'],['pulse','Пульс звезды','Анимированная']];
 const BANNER_DESIGNS=[['classic','SandPex'],['nebula','Туманность'],['sunset','Закат'],['ice','Млечный путь'],['forest','Зелёные холмы'],['midnight','Ночное небо'],['aurora','Северное сияние']];
 function designId(list,id,fallback){return list.some(x=>x[0]===id)?id:fallback}
