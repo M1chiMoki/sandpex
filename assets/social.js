@@ -37,8 +37,8 @@ export async function renderProfile(p,own,refresh){
  if(state.staff)actions.append(el('a',{class:'btn secondary',href:'moderation.html?section=players&profile='+p.id},'Модерация'));
  else if(state.profile&&!state.mfa&&(state.owner||state.profile.role==='admin')&&new URLSearchParams(location.search).get('moderate')==='1')actions.append(el('a',{class:'btn secondary',href:'moderation.html?section=players&profile='+p.id},'Модерация'));
 
- const achievements=await renderAchievements(p,own);if(achievements)identity.querySelector('h2').append(achievements);await profileShowcase(p,own,header,body,refresh);const favorites=await favoritePhotosSection(p,own);if(favorites)body.append(favorites);
- const tags=await profileTags(p,own);if(tags)body.querySelector('.profile-stats').append(tags);
+ const showcaseSlot=el('div',{class:'profile-supplement'}),favoriteSlot=el('div',{class:'profile-supplement'});body.append(showcaseSlot,favoriteSlot);
+ Promise.allSettled([renderAchievements(p,own).then(a=>{if(a)identity.querySelector('h2').append(a)}),profileShowcase(p,own,header,showcaseSlot,refresh),favoritePhotosSection(p,own).then(f=>{if(f)favoriteSlot.append(f)}),profileTags(p,own).then(t=>{if(t)body.querySelector('.profile-stats').append(t)})]);
  return header
 }
 export function moderationDialog(p,refresh,target=null){
