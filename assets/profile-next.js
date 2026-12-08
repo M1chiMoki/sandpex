@@ -2,10 +2,10 @@ import {el,btn,dialog,field,notice,empty,toast,working,state,query,rpc,requirePr
 const nf=new Intl.NumberFormat('ru-RU'),postLink=(id,label)=>el('a',{class:'textlink',href:'saddit.html?post='+id},label);
 const format=n=>nf.format(Number(n)||0);
 const difficultyGroups=[
- {title:'Начало пути',description:'Первые шаги в SandPex',key:'easy',codes:['first_post','tag','birthday','halloween','newyear','spring']},
- {title:'Погружение',description:'Участвуй в жизни сообщества',key:'medium',codes:['photographer','friend','researcher']},
- {title:'Хранители истории',description:'Вклад в архив и воспоминания',key:'hard',codes:['veteran','writer','gallery']},
- {title:'Редкие вершины',description:'Достижения, требующие времени и усилий',key:'epic',codes:['archivist','heart','grandmaster']}
+ {title:'Начало пути',description:'Первые шаги в SandPex',key:'easy',codes:['first_post','tag','cosmos_5','birthday','halloween','newyear','spring']},
+ {title:'Погружение',description:'Участвуй в жизни сообщества',key:'medium',codes:['photographer','friend','cosmos_15','researcher']},
+ {title:'Хранители истории',description:'Вклад в архив и воспоминания',key:'hard',codes:['veteran','writer','gallery','cosmos_30']},
+ {title:'Редкие вершины',description:'Достижения, требующие времени и усилий',key:'epic',codes:['archivist','heart','cosmos_50','grandmaster','cosmos_100','cosmos_200','cosmos_300']}
 ];
 const difficulty=a=>difficultyGroups.find(g=>g.codes.includes(a.code))||difficultyGroups[3];
 const percentOf=a=>a.population?Math.min(100,Math.max(0,Math.round(Number(a.total)/Number(a.population)*1000)/10)):0;

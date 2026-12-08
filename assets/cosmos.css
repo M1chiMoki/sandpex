@@ -46,3 +46,11 @@
 .cosmos-card-head h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal;word-break:normal;line-height:1.28}
 
 .cosmos-title h1 .cosmos-title-project{font:inherit;letter-spacing:inherit;color:inherit}
+
+/* A compact selection footer; the collapsed picker stays available after deselection. */
+.cosmos-deselect{display:flex;align-items:center;justify-content:center;gap:4px;width:100%;margin-top:2px;padding:7px 8px;min-height:30px;border:0;border-top:1px solid #879dbe30;border-radius:0 0 7px 7px;background:transparent;color:#9eb3ce;cursor:pointer;font:550 11px/1.3 system-ui;transition:background .18s,color .18s}
+.cosmos-deselect:hover,.cosmos-deselect:focus-visible{color:#eaf2ff;background:#728eb31a}
+.cosmos-card .cosmos-deselect[hidden],.cosmos-card #cosmos-card-star[hidden],.cosmos-card #cosmos-phone-count[hidden],.cosmos-card.no-selection .cosmos-card-actions,.cosmos-card.no-selection .cosmos-phone-actions{display:none!important}
+.cosmos-card.no-selection .cosmos-card-head h2{cursor:pointer;color:#a6bad1;font-size:14px;font-weight:600}
+.cosmos-card.no-selection #cosmos-kind{color:#899fb9}
+@media(max-width:850px){.cosmos-stage .cosmos-deselect{margin-top:0;min-height:28px;padding:5px 8px;font-size:11px}}
