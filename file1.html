@@ -334,7 +334,7 @@
             ordinaryPlayers=[{name:"Mokinas48888"},{name:"faret2"},{name:"vladimat5"}];
             triggerFullReset();
             try{
-                const r=await fetch("players.json?v=58");if(!r.ok)return;
+                const r=await fetch("players.json?v=115");if(!r.ok)return;
                 const all=await r.json();if(!Array.isArray(all))return;
                 const l=all.filter(p=>p&&typeof p.name==="string"&&(p.layer===2||p.description==="Легенда"||String(p.color).toUpperCase()==="#FF0059"));
                 const o=all.filter(p=>p&&typeof p.name==="string"&&!l.includes(p));

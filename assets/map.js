@@ -1,4 +1,4 @@
-import {createModes,discoveryField,installAliases} from './map-modes.js?v=102';
+import {createModes,discoveryField,installAliases} from './map-modes.js?v=115';
 import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openNickRequest,query,rpc,profileLabel,dateText,refreshNotifications} from './common.js?v=78';
 import {fractureResult,primeSearchAudio} from './search-feedback.js?v=69';
 const view=$('map-view'),canvas=$('world'),search=$('map-search-input'),matches=$('matches'),selection=$('selection');
@@ -314,7 +314,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedule()
 const fontReady=document.fonts?Promise.all([document.fonts.load(FONT),document.fonts.load(FONT_SIZE+'px '+fontOptions.minecraft)]).then(()=>{widths.clear();meter.font=FONT}).catch(()=>{}):Promise.resolve();
 adjustShell();new ResizeObserver(adjustShell).observe(document.querySelector('.nav'));centerD(true);
 window.addEventListener('resize',()=>{stopCamera();adjustShell();schedule()});document.addEventListener('visibilitychange',()=>{if(document.hidden){stopCamera();if(frame)cancelAnimationFrame(frame);frame=0}else schedule()});new ResizeObserver(schedule).observe(view);
-(async()=>{try{const r=await fetch('players.json?v=101');if(!r.ok)throw Error('Не удалось загрузить карту');const d=await r.json();if(!Array.isArray(d))throw Error('Неверный формат карты');basePlayers=d.filter(safeData).map(p=>({...p,scale:1,description:p.description||(p.name.toLowerCase()==='mokinas48888'?'Спасибо за такой замечательный сайт ♥\n     - Пожалуйста :)':''),isLegend:String(p.color).toUpperCase()==='#FF0059'}));players=basePlayers.map(p=>({...p}));baseLoaded=true;render();centerD(true);fontReady.then(()=>{baseWidths.clear();render()});resolveInitialNick();await loadAdditions()}catch(e){statsUnavailable();toast(e.message,'error')}})();
+(async()=>{try{const r=await fetch('players.json?v=115');if(!r.ok)throw Error('Не удалось загрузить карту');const d=await r.json();if(!Array.isArray(d))throw Error('Неверный формат карты');basePlayers=d.filter(safeData).map(p=>({...p,scale:1,description:p.description||(p.name.toLowerCase()==='mokinas48888'?'Спасибо за такой замечательный сайт ♥\n     - Пожалуйста :)':''),isLegend:String(p.color).toUpperCase()==='#FF0059'}));players=basePlayers.map(p=>({...p}));baseLoaded=true;render();centerD(true);fontReady.then(()=>{baseWidths.clear();render()});resolveInitialNick();await loadAdditions()}catch(e){statsUnavailable();toast(e.message,'error')}})();
 init().then(()=>{if(baseLoaded&&!statsReady&&!remoteLoad)loadAdditions()});
 
 window.addEventListener('sandpex:performance',()=>{if(lite!==(document.documentElement.dataset.performance==='low'))location.reload()});

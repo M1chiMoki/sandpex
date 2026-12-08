@@ -10,9 +10,26 @@ export function createModes({getPlayers,redraw,fit,editing}){
  button.onclick=()=>{const {body,close}=dialog('Режим карты');for(const [key,title,description,icon] of [['normal','Обычная карта','Все игроки','▣'],['epochs','Эпохи','Путешествие по датам архива','◷'],['links','Связи игроков','Отдельное трёхмерное пространство','✦']])body.append(el('button',{class:'mode-choice'+(mode===key?' active':''),type:'button',onclick:()=>{close();set(key)}},el('span',{class:'mode-choice-symbol'},icon),el('span',{},el('strong',{},title),el('small',{},description)),el('span',{class:'mode-choice-arrow'},'›')))};
  return {filter,select:()=>false,draw:()=>{},set,get mode(){return mode},refresh:()=>{if(mode==='epochs')showDate()}};
 }
+// Archive links are restricted to the public VK photo/post format.
+function archiveSourceLink(url,label){
+ if(typeof url!=='string'||!/^https:\/\/vk\.(?:ru|com)\/(?:photo|wall)-?\d+_\d+$/.test(url))return null;
+ return el('a',{class:'btn',href:url,target:'_blank',rel:'noopener noreferrer'},label);
+}
 export function discoveryField(p){
  const value=p.first_seen||'',display=value.length===4?value+' г.':value?new Date(value+'T12:00:00Z').toLocaleDateString('ru-RU',{year:'numeric',month:'long',day:'numeric'}):'дата неизвестна';
- const b=el('button',{class:'archive-date',type:'button'},'Впервые был замечен: '+display);b.onclick=()=>{const {body}=dialog('Первое обнаружение');body.append(el('p',{},'Информация о первом появлении может быть неточной из-за малого количества доступных скриншотов и архивных публикаций. Мы указываем дату самого раннего известного упоминания, а не дату регистрации игрока.'),...(p.first_seen_source?[el('p',{class:'muted smalltext'},'Источник: '+p.first_seen_source)]:[]),el('p',{},'Есть скриншоты с этим игроком раньше? Напишите нам об этом!'),el('a',{class:'btn primary',href:'saddit.html?compose=1&nickname='+encodeURIComponent(p.name)},'Создать пост'))};return b
+ const b=el('button',{class:'archive-date',type:'button'},'Впервые был замечен: '+display);
+ b.onclick=()=>{
+  const {body}=dialog('Первое обнаружение');
+  body.append(el('p',{},'Информация о первом появлении может быть неточной из-за малого количества доступных скриншотов и архивных публикаций. Это самое раннее известное упоминание, а не дата регистрации игрока.'),
+   ...(p.first_seen_source?[el('p',{class:'muted smalltext'},'Источник: '+p.first_seen_source)]:[]));
+  const sources=[
+   archiveSourceLink(p.first_seen_url,typeof p.first_seen_url==='string'&&p.first_seen_url.includes('/photo')?'Открыть изображение в ВК':'Открыть публикацию в ВК'),
+   archiveSourceLink(p.first_seen_post_url,'Публикация с источником'),
+   archiveSourceLink(p.photo_evidence_url,'Дополнительный скриншот')
+  ].filter(Boolean);
+  if(sources.length)body.append(el('div',{class:'row',style:'flex-wrap:wrap;gap:8px'},sources));
+  body.append(el('p',{},'Есть скриншоты с этим игроком раньше? Напишите нам об этом!'),el('a',{class:'btn primary',href:'saddit.html?compose=1&nickname='+encodeURIComponent(p.name)},'Создать пост'));
+ };return b
 }
 // A single stored relationship is projected from both directions. The original
 // ownership/RLS rules remain intact; no second, potentially divergent row is needed.
