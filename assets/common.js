@@ -1,4 +1,3 @@
-import {captchaWidget} from './auth-captcha.js?v=113';
 import {createMediaSigner} from './media-cache.js?v=78';
 import {initEvents,setEventAdmin,refreshEventNews} from './events.js?v=69';
 import { CONFIG } from './config.js';
@@ -58,7 +57,7 @@ export function showAchievementToast(title='Новое достижение',ico
 export function notificationStatus(value){const text=String(value||''),m=text.match(/(?:\s*[:·—–]\s*|\s+)(одобрено|одобрен[ао]?|отказано|отклонен[ао]?|отклонён[ао]?|принят[ао]?|подтвержден[ао]?|подтверждён[ао]?|на модерации|ожидает|закрыто|решено|в рассмотрении)[.!]?$/iu);if(!m)return {text,badge:null};const v=m[1].toLowerCase(),status=/отказ|отклон/.test(v)?'rejected':/модерации|ожидает|рассмотрении/.test(v)?'pending':'approved';return {text:text.slice(0,m.index).trim(),badge:el('span',{class:'tag status-'+status},v.charAt(0).toUpperCase()+v.slice(1))}}
 let installPrompt=null;
 window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();installPrompt=event});
-export async function installSandPex(){if(matchMedia('(display-mode: standalone)').matches||navigator.standalone===true){toast('SandPex уже открыт как приложение');return}if(installPrompt){const p=installPrompt;installPrompt=null;await p.prompt();return}const {body}=dialog('Установить SandPex');body.append(el('div',{class:'share-post-preview'},el('img',{src:'assets/icon.svg?v=69',width:48,height:48,alt:''}),el('strong',{},'SandPex')),el('p',{},/iPhone|iPad|iPod/.test(navigator.userAgent)?'Открой меню «Поделиться» и выбери «На экран Домой».':'Открой меню браузера и выбери «Установить приложение» или «Добавить на главный экран». Если пункт недоступен, проверь, поддерживает ли браузер установку сайтов.'))}
+export async function installSandPex(){if(matchMedia('(display-mode: standalone)').matches||navigator.standalone===true){toast('SandPex уже открыт как приложение');return}if(installPrompt){const p=installPrompt;installPrompt=null;await p.prompt();return}const {body}=dialog('Установить SandPex');body.append(el('div',{class:'share-post-preview'},el('img',{src:'assets/pwa-heart-192.png?v=114',width:48,height:48,alt:''}),el('strong',{},'SandPex')),el('p',{},/iPhone|iPad|iPod/.test(navigator.userAgent)?'Открой меню «Поделиться» и выбери «На экран Домой».':'Открой меню браузера и выбери «Установить приложение» или «Добавить на главный экран». Если пункт недоступен, проверь, поддерживает ли браузер установку сайтов.'))}
 let invalidNoticeAt=0;document.addEventListener('invalid',e=>{e.preventDefault();if(Date.now()-invalidNoticeAt<250)return;invalidNoticeAt=Date.now();toast(e.target.validationMessage||'Проверь заполнение поля','error');e.target.focus()},true);
 export function dialog(title){
  const body=el('div',{class:'dialog-body'}),d=el('dialog',{class:'dialog'});
@@ -124,38 +123,51 @@ export function pulseIfNeeded(){
  return rpc('pulse').catch(()=>{if(heartbeatAt===now)heartbeatAt=0;try{if(sessionStorage.getItem(key)===String(now))sessionStorage.removeItem(key)}catch{}});
 }
 
-let authTask=null,lastToken=null,authQueued=false,retryTimer=0,retries=0;
+let authTask=null,lastToken=null,activeAuthToken=null,authQueued=false,retryTimer=0,retries=0;
+const headerHintKey='sandpex-header-v1';
+const authStorageKey='sb-'+new URL(CONFIG.supabaseUrl).hostname.split('.')[0]+'-auth-token';
+// This is a visual hint only. It never sets state.profile, permissions, session or MFA.
+function readHeaderHint(){
+ try{const h=JSON.parse(sessionStorage.getItem(headerHintKey)||'null'),stored=JSON.parse(localStorage.getItem(authStorageKey)||'null');return h&&stored?.user?.id===h.id&&Date.now()-h.at<86400000?h:null}catch{return null}
+}
+function saveHeaderHint(){
+ try{const p=state.profile;if(!state.user||!p||p.id!==state.user.id){sessionStorage.removeItem(headerHintKey);return}
+ sessionStorage.setItem(headerHintKey,JSON.stringify({id:p.id,nickname:p.nickname,avatar_path:p.avatar_path||null,staff:state.staff||state.owner||['admin','moder'].includes(p.role),at:Date.now()}))}catch{}
+}
+function eraseHeaderHint(){try{sessionStorage.removeItem(headerHintKey)}catch{}}
+function hintAvatar(h){const a=el('span',{class:'avatar','aria-hidden':'true'},String(h.nickname||'?').slice(0,2));if(/^[0-9a-f-]+\/[0-9a-f-]+\.(png|jpg|webp)$/.test(h.avatar_path||'')){const img=el('img',{src:CONFIG.supabaseUrl+'/storage/v1/object/public/avatars/'+h.avatar_path,alt:'',decoding:'async'});img.onerror=()=>img.remove();a.append(img)}return a}
+
 function clearAccount(){Object.assign(state,{user:null,profile:null,admin:false,staff:false,canGrantAdmin:false,mfa:false,mfaEnrolled:false,owner:false,terms:false,confirmed:false,hasPassword:false,stats:null})}
 export async function refreshAuth(force=true){
  if(authTask){if(force)authQueued=true;return authTask}
  authTask=(async()=>{
   if(!state.db){state.ready=true;changed();return}
-  let session;
+  let session;const generation=authGeneration;
   try{
    const {data,error}=await deadline(state.db.auth.getSession(),14000,'Не удалось вовремя проверить сессию');if(error)throw error;
-   session=data.session;const token=session?.access_token||null;
+   if(generation!==authGeneration)return;session=data.session;const token=session?.access_token||null;activeAuthToken=token;
    if(!force&&state.ready&&!state.error&&token===lastToken)return;
-   if(!session){try{sessionStorage.removeItem('sandpex-chess-access-v175')}catch{};clearAccount();lastToken=null;state.error=null}
+   if(!session){eraseHeaderHint();try{sessionStorage.removeItem('sandpex-chess-access-v175')}catch{};clearAccount();lastToken=null;state.error=null}
    else{
     if(state.user?.id!==session.user.id){try{const hint=sessionStorage.getItem('sandpex-chess-access-v175');if(hint&&hint!==session.user.id)sessionStorage.removeItem('sandpex-chess-access-v175')}catch{};clearAccount();state.user=session.user}
-    const {data:b,error:e}=await state.db.rpc('account_bootstrap');if(e)throw e;
+    const {data:b,error:e}=await state.db.rpc('account_bootstrap');if(generation!==authGeneration)return;if(e)throw e;
     if(!b)throw Error('Не удалось проверить сессию');
     state.user=session.user;state.profile=b.profile||null;state.admin=b.admin===true;state.staff=b.staff===true;state.canGrantAdmin=b.can_grant_admin===true;state.mfa=b.mfa===true;state.mfaEnrolled=b.mfa_enrolled===true;state.owner=b.owner===true;state.terms=b.terms===true;state.confirmed=b.confirmed===true;state.hasPassword=b.has_password===true;
-    if(!state.terms&&state.confirmed&&state.user.user_metadata?.saddit_signup_consent==='2026-12-08-v4'){const {error}=await state.db.rpc('accept_terms_version',{p_version:'2026-12-08-v4'});if(!error)state.terms=true}
-    if(!state.profile&&state.confirmed&&state.terms&&['2026-12-03-v3','2026-12-08-v4'].includes(state.user.user_metadata?.saddit_signup_consent)&&state.user.user_metadata?.nickname){const {data:p,error}=await state.db.rpc('ensure_profile',{p_nickname:state.user.user_metadata.nickname});if(!error)state.profile=p||null}
-    if(token!==lastToken)state.stats=null;lastToken=token;state.error=null;
+    if(!state.terms&&state.confirmed&&state.user.user_metadata?.saddit_signup_consent==='2026-12-08-v4'){const {error}=await state.db.rpc('accept_terms_version',{p_version:'2026-12-08-v4'});if(generation!==authGeneration)return;if(!error)state.terms=true}
+    if(!state.profile&&state.confirmed&&state.terms&&['2026-12-03-v3','2026-12-08-v4'].includes(state.user.user_metadata?.saddit_signup_consent)&&state.user.user_metadata?.nickname){const {data:p,error}=await state.db.rpc('ensure_profile',{p_nickname:state.user.user_metadata.nickname});if(generation!==authGeneration)return;if(!error)state.profile=p||null}
+    if(generation!==authGeneration)return;if(token!==lastToken)state.stats=null;lastToken=token;state.error=null;saveHeaderHint();
    }
    clearTimeout(retryTimer);retries=0;
-  }catch(e){state.error=safeError(e);if(session?.user&&!state.user)state.user=session.user;clearTimeout(retryTimer);retryTimer=setTimeout(()=>refreshAuth(true),Math.min(30000,1500*2**Math.min(retries++,4)))}
+  }catch(e){if(generation!==authGeneration)return;state.error=safeError(e);if(session?.user&&!state.user)state.user=session.user;clearTimeout(retryTimer);retryTimer=setTimeout(()=>refreshAuth(true),Math.min(30000,1500*2**Math.min(retries++,4)))}
   state.ready=true;changed();
- })();try{return await authTask}finally{authTask=null;if(authQueued){authQueued=false;setTimeout(()=>refreshAuth(true),0)}}
+ })();try{return await authTask}finally{authTask=null;activeAuthToken=null;if(authQueued){authQueued=false;setTimeout(()=>refreshAuth(true),0)}}
 }
 export async function init(){
  if(initialization)return initialization;
  initialization=(async()=>{
   if(!configured()){state.ready=true;changed();return state}
   try{
-   const {createClient}=await deadline(import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm'),15000,'Не удалось загрузить клиент базы. Проверьте подключение и повторите.');
+   const {createClient}=await deadline(import('./vendor/supabase-2.120.0.js'),15000,'Не удалось загрузить клиент базы. Проверьте подключение и повторите.');
    const url=new URL(location.href),hash=new URLSearchParams(url.hash.slice(1)),tokenHash=url.searchParams.get('token_hash'),emailConfirmation=url.searchParams.has('confirmed')||hash.get('type')==='signup';
    if(tokenHash){url.searchParams.delete('token_hash');url.searchParams.delete('type');history.replaceState(null,'',url.href)}
    state.db=createClient(CONFIG.supabaseUrl,CONFIG.supabasePublicKey,{global:{fetch:boundedReadFetch},auth:{flowType:'pkce',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
@@ -163,7 +175,11 @@ export async function init(){
    let confirmationError=null,verifiedNow=false;
    if(tokenHash){const {error}=await state.db.auth.verifyOtp({token_hash:tokenHash,type:'email'});confirmationError=error;verifiedNow=!error}
    else if(emailConfirmation){const {data,error}=await state.db.auth.getSession();verifiedNow=!!data?.session&&!error&&!hash.has('error')&&!url.searchParams.has('error');}
-   state.db.auth.onAuthStateChange((event)=>setTimeout(()=>{if(event==='PASSWORD_RECOVERY')resetPasswordDialog();else refreshAuth(false)},0));
+   state.db.auth.onAuthStateChange((event,session)=>{
+    if(event==='SIGNED_OUT'){authGeneration++;eraseHeaderHint();try{sessionStorage.removeItem('sandpex-chess-access-v175')}catch{};clearAccount();lastToken=null;state.error=null;state.ready=true;changed()}
+    else if(session?.user&&state.user&&session.user.id!==state.user.id){authGeneration++;eraseHeaderHint();clearAccount();state.ready=false;changed()}
+    setTimeout(()=>{if(event==='PASSWORD_RECOVERY'){resetPasswordDialog();refreshAuth(false)}else if(event==='SIGNED_OUT')refreshAuth(true);else if(authTask){if(activeAuthToken&&session?.access_token&&session.access_token!==activeAuthToken)authQueued=true}else refreshAuth(false)},0)
+   });
    await refreshAuth(false);
    initEvents(()=>rpc('site_clock'));
    if(emailConfirmation||tokenHash){const u=new URL(location.href);u.searchParams.delete('confirmed');u.searchParams.delete('token_hash');u.searchParams.delete('type');history.replaceState(null,'',u.href);if(verifiedNow&&state.confirmed){toast('Gmail успешно подтверждён! Ты уже вошёл в SandPex.');const {body,close}=dialog('Gmail подтверждён');body.append(notice('Готово! Ты успешно подтвердил почту и вошёл в аккаунт.'),btn('Продолжить',()=>{close();if(!state.profile)openAccount()},'primary'));}else if(confirmationError||!verifiedNow)toast('Не удалось подтвердить Gmail. Открой свежее письмо или запроси его повторно.','error')}
@@ -233,13 +249,13 @@ function registrationTheme(){
  lights.onclick=()=>update('light');dark.onclick=()=>update('dark');options.append(lights,dark);update(chosen,false);
  return {row:el('section',{class:'registration-theme'},el('strong',{},'Выбери тему оформления'),el('p',{class:'muted smalltext'},'Рекомендуем тёмную тему. Позже её можно изменить в настройках.'),options),apply:()=>applyTheme(chosen)};
 }
-export function openPasswordRecovery(){const {body,close,dialog:d}=dialog('Восстановление пароля'),e=field('Ваш Gmail','input',{type:'email',required:true,value:state.user?.email||''}),c=captchaWidget(),send=el('button',{class:'btn primary',type:'submit'},'Отправить ссылку'),f=el('form',{class:'form-grid'},e.row,c.node,send);d.addEventListener('close',c.destroy);f.onsubmit=ev=>{ev.preventDefault();working(send,async()=>{const token=c.token();let result;try{result=await state.db.auth.resetPasswordForEmail(e.input.value.trim(),{captchaToken:token,redirectTo:new URL('index.html',location.href).href})}finally{c.reset()}if(result.error)throw result.error;close();toast('Если адрес зарегистрирован, письмо будет отправлено')})};body.append(f)}
+export function openPasswordRecovery(){const {body,close}=dialog('Восстановление пароля'),e=field('Ваш Gmail','input',{type:'email',required:true,value:state.user?.email||''}),send=el('button',{class:'btn primary',type:'submit'},'Отправить ссылку'),f=el('form',{class:'form-grid'},e.row,send);f.onsubmit=ev=>{ev.preventDefault();working(send,async()=>{const {error}=await state.db.auth.resetPasswordForEmail(e.input.value.trim(),{redirectTo:new URL('index.html',location.href).href});if(error)throw error;close();toast('Если адрес зарегистрирован, письмо будет отправлено')})};body.append(f)}
 export function openAccount(){
  if(!requireDB())return;
  if(state.error&&!state.profile){const {body,close}=dialog('Проверка сессии');body.append(notice('Не удалось загрузить профиль. Попробуем ещё раз.','error'),btn('Повторить',async()=>{await refreshAuth(true);close();openAccount()},'primary'));return}
- const {body,close,dialog:accountDialog}=dialog(state.user&&!state.terms?'Правила SandPex':state.user?'Ваш профиль':'Вход в SandPex');
+ const {body,close}=dialog(state.user&&!state.terms?'Правила SandPex':state.user?'Ваш профиль':'Вход в SandPex');
  if(state.user){
-  if(!state.confirmed){const c=captchaWidget();accountDialog.addEventListener('close',c.destroy);body.append(notice('Подтвердите Gmail по ссылке из письма.','error'),c.node);const b=btn('Отправить письмо повторно',()=>working(b,async()=>{const token=c.token();let result;try{result=await state.db.auth.resend({type:'signup',email:state.user.email,options:{captchaToken:token,emailRedirectTo:new URL('index.html?confirmed=1',location.href).href}})}finally{c.reset()}if(result.error)throw result.error;toast('Письмо отправлено')}),'primary');body.append(b);return}
+  if(!state.confirmed){body.append(notice('Подтвердите Gmail по ссылке из письма.','error'));const b=btn('Отправить письмо повторно',()=>working(b,async()=>{const {error}=await state.db.auth.resend({type:'signup',email:state.user.email,options:{emailRedirectTo:new URL('index.html?confirmed=1',location.href).href}});if(error)throw error;toast('Письмо отправлено')}),'primary');body.append(b);return}
   if(!state.terms){body.append(termsForm(async()=>{close();await refreshAuth();openAccount()}));return}
   if(!state.profile){
    const nick=field('Ваш игровой ник','input',{value:state.user.user_metadata?.nickname||'',maxlength:32,required:true,autocomplete:'nickname'});
@@ -259,9 +275,9 @@ export function openAccount(){
   body.append(btn('Выйти из аккаунта',async()=>{await state.db.auth.signOut();await refreshAuth();close();toast('Вы вышли')},'danger'));
   return;
  }
- let signup=false,captcha=null;accountDialog.addEventListener('close',()=>captcha?.destroy());
+ let signup=false;
  const render=()=>{
-  captcha?.destroy();captcha=captchaWidget();body.replaceChildren();
+  body.replaceChildren();
   const tabs=el('div',{class:'row'},btn('Вход',()=>{signup=false;render()},signup?'secondary':'primary'),btn('Регистрация',()=>{signup=true;render()},signup?'primary':'secondary'));
   const email=field('Gmail','input',{type:'email',required:true,autocomplete:'email',placeholder:'name@gmail.com'});
   const pw=field('Пароль','input',{type:'password',required:true,minlength:signup?6:1,autocomplete:signup?'new-password':'current-password'});
@@ -270,12 +286,12 @@ export function openAccount(){
   let accepted=false;
   const consentStatus=el('span',{class:'muted smalltext'},'Условия ещё не приняты.');
   const acceptRules=btn('Прочитать условия',()=>{const {body:b,close:c}=dialog('Перед регистрацией');const check=el('input',{type:'checkbox'}),agree=btn('Принимаю условия',()=>{if(!check.checked){toast('Отметь согласие','error');return}accepted=true;consentStatus.textContent='✓ Условия приняты';acceptRules.textContent='Условия приняты';c()},'primary');b.append(el('div',{class:'panel stack'},el('h3',{},'Добро пожаловать в SandPex'),el('p',{},'Мы сохраняем историю сообщества. Уважай других, не публикуй личные данные без разрешения. Модерация может проверять обращения и конкретные переписки для безопасности с записью в журнал.'),el('a',{class:'textlink',href:'terms.html',target:'_blank',rel:'noopener'},'Полное пользовательское соглашение и конфиденциальность')),el('label',{class:'consent-row'},check,'Я прочитал(а) и принимаю условия'),agree)},'secondary');
-  const theme=signup?registrationTheme():null;const f=el('form',{class:'form-grid'},signup?nick.row:null,email.row,pw.row,theme?.row,signup?el('div',{class:'consent-card'},consentStatus,acceptRules):null,captcha.node,submit);
+  const theme=signup?registrationTheme():null;const f=el('form',{class:'form-grid'},signup?nick.row:null,email.row,pw.row,theme?.row,signup?el('div',{class:'consent-card'},consentStatus,acceptRules):null,submit);
 
   f.addEventListener('submit',e=>{e.preventDefault();working(submit,async()=>{
    if(signup&&!accepted){acceptRules.click();return}const address=email.input.value.trim().toLowerCase();
    if(!/@(gmail|googlemail)\.com$/.test(address))throw Error('Введите действующий адрес Gmail');
-   const token=captcha.token();let result;try{result=signup?await state.db.auth.signUp({email:address,password:pw.input.value,options:{captchaToken:token,data:{nickname:nick.input.value.trim(),saddit_signup_consent:'2026-12-08-v4'},emailRedirectTo:new URL('index.html?confirmed=1',location.href).href}}):await state.db.auth.signInWithPassword({email:address,password:pw.input.value,options:{captchaToken:token}})}finally{captcha.reset()}
+   const result=signup?await state.db.auth.signUp({email:address,password:pw.input.value,options:{data:{nickname:nick.input.value.trim(),saddit_signup_consent:'2026-12-08-v4'},emailRedirectTo:new URL('index.html?confirmed=1',location.href).href}}):await state.db.auth.signInWithPassword({email:address,password:pw.input.value});
    if(result.error)throw result.error;
    if(theme)theme.apply();close();
    if(signup&&!result.data.session){toast('Письмо отправлено. Открой ссылку: вход произойдёт автоматически.');return}
@@ -375,10 +391,8 @@ export function openNickRequest(getCount){
 export async function getProfiles(ids){
  const unique=[...new Set(ids.filter(Boolean))];const result={};
  if(!unique.length||!state.db)return result;
- for(let i=0;i<unique.length;i+=100){
-  const {data}=await query(state.db.from('profiles').select('*').in('id',unique.slice(i,i+100)));
-  for(const p of data||[])result[p.id]=p;
- }return result
+ const batches=[];for(let i=0;i<unique.length;i+=100)batches.push(unique.slice(i,i+100));
+ for(let i=0;i<batches.length;i+=4){const rows=await Promise.all(batches.slice(i,i+4).map(ids=>query(state.db.from('profiles').select('*').in('id',ids))));for(const {data} of rows)for(const p of data||[])result[p.id]=p}return result
 }
 const videoExt=/\.(mp4|webm|mov|avi)$/i;
 const signer=createMediaSigner({
@@ -491,15 +505,18 @@ export async function openModeration(target=null){
   content.replaceChildren(notice('Загрузка…'));
   try{
    const table={nick:'nick_requests',post:'posts',verification:'verification_requests'}[type];
-   let {data:rows}=await query(state.db.from(table).select('*').eq('status','pending').order('created_at').limit(100));
-   if(viewType==='post'){const {data:revisions}=await query(state.db.from('post_revisions').select('*,posts!inner(id,author_id,status,created_at)').eq('status','pending').eq('posts.status','approved').order('updated_at').limit(100));rows=rows.concat(revisions.map(r=>({...r,id:r.post_id,author_id:r.posts.author_id,created_at:r.updated_at,revision:true})));}
-   const profiles=await getProfiles(rows.map(r=>r.author_id));const tickets=rows.length?(await query(state.db.from('support_tickets').select('id,reference').eq('category',viewType).in('reference',rows.map(r=>r.id)))).data:[];
+   const [pending,revisionResult]=await Promise.all([query(state.db.from(table).select('*').eq('status','pending').order('created_at').limit(100)),viewType==='post'?query(state.db.from('post_revisions').select('*,posts!inner(id,author_id,status,created_at)').eq('status','pending').eq('posts.status','approved').order('updated_at').limit(100)):Promise.resolve({data:[]})]);
+   const rows=pending.data.concat(revisionResult.data.map(r=>({...r,id:r.post_id,author_id:r.posts.author_id,created_at:r.updated_at,revision:true})));
+   if(requestVersion!==renderVersion)return;
+   const folderTask=viewType==='post'?import('./gallery.js?v=78').then(m=>m.folderSummaries([...new Set(rows.map(r=>r.id))])):Promise.resolve({});
+   const [profiles,ticketResult,foldersById,editorModule]=await Promise.all([getProfiles(rows.map(r=>r.author_id)),rows.length?query(state.db.from('support_tickets').select('id,reference').eq('category',viewType).in('reference',rows.map(r=>r.id))):Promise.resolve({data:[]}),folderTask,viewType==='post'?import('./rich-editor.js?v=78'):Promise.resolve(null)]);
+   const tickets=ticketResult.data;
    if(requestVersion!==renderVersion)return;content.replaceChildren();
    if(!rows.length){content.append(empty('Новых запросов нет'));return}
    for(const r of rows){
     const choice=viewType==='verification'?el('select',{class:'search','aria-label':'Тип галочки'},el('option',{value:'single'},'✓ Обычная галочка'),el('option',{value:'double'},'✓✓ Двойная галочка'),el('option',{value:'auto'},'Автоматически по карте')):null;const reason=field('Причина отказа (необязательно)','input',{maxlength:1000,placeholder:'Комментарий модератора'});
     const card=el('div',{class:'queue-card'},el('div',{class:'row spread'},profileLabel(profiles[r.author_id]),el('span',{class:'muted smalltext'},dateText(r.created_at))),el('div',{class:'queue-title'},viewType==='nick'?r.nickname:viewType==='post'?r.title:'Подтверждение '+(profiles[r.author_id]?.nickname||'')),el('div',{class:'item-text'},viewType==='nick'?r.note:viewType==='post'?'':r.evidence));
-    if(viewType==='post'){if(r.revision)card.append(notice('Правки к опубликованному посту. До принятия исходный пост остаётся в ленте.'));const {formattedPost}=await import('./rich-editor.js?v=78');const grid=await mediaGrid(r.media_paths,{sizes:r.media_sizes});const {folderSummaries}=await import('./gallery.js?v=78');const folders=(await folderSummaries([r.id]))[r.id]||[];card.append(formattedPost(r,text=>document.createTextNode(text),grid,folders));if(grid.children.length)card.append(grid);}
+    if(viewType==='post'){if(r.revision)card.append(notice('Правки к опубликованному посту. До принятия исходный пост остаётся в ленте.'));const {formattedPost}=editorModule;const grid=mediaGrid(r.media_paths,{sizes:r.media_sizes});const folders=foldersById[r.id]||[];card.append(formattedPost(r,text=>document.createTextNode(text),grid,folders));if(grid.children.length)card.append(grid);}
     let x,y;
     if(viewType==='nick'){
      x=field('X на карте (необязательно)','input',{type:'number',step:'any',placeholder:'Автоматически'});y=field('Y на карте','input',{type:'number',step:'any',placeholder:'Автоматически'});card.append(x.row,y.row)
@@ -513,7 +530,7 @@ export async function openModeration(target=null){
     const accept=btn(viewType==='verification'?'Выдать галочку':'Принять',()=>act(true,accept),'primary',true),reject=btn('Отказать',()=>act(false,reject),'danger',true);
     const ticket=tickets.find(t=>t.reference===r.id);card.append(...(choice?[choice]:[]),reason.row,el('div',{class:'row'},accept,reject,ticket?el('a',{class:'btn secondary small',href:'moderation.html?section=support&scope=all&ticket='+ticket.id},'Обращение #'+ticket.id):null));if(requestVersion!==renderVersion)return;content.append(card)
    }
-  }catch(e){content.replaceChildren(notice(safeError(e),'error'))}
+  }catch(e){if(requestVersion===renderVersion)content.replaceChildren(notice(safeError(e),'error'))}
  };
  body.append(tabs,content);render()
 }
@@ -529,23 +546,23 @@ export function openReport(subject,reference=null){if(!state.user||!state.profil
 const infoBadge=(button,n)=>{button.querySelector('.nav-count')?.remove();if(n>0)button.append(el('span',{class:'nav-count'},n>99?'99+':n))}
 let statsPromise=null,statsAt=0;
 export async function getStats(force=false){if(!state.db)return null;if(!force&&state.stats&&Date.now()-statsAt<60000)return state.stats;if(statsPromise)return statsPromise;statsPromise=rpc('dashboard_stats').then(s=>{state.stats=s;statsAt=Date.now();return s}).finally(()=>statsPromise=null);return statsPromise}
-let lastUnreadMessages=null,notificationChannel=null,notificationUser=null,notificationPanel=null,notifyRows=[],constellationPending=[],notificationBusy=false,notificationQueued=false,lastNotificationId=null,notifyAudio=null,realtimeActive=false;
+let notificationAt=0,lastUnreadMessages=null,notificationChannel=null,notificationUser=null,notificationPanel=null,notifyRows=[],constellationPending=[],notificationBusy=false,notificationQueued=false,lastNotificationId=null,notifyAudio=null,realtimeActive=false;
 function unlockNotificationSound(){try{const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;notifyAudio ||= new AC();if(notifyAudio.state==='suspended')notifyAudio.resume().catch(()=>{})}catch{}}
 document.addEventListener('pointerdown',unlockNotificationSound,{passive:true});document.addEventListener('keydown',unlockNotificationSound,{passive:true});
 export function playNotificationSound(force=false){if(force&&(!notifyAudio||notifyAudio.state!=='running')){unlockNotificationSound();notifyAudio?.resume().then(()=>playNotificationSound(true)).catch(()=>{});return}if(!force&&preference('notification-sound')==='off')return;try{if(!notifyAudio||notifyAudio.state!=='running')return;const start=notifyAudio.currentTime;for(const [i,f] of [523.25,659.25].entries()){const o=notifyAudio.createOscillator(),g=notifyAudio.createGain(),t=start+i*.145;o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.045,t+.038);g.gain.exponentialRampToValueAtTime(.0001,t+.38);o.connect(g);g.connect(notifyAudio.destination);o.start(t);o.stop(t+.4)}}catch{}}
 function renderNotificationList(){const p=notificationPanel;if(!p?.isConnected)return;p.replaceChildren();const pendingIds=new Set(constellationPending.map(q=>q.id));for(const q of constellationPending){const row=el('div',{class:'notification constellation-request unread'},el('div',{class:'constellation-request-heading'},el('span',{class:'constellation-request-star','aria-hidden':'true'},'✧'),el('div',{},el('strong',{},(q.sender||'Игрок')+' предлагает создать связь'),el('small',{class:'muted'},'Созвездие SandPex · '+dateText(q.created_at)))));const respond=async yes=>{const result=await rpc('constellation_respond',{request_id:q.id,accept_link:yes});window.dispatchEvent(new Event('sandpex:connections-changed'));await refreshNotifications(false);toast(result==='accepted'?'Связь подтверждена':result==='declined'?'Запрос отклонён':'Запрос уже закрыт')};const accept=btn('Принять',()=>working(accept,()=>respond(true)),'primary',true),decline=btn('Отклонить',()=>working(decline,()=>respond(false)),'ghost',true);row.append(el('div',{class:'row'},accept,decline));p.append(row)}
  for(const n of notifyRows){if(n.kind==='message')continue;if(n.kind==='constellation_request'&&pendingIds.has(n.link?.split('request=')[1]))continue;const link=/^(saddit|support|messages|chess|connections|achievements)\.html(?:[?#]|$)/.test(n.link)?n.link:'saddit.html';const content=notificationStatus(n.kind==='constellation_request'?n.text+' · запрос закрыт':n.text),item=el('a',{class:'notification '+(!n.read_at?'unread':''),href:link},el('div',{class:'notification-title'},el('strong',{},content.text),content.badge),el('small',{class:'muted'},dateText(n.created_at)+' · '+timeText(n.created_at)));item.onclick=async e=>{if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||e.button!==0)return;e.preventDefault();try{if(!n.read_at){await rpc('read_notification',{p_id:n.id});n.read_at=new Date().toISOString();item.classList.remove('unread');await refreshNotifications(false)}location.href=link}catch(err){toast(safeError(err),'error')}};p.append(item)}if(!p.childNodes.length)p.append(empty('Нет уведомлений'))}
-export async function refreshNotifications(sound=true){const id=state.profile?.id;if(!id||!state.db)return;if(notificationBusy){notificationQueued=true;return}notificationBusy=true;try{
+export async function refreshNotifications(sound=true,force=true){const id=state.profile?.id;if(!id||!state.db)return;if(!force&&(notificationBusy||Date.now()-notificationAt<10000))return;if(notificationBusy){notificationQueued=true;return}notificationBusy=true;try{
  const [rows,count,requests,unreadMessages]=await Promise.all([query(state.db.from('notifications').select('id,user_id,kind,text,link,read_at,created_at').eq('user_id',id).neq('kind','message').order('id',{ascending:false}).limit(75)),query(state.db.from('notifications').select('id',{count:'exact',head:true}).eq('user_id',id).neq('kind','message').is('read_at',null)),rpc('constellation_pending').catch(()=>null),query(state.db.from('messages').select('id',{count:'exact',head:true}).eq('recipient_id',id).is('read_at',null).is('deleted_at',null))]);
- if(state.profile?.id!==id)return;notifyRows=rows.data||[];constellationPending=requests||[];
+ if(state.profile?.id!==id)return;notificationAt=Date.now();notifyRows=rows.data||[];constellationPending=requests||[];
  const newest=notifyRows[0]?.id??0;const key='sandpex-last-notification-'+id;let stored=0;try{stored=Number(localStorage.getItem(key))||0}catch{}
  const previous=Math.max(lastNotificationId||0,stored);for(const n of notifyRows.slice().reverse())if(n.kind==='achievement'&&!n.read_at&&Number(n.id)>previous&&(previous>0||Date.now()-Date.parse(n.created_at)<120000)){const [icon,...parts]=n.text.split(' · ');showAchievementToast(parts.join(' · ')||n.text,parts.length?icon:'🏆')}
  if(lastNotificationId!==null&&newest>lastNotificationId){if(sound&&newest>stored&&notifyRows.some(n=>!n.read_at&&n.id>Math.max(lastNotificationId,stored)))playNotificationSound();window.dispatchEvent(new CustomEvent('sandpex:notification',{detail:notifyRows[0]}))}
  lastNotificationId=Math.max(newest,lastNotificationId||0,stored);try{localStorage.setItem(key,String(lastNotificationId))}catch{}
  if(lastUnreadMessages!==null&&(unreadMessages.count||0)>lastUnreadMessages){if(sound)playNotificationSound();window.dispatchEvent(new CustomEvent('sandpex:notification',{detail:{kind:'message'}}))}lastUnreadMessages=unreadMessages.count||0;if($('notifications'))infoBadge($('notifications'),count.count||0);if($('chat'))infoBadge($('chat'),lastUnreadMessages);renderNotificationList();
  }catch(e){console.warn('Уведомления временно недоступны')}finally{notificationBusy=false;if(notificationQueued){notificationQueued=false;setTimeout(()=>refreshNotifications(),0)}}}
-function watchNotifications(){const id=state.profile?.id||null;if(id===notificationUser)return;if(notificationChannel&&state.db)state.db.removeChannel(notificationChannel);notificationChannel=null;notificationUser=id;lastNotificationId=null;lastUnreadMessages=null;notifyRows=[];constellationPending=[];realtimeActive=false;if(!id){if($('chat'))infoBadge($('chat'),0);return}refreshNotifications(false);try{notificationChannel=state.db.channel('saddit-inbox-'+id).on('postgres_changes',{event:'INSERT',schema:'public',table:'notifications',filter:'user_id=eq.'+id},()=>refreshNotifications()).on('postgres_changes',{event:'UPDATE',schema:'public',table:'notifications',filter:'user_id=eq.'+id},()=>refreshNotifications(false)).on('postgres_changes',{event:'INSERT',schema:'public',table:'messages',filter:'recipient_id=eq.'+id},()=>refreshNotifications()).on('postgres_changes',{event:'UPDATE',schema:'public',table:'messages',filter:'recipient_id=eq.'+id},()=>refreshNotifications(false)).subscribe(status=>{if(notificationUser===id){realtimeActive=status==='SUBSCRIBED';if(realtimeActive)refreshNotifications()}})}catch{}}
-export async function refreshBadges(force=false){try{if(state.profile)refreshNotifications();if(state.staff&&$('requests')){const s=await getStats(force===true);if(s){const {count}=await query(state.db.from('post_revisions').select('post_id',{count:'exact',head:true}).eq('status','pending'));infoBadge($('requests'),(s.requests||0)+(count||0))}}}catch(e){console.warn('Счётчики недоступны')}}
+function watchNotifications(){const id=state.profile?.id||null;if(id===notificationUser)return;if(notificationChannel&&state.db)state.db.removeChannel(notificationChannel);notificationChannel=null;notificationUser=id;notificationAt=0;lastNotificationId=null;lastUnreadMessages=null;notifyRows=[];constellationPending=[];realtimeActive=false;if(!id){if($('chat'))infoBadge($('chat'),0);return}setTimeout(()=>{if(notificationUser===id)refreshNotifications(false,false)},800);try{notificationChannel=state.db.channel('saddit-inbox-'+id).on('postgres_changes',{event:'INSERT',schema:'public',table:'notifications',filter:'user_id=eq.'+id},()=>refreshNotifications()).on('postgres_changes',{event:'UPDATE',schema:'public',table:'notifications',filter:'user_id=eq.'+id},()=>refreshNotifications(false)).on('postgres_changes',{event:'INSERT',schema:'public',table:'messages',filter:'recipient_id=eq.'+id},()=>refreshNotifications()).on('postgres_changes',{event:'UPDATE',schema:'public',table:'messages',filter:'recipient_id=eq.'+id},()=>refreshNotifications(false)).subscribe(status=>{if(notificationUser===id){realtimeActive=status==='SUBSCRIBED';if(realtimeActive)refreshNotifications(true,false)}})}catch{}}
+export async function refreshBadges(force=false){try{if(state.profile)refreshNotifications(true,false);if(state.staff&&$('requests')){const s=await getStats(force===true);if(s){const {count}=await query(state.db.from('post_revisions').select('post_id',{count:'exact',head:true}).eq('status','pending'));infoBadge($('requests'),(s.requests||0)+(count||0))}}}catch(e){console.warn('Счётчики недоступны')}}
 export async function openNotifications(){if(!state.profile){openAccount();return}const {body,dialog:d}=dialog('Уведомления');const list=el('div',{class:'stack'},notice('Загрузка…'));notificationPanel=list;const mark=btn('Отметить все прочитанными',()=>working(mark,async()=>{await rpc('read_notifications');await refreshNotifications(false)}),'secondary',true);const sound=btn(preference('notification-sound')==='off'?'🔇 Включить звук':'🔔 Звук включён',()=>{const on=preference('notification-sound')==='off';preference('notification-sound',on?'on':'off');sound.textContent=on?'🔔 Звук включён':'🔇 Включить звук';if(on){unlockNotificationSound();playNotificationSound(true)}},'ghost',true);body.append(el('div',{class:'row'},mark,sound),list);d.addEventListener('close',()=>{if(notificationPanel===list)notificationPanel=null});renderNotificationList();await refreshNotifications(false);try{const {data:suggested}=await query(state.db.from('profiles').select('*').neq('id',state.profile.id).eq('restricted',false).limit(4));if(suggested.length){body.append(el('h3',{},'Возможно, вы знакомы'));for(const p of suggested)body.append(el('div',{class:'row'},avatar(p),profileLabel(p)))}}catch(e){console.warn('Рекомендации недоступны')}}
 export function updateHomeLink(){
  const nav=document.querySelector('.nav');if(!nav)return;
@@ -570,22 +587,25 @@ function installPhoneNavigation(nav){
  menu.addEventListener('keydown',e=>{if(e.key==='Escape'){menu.open=false;summary.focus()}});
  if(!document.querySelector('link[href*="mobile.css"]'))document.head.append(el('link',{rel:'stylesheet',href:'assets/mobile.css?v=99'}));
 }
+let headerBadgeTimer=0;
+function scheduleHeaderBadges(){if(headerBadgeTimer)return;headerBadgeTimer=setTimeout(()=>{headerBadgeTimer=0;if(state.staff&&!document.hidden)refreshBadges()},1800)}
 export function installHeader(){
  const account=$('account'),requests=$('requests'),nav=document.querySelector('.nav'),spacer=nav?.querySelector('.navspacer');
  updateHomeLink();window.addEventListener('popstate',updateHomeLink);window.addEventListener('pageshow',updateHomeLink);
- if(account){account.disabled=true;account.textContent='...';account.onclick=()=>{if(state.error&&!state.db)location.reload();else if(state.user&&state.profile&&state.terms)location.href='saddit.html?me=1';else openAccount()}}
+ if(account){account.disabled=true;account.textContent='…';account.onclick=()=>{if(!state.ready&&!state.error){if(readHeaderHint())location.href='saddit.html?me=1';return}if(state.error&&!state.db)location.reload();else if(state.user&&state.profile&&state.terms)location.href='saddit.html?me=1';else openAccount()}}
  if(requests){requests.textContent='Модерация';requests.onclick=()=>location.href='moderation.html';}
  const make=(id,title,icon,href,action)=>{let b=$(id);if(!b){b=href?el('a',{id,class:'btn ghost nav-icon',href,title,'aria-label':title},icon):el('button',{id,class:'btn ghost nav-icon',type:'button',title,'aria-label':title},icon);nav.insertBefore(b,account||null)}else{b.textContent=icon;b.title=title;b.setAttribute('aria-label',title);b.classList.add('nav-icon')}if(action)b.onclick=action;return b};
  const chats=make('chat','Сообщения','▱','messages.html',()=>location.href='messages.html');
  make('notifications','Уведомления','♧',null,openNotifications);
  const settings=make('settings','Настройки','⚙','settings.html',null);const mobile=matchMedia('(max-width: 850px)');const placeSettings=()=>{settings.classList.toggle('floating-settings',!mobile.matches);if(mobile.matches)nav.append(settings);else document.body.append(settings)};placeSettings();mobile.addEventListener('change',placeSettings);$('support-link')?.remove();installPhoneNavigation(nav);
  const update=()=>{
- if(account){account.disabled=!state.ready;if(state.ready){account.replaceChildren((state.profile?.avatar_path?avatar(state.profile):el('span',{class:'account-icon','aria-hidden':'true'})),el('span',{class:'account-name'},state.profile?.nickname||(state.error?'Повторить':state.user?'Профиль':'Войти')));account.title=state.user?'Мой профиль':'Войти';account.dataset.signedIn=String(!!(state.profile&&state.terms))}else account.textContent='...'}
- if(requests)requests.hidden=!(state.staff||state.owner||['admin','moder'].includes(state.profile?.role));setEventAdmin(state.admin);
- watchNotifications();if(state.user){if(state.staff&&$('requests'))setTimeout(()=>{if(state.staff)refreshBadges()},1600);}else{if($('notifications'))infoBadge($('notifications'),0);if(requests)infoBadge(requests,0)}
+ const hint=(!state.ready||state.error)&&!state.profile?readHeaderHint():null,profile=state.profile||hint;
+ if(account){account.disabled=!state.ready&&!hint;account.replaceChildren(profile?.avatar_path?(state.profile&&state.db?avatar(state.profile):hintAvatar(profile)):el('span',{class:'account-icon','aria-hidden':'true'}),el('span',{class:'account-name'},profile?.nickname||(state.error?'Повторить':!state.ready?'Подключение…':state.user?'Профиль':'Войти')));account.title=hint?'Проверяем профиль…':state.user?'Мой профиль':'Войти';account.dataset.signedIn=String(!!(profile&&(hint||state.terms)))}
+ if(requests)requests.hidden=!(state.staff||state.owner||['admin','moder'].includes(state.profile?.role)||hint?.staff);setEventAdmin(state.admin);
+ watchNotifications();if(state.user){if(state.staff&&$('requests'))scheduleHeaderBadges();}else{if($('notifications'))infoBadge($('notifications'),0);if(requests)infoBadge(requests,0)}
  };
  subscribe(update);update();
- if(!document.querySelector('link[href*="next.css"]'))document.head.append(el('link',{rel:'stylesheet',href:'assets/next.css?v=113'}));
+ if(!document.querySelector('link[href*="next.css"]'))document.head.append(el('link',{rel:'stylesheet',href:'assets/next.css?v=114'}));
  import('./community-next.js?v=83').then(m=>{m.installCommunityHeader();subscribe(()=>document.dispatchEvent(new Event('sandpex:next-auth')))}).catch(e=>console.warn('Community tools unavailable',e));
  if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js?v=81').catch(()=>{});
  let visitUser=null;
@@ -599,9 +619,9 @@ export function installHeader(){
  if(!preference('cookies')){const box=el('aside',{class:'cookie-banner',role:'region','aria-label':'Файлы cookie'},el('div',{},el('strong',{},'Файлы cookie'),el('p',{},'Мы сохраняем тему и настройки на этом устройстве. Рекламных и аналитических cookie нет.')),el('a',{class:'textlink',href:'terms.html'},'Подробнее'));const ok=btn('Понятно',()=>{preference('cookies','essential');box.remove()},'primary',true);box.append(ok);document.body.append(box)}
 
  window.addEventListener('sandpex:moderated',()=>refreshBadges(true));
- document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshNotifications()});window.addEventListener('focus',()=>refreshNotifications());window.addEventListener('online',()=>refreshNotifications());
- setInterval(()=>{if(!document.hidden&&state.profile&&!realtimeActive)refreshNotifications()},15000);
- setInterval(()=>{if(!document.hidden&&state.profile&&realtimeActive)refreshNotifications()},60000);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshNotifications(true,false)});window.addEventListener('focus',()=>refreshNotifications(true,false));window.addEventListener('online',()=>refreshNotifications(true,false));
+ setInterval(()=>{if(!document.hidden&&state.profile&&!realtimeActive)refreshNotifications(true,false)},15000);
+ setInterval(()=>{if(!document.hidden&&state.profile&&realtimeActive)refreshNotifications(true,false)},60000);
  setInterval(()=>{if(document.visibilityState==='visible'&&state.user){refreshBadges();if(state.profile&&state.terms)pulseIfNeeded()}},60000);
 }
 // Shared context actions: right click, keyboard or a deliberate touch hold.

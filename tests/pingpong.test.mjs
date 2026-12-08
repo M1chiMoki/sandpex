@@ -44,7 +44,7 @@ for(let i=1;i<=5;i++){t.catchAttack();advance(40);assert.equal(t.state.attackHit
 assert(t.state.isFinalSequence);assert(stage.classes.has('boss-final'));assert.equal(t.state.gameActive,false);
 assert(stage.classList.contains('boss-final'));assert(ids.get('bot').classes.has('bot-heavy-shake-1'));
 advance(4300);assert(trace.includes('final-projectile'),'white shot appears');assert(trace.includes('boss-fragment'),'boss shatters');
-advance(3500);assert.equal(t.state.playerScore,256);assert.equal(ids.get('overlay-title').textContent,'Победа!');assert(JSON.parse(storage.get('user_permissions')).includes('pingpongwin'));assert(doc.getElementById('next-challenge'));
+advance(3500);assert.equal(t.state.playerScore,256);assert.equal(ids.get('overlay-title').textContent,'Победа!');assert(JSON.parse(storage.get('user_permissions')).includes('pingpongwin'));assert.equal(doc.getElementById('next-challenge'),null);assert(!ids.get('screen-overlay').children.some(e=>e.href==='gd.html'));
 t.reset();assert.equal(t.state.playerScore,0);assert(!t.state.isFinalSequence);assert(!stage.classes.has('boss-final'));assert.equal(ids.get('bot').style.display,'flex');
 for(const n of [25,50,100,200,249,250,255]){code(n+'xtest');assert.equal(t.state.playerScore,n);assert(!t.state.consoleOpen)}
 console.log('PASS ping-pong: codes during countdown, wrong-code feedback, Cyrillic layout, all boss phases, five caught attacks, final projectile, shattering, victory and restart');
