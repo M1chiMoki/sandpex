@@ -1,5 +1,5 @@
 import {createModes,discoveryField,installAliases} from './map-modes.js?v=102';
-import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openNickRequest,query,rpc,profileLabel,dateText} from './common.js?v=78';
+import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,openNickRequest,query,rpc,profileLabel,dateText,refreshNotifications} from './common.js?v=78';
 import {fractureResult,primeSearchAudio} from './search-feedback.js?v=69';
 const view=$('map-view'),canvas=$('world'),search=$('map-search-input'),matches=$('matches'),selection=$('selection');
 const initialUrl=new URL(location.href),initialNick=initialUrl.searchParams.get('nick');let pendingInitialNick=initialNick;if(initialNick){initialUrl.searchParams.delete('nick');history.replaceState(null,'',initialUrl.href)}
@@ -18,7 +18,10 @@ const count=()=>players.filter(p=>!guide(p)&&!p.hidden&&!remoteHidden.has(p.name
 function width(p){if(!widths.has(p.name)){meter.font=FONT;widths.set(p.name,meter.measureText(p.name).width)}return widths.get(p.name)}
 function calcHeart(){const l=players.filter(p=>legend(p)&&!p.hidden&&!remoteHidden.has(p.name.toLowerCase()));if(!l.length){heartBounds=null;return}const x1=Math.min(...l.map(p=>p.x)),x2=Math.max(...l.map(p=>p.x+width(p))),y1=Math.min(...l.map(p=>p.y)),y2=Math.max(...l.map(p=>p.y+FONT_SIZE));heartBounds={cx:(x1+x2)/2,cy:(y1+y2)/2,rx:(x2-x1)/2,ry:(y2-y1)/2}}
 function heartPoint(q){const a=local(q),h=heartBounds;if(!h)return null;const x=(a.x-h.cx)/h.rx,y=(a.y-h.cy)/h.ry;return {angle:Math.atan2(y,x),r:Math.hypot(x,y),x,y}}
-function triggerHeart(){heartStart=reduceMotion?0:performance.now();schedule();if(state.profile&&state.terms)rpc('record_archive_discovery').catch(()=>{})}
+const discovered=new Set();
+function recordSecret(code){const key=state.profile?.id+':'+code;if(!state.profile||!state.terms||discovered.has(key))return Promise.resolve();discovered.add(key);return rpc('record_easter_egg',{p_code:code}).then(()=>refreshNotifications(false)).catch(()=>discovered.delete(key))}
+async function secretPage(code,url){await Promise.race([recordSecret(code),new Promise(resolve=>setTimeout(resolve,700))]);location.href=url}
+function triggerHeart(){heartStart=reduceMotion?0:performance.now();schedule();if(state.profile&&state.terms)rpc('record_archive_discovery').then(()=>refreshNotifications(false)).catch(()=>{})}
 view.addEventListener('mousedown',e=>{if(e.button!==1)return;e.preventDefault();calcHeart();const p=heartPoint(point(e));if(!p||p.r<.15||p.r>3)return;heartGesture={start:p,last:p,turn:0,travel:0,n:0,invalid:0,quadrants:new Set(),triggered:false};view.style.cursor='crosshair'});
 window.addEventListener('mousemove',e=>{const g=heartGesture;if(!g||g.triggered)return;if(!(e.buttons&4)){heartGesture=null;view.style.cursor='';return}const p=heartPoint(point(e));if(!p)return;g.n++;if(p.r<.14||p.r>3.1){g.invalid++;return}let d=p.angle-g.last.angle;while(d>Math.PI)d-=2*Math.PI;while(d< -Math.PI)d+=2*Math.PI;if(Math.abs(d)<2.4){g.turn+=d;g.travel+=Math.abs(d)}g.last=p;g.quadrants.add(Math.floor((p.angle+Math.PI)/(Math.PI/2))%4);const near=Math.hypot(p.x-g.start.x,p.y-g.start.y)<1.15;if(g.n>=5&&g.quadrants.size>=3&&g.invalid<g.n*.55&&Math.abs(g.turn)>=4.75&&g.travel<Math.abs(g.turn)*1.8&&near){g.triggered=true;triggerHeart()}});
 window.addEventListener('mouseup',e=>{if(e.button!==1)return;const g=heartGesture;heartGesture=null;view.style.cursor='';if(g&&!g.triggered&&g.quadrants.size>=3&&Math.abs(g.turn)>=4.2&&g.invalid<g.n*.6&&Math.hypot(g.last.x-g.start.x,g.last.y-g.start.y)<1.5)triggerHeart()});
@@ -107,7 +110,7 @@ function findResults(){
  if(cancelSearchFeedback){cancelSearchFeedback();cancelSearchFeedback=null}
  const q=search.value.trim().toLowerCase();focus=null;applyHighlights();matches.replaceChildren();matches.hidden=!q;
  if(!q)return;
- if(q==='naomi'){if(lite){matches.append(el('div',{class:'muted smalltext'},'Игрок не найден'));return}primeSearchAudio();cancelSearchFeedback=fractureResult(matches);return}
+ if(q==='naomi'){recordSecret('egg_naomi');if(lite){matches.append(el('div',{class:'muted smalltext'},'Игрок не найден'));return}primeSearchAudio();cancelSearchFeedback=fractureResult(matches);return}
  const found=players.filter(p=>visible(p)&&!guide(p)&&p.name.toLowerCase().includes(q)).slice(0,20);
  if(!found.length){matches.append(el('div',{class:'muted smalltext'},'Ничего не найдено'));return}
  for(const p of found){const b=btn(p.name,()=>{search.value=p.name;look(p)},'ghost',true);b.style.justifyContent='flex-start';matches.append(b)}
@@ -170,11 +173,11 @@ function specialClick(p){
  if(modes.mode==='links'){modes.select(p);return}
  const now=Date.now(),key=p.name.toLowerCase(),prev=clicks.get(key),n=prev&&now-prev.at<3000?prev.n+1:1;
  clicks.set(key,{at:now,n});
- if(p.name==='jeb_'&&n===3&&!reduceMotion){rainbowUntil=now+10000;clicks.delete(key);schedule()}
- if(key==='horvard'&&n===10){clicks.delete(key);location.href='file1.html?v=71'}
+ if(p.name==='jeb_'&&n===3){recordSecret('egg_rainbow');if(!reduceMotion){rainbowUntil=now+10000;schedule()}clicks.delete(key)}
+ if(key==='horvard'&&n===10){clicks.delete(key);secretPage('egg_horvard','file1.html?v=71')}
  if(key==='mokinas48888'&&n===10){clicks.delete(key);location.href='chess.html?training=1'}
- if(key==='topcaper'&&n===10){clicks.delete(key);location.href='file2.html'}
- if(p.name==='AC/DC')window.open('https://www.youtube.com/@acdc','_blank','noopener,noreferrer');
+ if(key==='topcaper'&&n===10){clicks.delete(key);secretPage('egg_topcaper','file2.html')}
+ if(p.name==='AC/DC'){recordSecret('egg_acdc');window.open('https://www.youtube.com/@acdc','_blank','noopener,noreferrer')}
 }
 view.addEventListener('contextmenu',e=>{const p=hitPlayer(point(e));if(p){e.preventDefault();showPlayer(p)}});
 view.addEventListener('dblclick',e=>{if(editing&&state.admin&&!hitPlayer(point(e)))addLocal(local(point(e)))});
