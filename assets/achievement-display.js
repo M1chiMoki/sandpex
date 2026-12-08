@@ -5,9 +5,9 @@ const groups=[
  {key:'easy',title:'Начало пути',description:'Первые шаги в SandPex',symbol:'Ⅰ'},
  {key:'medium',title:'Погружение',description:'Знакомства, исследования и открытия',symbol:'Ⅱ'},
  {key:'hard',title:'Редкие свершения',description:'Вклад в сообщество и его историю',symbol:'Ⅲ'},
- {key:'epic',title:'Эпические достижения',description:'След, который нельзя не заметить',symbol:'Ⅳ'},
- {key:'legendary',title:'Легендарные достижения',description:'Вершины, доступные немногим',symbol:'Ⅴ'},
- {key:'mythic',title:'Мифические достижения',description:'За пределами известного. Их условия скрыты до получения.',symbol:'✦'}
+ {key:'epic',title:'След в истории',description:'След, который нельзя не заметить',symbol:'Ⅳ'},
+ {key:'legendary',title:'Вершины славы',description:'Вершины, доступные немногим',symbol:'Ⅴ'},
+ {key:'mythic',title:'За гранью возможного',description:'За пределами известного. Их условия скрыты до получения.',symbol:'✦'}
 ];
 const groupOf=a=>groups.find(g=>g.key===a.tier)||groups[0];
 const themeOf=a=>['standard','void','nebula','archive','heart'].includes(a.theme)?a.theme:'standard';
@@ -24,6 +24,7 @@ function centeredGlyph(icon){
 }
 function symbol(a,secret=false){
  if(secret)return el('span',{class:'achievement-symbol mythic-question','aria-hidden':'true'},'?');
+ if(a.code==='cosmos_1000')return el('span',{class:'achievement-symbol void-symbol','aria-hidden':'true'},el('img',{src:'assets/openmoji-E20D.svg',alt:'',class:'achievement-glyph void-glyph',draggable:'false'}));
  const url=centeredGlyph(a.icon);return el('span',{class:'achievement-symbol','aria-hidden':'true'},url?el('img',{src:url,alt:'',class:'achievement-glyph',draggable:'false'}):a.icon)
 }
 // One observer for all badges: off-screen effects are paused; no particle timers.
@@ -33,6 +34,7 @@ function achievementDetails(a){
  const secret=a.hidden&&!state.admin;if(secret){const {body}=dialog('Неизвестное достижение');body.append(el('div',{class:'mythic-locked-detail'},symbol(a,true),el('h3',{},'???'),el('p',{},'Никто не узнает настоящее условие, пока достижение не будет получено.')));return}
  const {body,dialog:d}=dialog(a.title);d.classList.add('achievement-detail-dialog');const group=groupOf(a),earned=!!a.earned_at;
  body.append(fx(el('div',{class:'achievement-detail-hero '+group.key},el('div',{class:'achievement-large-icon'},symbol(a)),el('div',{class:'achievement-detail-info'},el('span',{class:'achievement-tier'},group.title),el('h2',{},a.title),el('p',{},a.description),el('span',{class:'achievement-status '+(earned?'earned':'')},earned?'✓ Получено':'Ещё не получено'))),a),el('section',{class:'achievement-rate'},ring(a),el('div',{},el('div',{class:'eyebrow'},'Редкость достижения'),el('h3',{},format(a.total)+' из '+format(a.population)),el('p',{class:'muted'},'игроков получили эту награду'))),el('div',{class:'achievement-stat-grid'},stat('Всего получили',format(a.total),'За всё время'),stat('В этом месяце',format(a.month_total)),state.profile?stat('У твоих друзей',format(a.friends_total)):null,stat('Статус',earned?'Получено':'Не получено',earned?dateText(a.earned_at):'')));
+ if(a.code==='cosmos_1000')body.append(el('small',{class:'muted achievement-icon-credit'},'Значок: ',el('a',{href:'https://openmoji.org/library/emoji-E20D/',target:'_blank',rel:'noopener'},'OpenMoji'), ' · ',el('a',{href:'https://creativecommons.org/licenses/by-sa/4.0/',target:'_blank',rel:'noopener'},'CC BY-SA 4.0')));
 }
 function badge(a,{compact=false}={}){
  const group=groupOf(a),b=fx(el('button',{class:'achievement-emblem '+group.key+(compact?' compact':''),type:'button','aria-label':a.title+': '+a.description,title:a.title+' — '+a.description,onclick:()=>achievementDetails(a)},symbol(a)),a);
@@ -56,9 +58,9 @@ export async function renderAchievements(p,own){
 }
 function card(a,revealed=false){
  const group=groupOf(a),secret=a.hidden&&!revealed,earned=!!a.earned_at;
- const label=secret?'Неизвестное мифическое достижение':a.title+' — '+a.description;
+ const label=secret?'Неизвестное достижение':a.title+' — '+a.description;
  const status=secret?(state.admin?'Нажмите, чтобы раскрыть':'Засекречено'):earned?'✓ Получено':'Закрыто';
- const entry=fx(el('button',{type:'button',class:'achievement-card '+group.key+' '+(earned?'obtained':'locked')+(secret?' mythic-secret':''),'aria-label':label},el('span',{class:'achievement-emblem '+group.key},symbol(a,secret)),el('div',{class:'achievement-card-copy'},el('strong',{},secret?'???':a.title),el('p',{},secret?'Условие неизвестно':a.description),secret?el('small',{class:'muted'},state.admin?'Только администратор может раскрыть':'Откроется после получения'):el('small',{class:'muted'},'Получили: '+format(a.total)+' · За месяц: '+format(a.month_total)+(state.profile?' · У друзей: '+format(a.friends_total):''))),el('div',{class:'achievement-card-end'},secret?el('span',{class:'mythic-lock-symbol','aria-hidden':'true'},'✦'):ring(a,'small'),el('small',{class:'achievement-status '+(earned?'earned':'')},status))),a,secret);
+ const entry=fx(el('button',{type:'button',class:'achievement-card '+group.key+' '+(earned?'obtained':'locked')+(secret?' mythic-secret':''),'aria-label':label},el('span',{class:'achievement-emblem '+group.key},symbol(a,secret)),el('div',{class:'achievement-card-copy'},el('strong',{},secret?'???':a.title),el('p',{},secret?'Условие неизвестно':a.description),secret?el('small',{class:'muted'},'Откроется после получения'):el('small',{class:'muted'},'Получили: '+format(a.total)+' · За месяц: '+format(a.month_total)+(state.profile?' · У друзей: '+format(a.friends_total):''))),el('div',{class:'achievement-card-end'},secret?el('span',{class:'mythic-lock-symbol','aria-hidden':'true'},'✦'):ring(a,'small'),el('small',{class:'achievement-status '+(earned?'earned':'')},status))),a,secret);
  entry.onclick=()=>{if(secret&&state.admin){const next=card(a,true);fxObserver?.unobserve(entry);entry.replaceWith(next);next.classList.add('mythic-revealed');next.focus({preventScroll:true});return}achievementDetails(a)};
  return entry;
 }
@@ -71,7 +73,7 @@ export async function achievementsPage(){
  if(!rows.length){target.replaceChildren(empty('Достижения профиля недоступны'));return}
  const obtained=rows.filter(a=>a.earned_at).length,progress=Math.round(obtained/rows.length*100),bar=el('div',{class:'achievement-progress'},el('span',{style:'width:'+progress+'%'}));
  const hero=el('section',{class:'achievement-hero'},el('div',{class:'achievement-hero-copy'},el('a',{class:'achievement-back',href:'saddit.html?profile='+id},'← Профиль'),el('div',{class:'eyebrow'},'SANDPEX · КОЛЛЕКЦИЯ'),el('h1',{},'Достижения'),el('p',{},profile?.nickname||'Игрок SandPex'),el('div',{class:'achievement-progress-label'},el('strong',{},obtained+' / '+rows.length),el('span',{},progress+'% коллекции')),bar),el('div',{class:'achievement-hero-trophy','aria-hidden':'true'},'🏆'));
- target.replaceChildren(hero,el('div',{class:'achievement-page-heading'},el('h2',{},'Все достижения'),el('small',{class:'muted'},'От простых к мифическим')));
+ target.replaceChildren(hero,el('div',{class:'achievement-page-heading'},el('h2',{},'Все достижения'),el('small',{class:'muted'},'От первых шагов к невозможному')));
  for(const g of groups){const groupRows=rows.filter(a=>a.tier===g.key).sort((a,b)=>a.sort_order-b.sort_order);if(!groupRows.length)continue;
  const heading=el('div',{class:'achievement-group-head'},el('div',{class:'achievement-group-name'},el('span',{class:'achievement-tier-symbol','aria-hidden':'true'},g.symbol),el('div',{},el('h2',{},g.title),el('p',{class:'muted'},g.description))),el('span',{class:'achievement-group-count'},groupRows.filter(a=>a.earned_at).length+' / '+groupRows.length));
  const section=el('section',{class:'achievement-group '+g.key},heading,el('div',{class:'achievement-cards'},...groupRows.map(a=>card(a))));target.append(section)

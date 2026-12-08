@@ -1,0 +1,6 @@
+Black hole icon E20D designed by OpenMoji – the open-source emoji and icon project.
+Source: https://github.com/hfg-gmuend/openmoji/blob/master/color/svg/E20D.svg
+OpenMoji authors: Benedikt Groß, Daniel Utz and the OpenMoji contributors.
+Graphics license: Creative Commons Attribution-ShareAlike 4.0 International
+https://creativecommons.org/licenses/by-sa/4.0/
+The original SVG is unmodified. SandPex adds presentation-only CSS animations.

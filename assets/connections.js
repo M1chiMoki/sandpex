@@ -1,7 +1,7 @@
 import {el,btn,dialog,field,notice,empty,toast,working,state,query,rpc,requireProfile,init,subscribe,installHeader} from './common.js?v=78';
 import {CosmosAudio,COSMOS_TRACKS,CosmosEffects} from './cosmos-audio.js?v=92';
 import {StellarRenderer} from './cosmos-stars.js?v=105';
-import {gravityField,gravityOffset,bendLight,drawBlackHole} from './cosmos-void.js?v=108';
+import {gravityField,gravityOffset,bendLight,drawBlackHole,HOLE_EXTENT} from './cosmos-void.js?v=109';
 const $=id=>document.getElementById(id),canvas=$('cosmos-canvas'),wrap=$('cosmos-stage'),ctx=canvas.getContext('2d',{alpha:false}),root='mrsnowpaw';
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n)),mix=(a,b,t)=>a+(b-a)*t,ease=t=>1-Math.pow(1-clamp(t,0,1),3),lower=s=>s.toLowerCase();
 const nodes=new Map([[root,{name:'MrSnowPaw',x:0,y:0,z:0,from:[0,0,0],born:0}]]),edges=new Map();
@@ -105,7 +105,7 @@ function starSprite(color){
 const starSprites=new Map(),degrees=new Map(),styles=new Map(),scaleColors=[[0,'#78b9ff'],[4,'#a2ccff'],[9,'#d3e8ff'],[14,'#f1f8ff'],[20,'#fffbed'],[28,'#fff1c4'],[38,'#ffe5a7'],[50,'#ffd9a8'],[65,'#ffd0bd'],[80,'#ffc4d2'],[105,'#fbb0d1'],[135,'#f98bb9'],[170,'#f56c9f'],[210,'#f05286'],[260,'#ec3d72']];
 function colorRgb(hex){return [1,3,5].map(i=>parseInt(hex.slice(i,i+2),16))}
 function blendStellarColor(a,b,t){const ca=colorRgb(a),cb=colorRgb(b);return '#'+ca.map((v,i)=>Math.round(mix(v,cb[i],clamp(t,0,1))).toString(16).padStart(2,'0')).join('')}
-function colorFor(key){const n=nodes.get(key);if(n?.blackHole)return '#e8b27b';if(n?.color)return n.color;if(key===root)return '#ff365e';const degree=degrees.get(key)||0,i=scaleColors.findIndex(([count])=>count>=degree);if(i===0)return scaleColors[0][1];if(i<0)return scaleColors.at(-1)[1];const [lo,first]=scaleColors[i-1],[hi,second]=scaleColors[i],t=clamp((degree-lo)/(hi-lo),0,1),a=colorRgb(first),b=colorRgb(second);return '#'+a.map((c,k)=>Math.round(mix(c,b[k],t)).toString(16).padStart(2,'0')).join('')}
+function colorFor(key){const n=nodes.get(key);if(n?.blackHole)return '#f68d42';if(n?.color)return n.color;if(key===root)return '#ff365e';const degree=degrees.get(key)||0,i=scaleColors.findIndex(([count])=>count>=degree);if(i===0)return scaleColors[0][1];if(i<0)return scaleColors.at(-1)[1];const [lo,first]=scaleColors[i-1],[hi,second]=scaleColors[i],t=clamp((degree-lo)/(hi-lo),0,1),a=colorRgb(first),b=colorRgb(second);return '#'+a.map((c,k)=>Math.round(mix(c,b[k],t)).toString(16).padStart(2,'0')).join('')}
 function spriteFor(key){const item=styles.get(key)||(()=>{const bucket=colorRgb(colorFor(key)).map(v=>Math.min(255,Math.round(v/4)*4)),id=bucket.join(','),v={id,bucket};styles.set(key,v);return v})();const {id,bucket}=item;if(!starSprites.has(id)){if(starSprites.size>=96)starSprites.delete(starSprites.keys().next().value);starSprites.set(id,starSprite(bucket))}return starSprites.get(id)}
 const sphereSurfaces=new Map(),lastSphereSurface=new Map();let fallbackSurfaceBudget=1;
 function starWorldRadius(key){return nodes.get(key)?.blackHole?90:key===root?25:5.7+16*(1-Math.exp(-(degrees.get(key)||0)/23))}
@@ -137,6 +137,26 @@ function advanceLinkFocus(edge,target,dt){
  let next=reduce?target:mix(from,target,1-Math.exp(-dt*9.5));
  if(Math.abs(next-target)<.002)next=target;
  edge.emphasis=next;return next;
+}
+// Accretion streams bend into a black hole and glow in its own warm palette.
+function voidConnection(g,a,b,holeA,holeB,ca,cb,style,progress,reveal,fromA,t){
+ const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy);if(len<.15)return;
+ const bendA=holeA?Math.min(len*.35,a.radius*1.25):0,bendB=holeB?Math.min(len*.35,b.radius*1.25):0;
+ const point=u=>{const off=bendA*Math.sin(Math.PI*u)*Math.exp(-u*3.8)-bendB*Math.sin(Math.PI*u)*Math.exp((u-1)*3.8);return [a.x+dx*u-dy/len*off,a.y+dy*u+dx/len*off]};
+ const grad=g.createLinearGradient(a.x,a.y,b.x,b.y);
+ grad.addColorStop(0,holeA?'#ff8b38':ca);
+ if(holeA)grad.addColorStop(.20,'#ffc176');
+ if(holeB)grad.addColorStop(.80,'#ffc176');
+ grad.addColorStop(1,holeB?'#ff8b38':cb);g.strokeStyle=grad;
+ const path=(start,end)=>{let p=point(start);g.beginPath();g.moveTo(...p);const segments=Math.max(3,Math.ceil(Math.abs(end-start)*14));for(let i=1;i<=segments;i++){p=point(mix(start,end,i/segments));g.lineTo(...p)}};
+ path(0,progress);g.globalAlpha=style.glow*1.3;g.lineWidth=style.glowWidth*1.2;g.stroke();g.globalAlpha=style.alpha;g.lineWidth=style.width*1.08;g.stroke();
+ if(reveal<1&&reveal>0&&progress>=1){path(fromA?0:1,fromA?reveal:1-reveal);g.globalAlpha=.30;g.lineWidth=1.35;g.stroke()}
+ // Subtle flowing highlights move inward; only a short segment by the hole lights up.
+ if(!reduce&&progress>=1&&style.alpha>.09){
+  const cycle=(t*.00028)%1;
+  for(const [enabled,end] of [[holeA,0],[holeB,1]]){if(!enabled)continue;const u=end?mix(.55,.98,cycle):mix(.45,.02,cycle);
+   path(clamp(u-.017,0,1),clamp(u+.017,0,1));g.strokeStyle='#ffdfb6';g.globalAlpha=style.alpha*.45*Math.sin(cycle*Math.PI);g.lineWidth=style.width+1;g.stroke()}
+ }g.globalAlpha=1;
 }
 function connectionStyle(strength,focus,dimming=1){
  const baseOpacity=mix(1,.5,dimming);
@@ -192,8 +212,8 @@ function draw(t){frame=0;const W=wrap.clientWidth,H=wrap.clientHeight;if(!W||!H)
  if(!mobileGPU){const neb=ctx.createRadialGradient(W*.5,H*.48,0,W*.5,H*.48,Math.min(W,H)*.72);neb.addColorStop(0,'#2d284629');neb.addColorStop(.45,'#0c294334');neb.addColorStop(1,'#04091400');ctx.fillStyle=neb;ctx.fillRect(0,0,W,H);}
  const points=new Map();let moving=false;if(!cacheReady&&!snapshotReady){screen=[];return}
  for(const [key,n] of nodes){const age=t-n.born;if(n.born&&age<1150)moving=true;const base=at(n,t),world=reduce||moveDrag?base:gravityOffset(base,gravity.get(key),t,free?0:flat),p=project(world,W,H);p.world=world;p.radius=p.s>0?apparentRadius(key,p,W,H):0;points.set(key,p)}
- const holes=[...nodes.entries()].filter(([k,n])=>n.blackHole&&points.get(k)?.s>0).map(([k])=>points.get(k)).filter(p=>{const r=p.radius*3.1;return p.x+r>=0&&p.x-r<=W&&p.y+r>=0&&p.y-r<=H}).sort((a,b)=>b.radius-a.radius).slice(0,mobileGPU?3:6);
- if(holes.length&&!moveDrag)for(const [key,p] of points){if(p.s<=0||nodes.get(key).blackHole)continue;[p.x,p.y]=bendLight(p.x,p.y,holes,.75)}
+ const holes=[...nodes.entries()].filter(([k,n])=>n.blackHole&&points.get(k)?.s>0).map(([k])=>points.get(k)).filter(p=>{const r=p.radius*HOLE_EXTENT;return p.x+r>=0&&p.x-r<=W&&p.y+r>=0&&p.y-r<=H}).sort((a,b)=>b.radius-a.radius).slice(0,mobileGPU?3:6);
+ if(holes.length&&!moveDrag)for(const [key,p] of points){if(p.s<=0||nodes.get(key).blackHole)continue;[p.x,p.y]=bendLight(p.x,p.y,holes.filter(h=>mode2D||h.z<p.z),.85)}
  for(const star of stars){let sx,sy;if(free){const depth=dot(star,projection.forward);if(depth<=25)continue;const f=Math.min(W,H)/650*1200;sx=W/2+dot(star,projection.right)*f/depth;sy=H/2+dot(star,projection.down)*f/depth;if(sx<0||sy<0||sx>W||sy>H)continue}else{sx=((star[0]*.91-yaw*70)%W+W)%W;sy=((star[1]*.83-pitch*70)%H+H)%H}if(holes.length)[sx,sy]=bendLight(sx,sy,holes,1);ctx.fillStyle='rgba(185,210,239,'+star[3]*.54+')';ctx.fillRect(sx,sy,star[4],star[4])}
  
  // Connections are composited on their own reusable layer. Punch out the stellar
@@ -223,6 +243,8 @@ function draw(t){frame=0;const W=wrap.clientWidth,H=wrap.clientHeight;if(!W||!H)
   if(target&&reveal<1)connectionTransition=true;
   const strength=edgeStrength(a.world,b.world),style=connectionStyle(strength,target&&reveal<1?0:emphasis,dimming),ca=edgeColor(edge.a),cb=edgeColor(edge.b);
   const endColor=p<1?blendStellarColor(ca,cb,p):cb;
+  const holeA=nodes.get(edge.a)?.blackHole,holeB=nodes.get(edge.b)?.blackHole;
+  if(holeA||holeB){voidConnection(g,a,b,holeA,holeB,ca,cb,style,p,reveal,selected===edge.a,t);drewLink=true;continue}
   let stroke=ca;
   if(ca!==endColor){const grad=g.createLinearGradient(a.x,a.y,tx,ty);grad.addColorStop(0,ca);grad.addColorStop(1,endColor);stroke=grad}
   g.strokeStyle=stroke;g.beginPath();g.moveTo(a.x,a.y);g.lineTo(tx,ty);
@@ -261,7 +283,7 @@ function draw(t){frame=0;const W=wrap.clientWidth,H=wrap.clientHeight;if(!W||!H)
   g.globalCompositeOperation='source-over';ctx.drawImage(lineLayer.canvas,0,0,w,h,0,0,W,H);
  }
  if(placementMode&&placementPointer){const q=placementPointer;ctx.strokeStyle='#cbb7eab0';ctx.lineWidth=1;ctx.beginPath();ctx.arc(q.x,q.y,13,0,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.arc(q.x,q.y,2,0,Math.PI*2);ctx.fillStyle='#e2d4ff';ctx.fill()}
- screen=[];const sorted=[...nodes.entries()].filter(([k])=>{const p=points.get(k);const margin=Math.max(80,p.radius*3);return p.s>0&&p.x>=-margin&&p.y>=-margin&&p.x<=W+margin&&p.y<=H+margin}).sort((a,b)=>points.get(b[0]).z-points.get(a[0]).z),labelCells=new Set(),dotCells=new Set(),dense=nodes.size>40;
+ screen=[];const sorted=[...nodes.entries()].filter(([k])=>{const p=points.get(k);const margin=Math.max(80,p.radius*(nodes.get(k).blackHole?HOLE_EXTENT:3));return p.s>0&&p.x>=-margin&&p.y>=-margin&&p.x<=W+margin&&p.y<=H+margin}).sort((a,b)=>mode2D&&flat>.999?Number(!!a[1].blackHole)-Number(!!b[1].blackHole):points.get(b[0]).z-points.get(a[0]).z),labelCells=new Set(),dotCells=new Set(),dense=nodes.size>40;
  const visible=[];
  for(const [key,n] of sorted){
   const p=points.get(key),focus=key===selected,founder=key===root,linking=key===linkFrom,sz=p.radius;
@@ -274,18 +296,30 @@ function draw(t){frame=0;const W=wrap.clientWidth,H=wrap.clientHeight;if(!W||!H)
  // Native GPU path: a single compositing operation and one batched draw call.
  // The canvas-only fallback retains a defined disc and detailed cached near surfaces.
  const surfaceBasis=mode2D&&flat>.999?{right:[1,0,0],down:[0,1,0],forward:[0,0,1]}:projection;
- const ordinary=visible.filter(item=>!item.n.blackHole);let gpu=false;try{gpu=stellarRenderer.draw(ctx,ordinary,W,H,surfaceBasis,t,mobileGPU)}catch{stellarRenderer.failed=true}
- if(!gpu){fallbackSurfaceBudget=1;
-  for(const item of ordinary){const {key,p,sz,opacity}=item;ctx.globalAlpha=opacity;const r=sz*3;
+ // Paint far-to-near, interleaving holes with star batches. A nearer star
+ // is never hidden by a more distant black hole merely because of its type.
+ fallbackSurfaceBudget=1;
+ function paintStars(items){
+  if(!items.length)return;let gpu=false;try{gpu=stellarRenderer.draw(ctx,items,W,H,surfaceBasis,t,mobileGPU)}catch{stellarRenderer.failed=true}
+  if(!gpu)for(const item of items){const {key,p,sz,opacity}=item;ctx.globalAlpha=opacity;const r=sz*3;
    ctx.drawImage(spriteFor(key),p.x-r,p.y-r,2*r,2*r);
    if(sz>18){const surface=sphereSurface(key,p.world);if(surface){ctx.globalAlpha=opacity*smoother((sz-18)/20);ctx.drawImage(surface,p.x-sz,p.y-sz,2*sz,2*sz)}}
   }ctx.globalAlpha=1;
  }
- for(const item of visible)if(item.n.blackHole)drawBlackHole(ctx,item.p,t,{reduce,alpha:item.opacity,angle:-.22+(free?Math.sin(yaw)*.16:0)});
+ let batch=[];
+ for(const item of visible){
+  if(!item.n.blackHole){batch.push(item);continue}
+  paintStars(batch);batch=[];
+  const p=item.p,camera=free?eye:center.map((v,i)=>v-projection.forward[i]*1200/zoom),
+   view=mode2D&&flat>.999?surfaceBasis.forward:p.world.map((v,i)=>v-camera[i]);
+  drawBlackHole(ctx,p,t,{reduce,alpha:item.opacity,basis:surfaceBasis,view,key:item.key,lowPower:mobileGPU,W,H});
+ }
+ paintStars(batch);
  for(const {key,n,p,focus,founder,linking,sz,opacity} of visible){
+  if(!n.blackHole&&holes.some(h=>h!==p&&(!mode2D?h.z<p.z:true)&&Math.hypot(p.x-h.x,p.y-h.y)<h.radius*.95))continue;
   ctx.globalAlpha=opacity;
   if(n.appearing&&n.born&&t-n.born<1150){const f=clamp((t-n.born)/1150,0,1);ctx.globalAlpha=(1-f)*.5;ctx.strokeStyle='#b9ccff';ctx.lineWidth=1;ctx.beginPath();ctx.arc(p.x,p.y,sz+4+38*f,0,Math.PI*2);ctx.stroke();ctx.globalAlpha=opacity}
- if((focus||linking)&&(!free||sz<100)){ctx.strokeStyle=linking?'#dca4ff9c':'#b4d7ff58';ctx.lineWidth=.85;ctx.beginPath();ctx.arc(p.x,p.y,sz+7,0,Math.PI*2);ctx.stroke();}
+ if((focus||linking)&&(!free||sz<100)&&!n.blackHole){ctx.strokeStyle=linking?'#dca4ff9c':'#b4d7ff58';ctx.lineWidth=.85;ctx.beginPath();ctx.arc(p.x,p.y,sz+7,0,Math.PI*2);ctx.stroke();}
  let tw=0;const cell=Math.floor(p.x/105)+':'+Math.floor(p.y/31);if(focus||linking||n.blackHole||(founder&&p.s>.12)||p.s>(W<=850?.20:.27)&&!labelCells.has(cell)&&(!dense||p.s>.65)){labelCells.add(cell);ctx.font=(focus?'650 ':'500 ')+Math.round(clamp(13*p.s,11,18))+'px system-ui';ctx.textAlign='center';ctx.textBaseline='top';tw=ctx.measureText(n.name).width;ctx.strokeStyle='#07111d99';ctx.lineWidth=2;ctx.lineJoin='round';if(!mobileGPU||focus||founder)ctx.strokeText(n.name,p.x,p.y+sz+10);ctx.fillStyle=founder?'#f0f6ff':'#e5f1ff';ctx.fillText(n.name,p.x,p.y+sz+10)}
  screen.push({key,x:p.x,y:p.y,r:Math.max(14,sz+9),tw,labelY:p.y+sz+10});ctx.globalAlpha=1}
  if(connectionTransition||moving||auto||drag||cameraFlight||settling||viewSettling||panning||Math.hypot(...velocity)>.0005||mode2D&&Math.hypot(...panVelocity)>.1||free&&(keys.size||Math.hypot(...flightVelocity)>.02))schedule();else if(!reduce&&(holes.length||visible.some(v=>gravity.has(v.key))))scheduleVoid()

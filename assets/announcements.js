@@ -63,14 +63,16 @@ export function installCommunityHeader(){
   if(seasonBox?.isConnected)seasonBox.style.setProperty('--ann-top',top+'px');
   if(box?.isConnected)box.style.setProperty('--ann-top',(top+(seasonBox?.isConnected?seasonBox.getBoundingClientRect().height+8:0))+'px');
  }
- function dismissed(id){try{return sessionStorage.getItem('dismiss-announcement:'+id)==='1'}catch{return false}}
+ const hiddenAnnouncements=new Set();
+ function dismissed(id){const key='dismiss-announcement:'+id;if(hiddenAnnouncements.has(key))return true;try{if(localStorage.getItem(key)==='1')return true}catch{}try{if(sessionStorage.getItem(key)==='1'){hideAnnouncement(id);return true}}catch{}return false}
+ function hideAnnouncement(id){const key='dismiss-announcement:'+id;hiddenAnnouncements.add(key);try{localStorage.setItem(key,'1')}catch{}try{sessionStorage.setItem(key,'1')}catch{}}
  function refreshSeason(){
   const year=yearlySeason(),p=state.profile,settings=new URLSearchParams(location.search).get('section')==='yearly';
   const id=year&&p&&state.terms&&state.confirmed&&!p.restricted&&!settings?'yearly:'+year+':'+p.id:'';
-  if(id===seasonKey&&(seasonBox?.isConnected||!id||dismissed(id)))return;
+  if(id===seasonKey&&((seasonBox?.isConnected&&!dismissed(id))||!id||(!seasonBox?.isConnected&&dismissed(id))))return;
   seasonBox?.remove();seasonBox=null;seasonKey=id;
   if(id&&!dismissed(id)){
-   seasonBox=card({title:'Ваш '+year+' год в SandPex ✦',body:'Вспомните этот год и поделитесь своими итогами.',action:'yearly',appearance:{variant:'gradient',accent:'#c265b8',text_size:'small',button_label:'Посмотреть итоги'}},{onDismiss:()=>{try{sessionStorage.setItem('dismiss-announcement:'+id,'1')}catch{}seasonBox?.remove();place()}});
+   seasonBox=card({title:'Ваш '+year+' год в SandPex ✦',body:'Вспомните этот год и поделитесь своими итогами.',action:'yearly',appearance:{variant:'gradient',accent:'#c265b8',text_size:'small',button_label:'Посмотреть итоги'}},{onDismiss:()=>{hideAnnouncement(id);seasonBox?.remove();place()}});
    seasonBox.classList.add('yearly-invite');document.body.append(seasonBox);
   }place()
  }
@@ -80,13 +82,14 @@ export function installCommunityHeader(){
    const t=new Date().toISOString();
    const {data}=await query(state.db.from('site_announcements').select('*').eq('active',true).lte('starts_at',t).or('ends_at.is.null,ends_at.gt.'+t).order('starts_at',{ascending:false}).limit(1));
    const record=data?.[0],signature=record?JSON.stringify(record):'';
-   if(signature===currentSignature&&(box?.isConnected||!record||dismissed(record.id)))return;
+   if(signature===currentSignature&&(!record||Boolean(box?.isConnected)!==dismissed(record.id)))return;
    box?.remove();box=null;currentSignature=signature;
    if(!record||dismissed(record.id))return;
-   box=card(record,{onDismiss:()=>{try{sessionStorage.setItem('dismiss-announcement:'+record.id,'1')}catch{}box?.remove()}});
+   box=card(record,{onDismiss:()=>{hideAnnouncement(record.id);box?.remove()}});
    document.body.append(box);place();
   }catch{}finally{busy=false;if(pending){pending=false;refresh()}}
  }
+ window.addEventListener('storage',e=>{if(e.key?.startsWith('dismiss-announcement:')&&e.newValue==='1')refresh()});
  document.addEventListener('sandpex:next-auth',refresh);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
  window.addEventListener('resize',place,{passive:true});
