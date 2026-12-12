@@ -366,6 +366,10 @@ export async function loadNews(target){
   if(heading){heading.disabled=false;heading.onclick=()=>openReleaseArchive(rows)}
   if(versionBadge&&version){versionBadge.textContent=version;versionBadge.hidden=false}
   if(rows.length>3){const all=el('button',{class:'news-all',type:'button','aria-haspopup':'dialog',onclick:()=>openReleaseArchive(rows)},'Все обновления · '+rows.length,el('span',{'aria-hidden':'true'},'›'));target.append(all)}
+  if(state.admin){
+   const manage=el('button',{class:'news-all news-admin-open',type:'button',onclick:async()=>{try{const m=await import('./announcements.js?v=78');await m.announcementManager()}catch(e){toast('Не удалось открыть редактор объявлений','error')}}},'⚙ Управление объявлениями');
+   target.append(manage);
+  }
   refreshEventNews()
  }catch{
   target.replaceChildren(el('p',{class:'muted smalltext'},'Новости пока недоступны'),btn('Повторить',()=>loadNews(target),'ghost',true));
