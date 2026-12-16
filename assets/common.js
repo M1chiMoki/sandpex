@@ -352,24 +352,54 @@ function openReleaseArchive(rows){
  body.append(el('div',{class:'news-archive-intro'},el('div',{class:'eyebrow'},'Журнал версий'),el('strong',{},version?'Текущая версия '+version:'Все обновления'),el('p',{class:'muted smalltext'},'Все изменения SandPex — от новых версий до небольших исправлений.')));
  body.append(el('div',{class:'news-archive-list'},rows.length?rows.map(renderRelease):empty('Пока нет обновлений')));
 }
+function openReleaseComposer(target){
+ if(!state.admin||!state.db)return;
+ const {body,close}=dialog('Новое обновление');
+ const version=field('Версия','input',{required:true,maxlength:24,placeholder:'2.0a'});
+ const date=field('Дата','input',{type:'date',required:true,value:new Date().toISOString().slice(0,10)});
+ const title=field('Название обновления','input',{required:true,maxlength:180,placeholder:'Например, Большое обновление'});
+ const content=field('Список изменений','textarea',{required:true,maxlength:20000,rows:14,placeholder:'Подробно перечисли все изменения…'});
+ const save=el('button',{class:'btn primary',type:'submit'},'Опубликовать обновление');
+ const form=el('form',{class:'form-grid'},version.row,date.row,title.row,content.row,save);
+ form.onsubmit=e=>{e.preventDefault();working(save,async()=>{
+  const v=version.input.value.trim(),d=date.input.value,t=title.input.value.trim(),b=content.input.value.trim();
+  if(!/^\\d+\\.\\d+(?:\\.\\d+|[a-z])?$/.test(v))throw Error('Проверь формат версии, например 2.0a');
+  if(!d||!t||!b)throw Error('Заполни все поля');
+  const {error}=await state.db.from('release_notes').insert({version:v,release_date:d,title:t,body:b,created_by:state.user.id});
+  if(error)throw error;
+  close();toast('Обновление добавлено в журнал');loadNews(target);
+ })};
+ body.append(form);
+}
 export async function loadNews(target){
  if(!target)return;
- const heading=$('news-open'),versionBadge=$('news-version');
+ const heading=$('news-open'),versionBadge=$('news-version'),add=$('news-add');
  if(heading){heading.disabled=true;heading.onclick=null}
+ if(add){add.hidden=!state.admin;add.onclick=()=>openReleaseComposer(target)}
  if(versionBadge)versionBadge.hidden=true;
  try{
   const response=await fetch('news.json?v=78');if(!response.ok)throw Error();
   const data=await response.json();if(!Array.isArray(data))throw Error();
-  const rows=sortReleases(data.filter(n=>n&&typeof n==='object')),version=releaseVersion(rows[0]?.version);
+  let rows=data.filter(n=>n&&typeof n==='object');
+  if(state.db){
+   const {data:stored,error}=await state.db.from('release_notes').select('version,release_date,title,body,created_at').order('release_date',{ascending:false}).order('created_at',{ascending:false});
+   if(error)throw error;
+   rows=[...rows,...(stored||[]).map(n=>({version:n.version,date:n.release_date,title:n.title,body:n.body}))];
+  }
+  const unique=new Map();for(const n of rows)unique.set(String(n.version)+'|'+String(n.title),n);
+  rows=sortReleases([...unique.values()]);
+  const version=releaseVersion(rows[0]?.version);
   const recent=el('div',{class:'news-recent'},rows.length?rows.slice(0,3).map(renderRelease):el('p',{class:'muted smalltext'},'Пока нет обновлений'));
   target.replaceChildren(recent);
   if(heading){heading.disabled=false;heading.onclick=()=>openReleaseArchive(rows)}
+  if(add)add.hidden=!state.admin;
   if(versionBadge&&version){versionBadge.textContent=version;versionBadge.hidden=false}
   if(rows.length>3){const all=el('button',{class:'news-all',type:'button','aria-haspopup':'dialog',onclick:()=>openReleaseArchive(rows)},'Все обновления · '+rows.length,el('span',{'aria-hidden':'true'},'›'));target.append(all)}
   refreshEventNews()
  }catch{
   target.replaceChildren(el('p',{class:'muted smalltext'},'Новости пока недоступны'),btn('Повторить',()=>loadNews(target),'ghost',true));
   if(heading){heading.disabled=false;heading.onclick=()=>loadNews(target)}
+  if(add)add.hidden=!state.admin;
   refreshEventNews();
  }
 }
