@@ -363,7 +363,7 @@ function openReleaseComposer(target){
  const form=el('form',{class:'form-grid'},version.row,date.row,title.row,content.row,save);
  form.onsubmit=e=>{e.preventDefault();working(save,async()=>{
   const v=version.input.value.trim(),d=date.input.value,t=title.input.value.trim(),b=content.input.value.trim();
-  if(!/^\\d+\\.\\d+(?:\\.\\d+|[a-z])?$/.test(v))throw Error('Проверь формат версии, например 2.0a');
+  if(!/^\d+\.\d+(?:\.\d+|[a-z])?$/.test(v))throw Error('Проверь формат версии, например 2.0a');
   if(!d||!t||!b)throw Error('Заполни все поля');
   const {error}=await state.db.from('release_notes').insert({version:v,release_date:d,title:t,body:b,created_by:state.user.id});
   if(error)throw error;
