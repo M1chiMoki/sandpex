@@ -9,7 +9,7 @@ import {renderProfile,topUsers,suggested,peopleDirectory,moderationDialog} from 
 import {richEditor,formattedPost,postTokenRegex} from './rich-editor.js?v=112';
 import {styleText} from './preferences.js?v=69';
 import {albumEditor} from './media-editor.js?v=78';
-import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,updateHomeLink,openAccount,requireProfile,requireDB,rpc,query,dateText,statusBadge,profileLabel,avatar,getProfiles,mediaGrid,loadNews,safeError,copyLink,openReport,getStats,resolveSignedMedia,enterToSend,glyph,iconAction,editTextDialog,attachContext,copyText} from './common.js?v=78';
+import {$,el,btn,field,dialog,notice,empty,toast,working,state,init,subscribe,installHeader,updateHomeLink,openAccount,requireProfile,requireDB,rpc,query,dateText,statusBadge,profileLabel,avatar,getProfiles,mediaGrid,loadNews,safeError,copyLink,openReport,getStats,resolveSignedMedia,enterToSend,glyph,iconAction,editTextDialog,attachContext,copyText} from './common.js?v=79';
 const feed=$('feed'),more=$('more'),sort=$('sort'),search=$('feed-search'),info=$('filter-info');
 const params=new URLSearchParams(location.search);
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
