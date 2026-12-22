@@ -203,7 +203,7 @@ async function loadFeed(reset=false){
   // Independent queries share a round trip instead of waiting one after another.
   const [authors,mentions,likes,reposted,folders,revisionResult]=await Promise.all([
    getProfiles(rows.map(p=>p.author_id)),onlyPost?mentionProfiles(rows.map(p=>p.body)):Promise.resolve({}),
-   likedSet('post_likes','post_id',ids),likedSet('post_reposts','post_id',ids),folderSummaries(ids),
+   likedSet('post_likes','post_id',ids),likedSet('post_reposts','post_id',ids),folderSummaries(ids).catch(error=>{console.warn('Saddit: folders unavailable; posts remain visible',error);return {}}),
    own.length?query(state.db.from('post_revisions').select('post_id,status,reason').in('post_id',own)):Promise.resolve({data:[]})
   ]);
   if(m!==generation)return;
@@ -211,7 +211,7 @@ async function loadFeed(reset=false){
   const cards=await Promise.all(rows.map(post=>card(post,profiles,likes.has(post.id),reposted.has(post.id),folders[post.id],revisionById.get(post.id))));if(m!==generation)return;if(reset){feed.replaceChildren(...cards);renderedFeedKey=key}else{for(const item of cards)if(!document.getElementById(item.id))feed.append(item)}
   cursor+=limit;more.hidden=!!onlyPost||rows.length<limit;
 
- }catch(e){if(m===generation){renderedFeedKey=null;feed.replaceChildren(notice(safeError(e),'error'))}}
+ }catch(e){console.error('Saddit feed load failed',e);if(m===generation){renderedFeedKey=null;feed.replaceChildren(notice(safeError(e),'error'))}}
  finally{if(m===generation)loading=false}
 }
 const mimeExt={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif','video/mp4':'mp4','video/webm':'webm','video/quicktime':'mov','video/x-msvideo':'avi'};
